@@ -50,6 +50,7 @@ const PREDICTION_SEARCH_WORDS = (() => {
 const defaultPrefs = {
   lang: 'en',
   speakLang: 'same',
+  supportLevel: 'standard',
   speakOnTap: true,
   rate: 0.92,
   volume: 1.0,
@@ -148,6 +149,79 @@ function isSameHistoryEntry(existing, incoming) {
   return existingLang === null || incomingLang === null || existingLang === incomingLang;
 }
 
+const ESSENTIAL_URGENT_CONCEPT_IDS = [
+  'urgent.restroom',
+  'urgent.nurse',
+  'urgent.pain',
+  'urgent.water',
+];
+const ESSENTIAL_REPLY_CONCEPT_IDS = [
+  'reply.yes',
+  'reply.no',
+];
+
+const SUPPORT_LEVEL_CONFIG = {
+  essential: {
+    id: 'essential',
+    features: {
+      search: false,
+      history: false,
+      keyboard: false,
+      preview: false,
+      fullscreen: false,
+      translation: false,
+      inlineFilter: false,
+      nextWordsTab: false,
+      advancedTabs: false,
+      topics: false,
+      mommaTab: false,
+      quickEditPeople: false,
+      customCols: false,
+    },
+  },
+  standard: {
+    id: 'standard',
+    features: {
+      search: false,
+      history: false,
+      keyboard: false,
+      preview: false,
+      fullscreen: false,
+      translation: false,
+      inlineFilter: true,
+      nextWordsTab: true,
+      advancedTabs: false,
+      topics: false,
+      mommaTab: true,
+      quickEditPeople: true,
+      customCols: false,
+    },
+  },
+  full: {
+    id: 'full',
+    features: {
+      search: true,
+      history: true,
+      keyboard: true,
+      preview: true,
+      fullscreen: true,
+      translation: true,
+      inlineFilter: true,
+      nextWordsTab: true,
+      advancedTabs: true,
+      topics: true,
+      mommaTab: true,
+      quickEditPeople: true,
+      customCols: true,
+    },
+  },
+};
+
+function normalizeSupportLevel(value) {
+  if (value === 'essential' || value === 'standard' || value === 'full') return value;
+  return 'standard';
+}
+
 function normalizePrefs(parsed) {
   if (!parsed || typeof parsed !== 'object') {
     return {
@@ -166,6 +240,7 @@ function normalizePrefs(parsed) {
     ...parsed,
     lang: SUPPORTED_LANGUAGES.some(l => l.code === parsed.lang) ? parsed.lang : 'en',
     speakLang: normalizeSpeakLang(parsed.speakLang),
+    supportLevel: normalizeSupportLevel(parsed.supportLevel),
     voiceEngine: normalizeEngine(parsed.voiceEngine),
     kokoroVoiceId: typeof parsed.kokoroVoiceId === 'string' && parsed.kokoroVoiceId.trim()
       ? parsed.kokoroVoiceId.trim()
@@ -355,8 +430,21 @@ function getActiveCols() {
   const w = getViewportWidth();
   const maxSafe = getViewportMaxCols(w);
   const pref = normalizeColsPref(prefs.cols);
-  const requested = pref === 'auto' ? getAutoCols(w, activeTab) : pref;
+  const level = typeof normalizeSupportLevel === 'function'
+    ? normalizeSupportLevel(prefs.supportLevel)
+    : (prefs.supportLevel === 'essential' || prefs.supportLevel === 'full' ? prefs.supportLevel : 'full');
+  let requested;
+  if (level === 'essential') {
+    requested = pref === 'auto' ? 2 : Math.max(1, Math.min(pref, 2));
+  } else if (level === 'standard') {
+    requested = getAutoCols(w, activeTab);
+  } else {
+    requested = pref === 'auto' ? getAutoCols(w, activeTab) : pref;
+  }
   let cols = Math.max(1, Math.min(requested, maxSafe));
+  if (level === 'essential') {
+    cols = Math.max(1, Math.min(cols, 2));
+  }
   const isFiltering = (typeof isFilterActive === 'function')
     ? isFilterActive()
     : ((typeof searchOpen !== 'undefined' && Boolean(searchOpen))
@@ -390,8 +478,15 @@ function updateGridColsNote() {
   const w = getViewportWidth();
   const maxSafe = getViewportMaxCols(w);
   const pref = normalizeColsPref(prefs.cols);
-  const effective = pref === 'auto' ? getAutoCols(w, activeTab) : Math.min(pref, maxSafe);
-  if (pref === 'auto') {
+  const level = typeof normalizeSupportLevel === 'function'
+    ? normalizeSupportLevel(prefs.supportLevel)
+    : 'full';
+  const effective = getActiveCols();
+  if (level === 'essential') {
+    note.textContent = `Essential level uses giant 1–2 column buttons (showing ${effective} ${effective === 1 ? 'column' : 'columns'})`;
+  } else if (level === 'standard') {
+    note.textContent = `Standard level uses smart auto sizing (showing ${effective} columns on this screen; switch to Full for 1–10 custom columns)`;
+  } else if (pref === 'auto') {
     note.textContent = `Auto mode: showing ${effective} columns on this screen (max ${maxSafe} here, up to 10 on wide tablets)`;
   } else if (pref > maxSafe) {
     note.textContent = `Showing ${effective} columns on this screen (up to ${pref} when unfolded or on iPad/tablet)`;
@@ -644,6 +739,10 @@ function getFullscreenCapability({ doc, win, nav } = {}) {
 
 function updateFullscreenUI() {
   if (!elBtnFullscreen) return;
+  if (typeof isSupportFeatureEnabled === 'function' && !isSupportFeatureEnabled('fullscreen')) {
+    elBtnFullscreen.hidden = true;
+    return;
+  }
   const ui = getUiStrings(prefs.lang);
   const cap = getFullscreenCapability();
   elBtnFullscreen.hidden = !cap.visible;
@@ -985,8 +1084,103 @@ function pulseSpeakButton(active) {
   elBtnSpeak.classList.toggle('is-speaking', Boolean(active));
 }
 
+function applySupportLevel() {
+  const level = normalizeSupportLevel(prefs.supportLevel);
+  const hasDoc = typeof document !== 'undefined';
+  const getEl = (id) => (hasDoc && typeof document.getElementById === 'function' ? document.getElementById(id) : null);
+
+  if (hasDoc && document.body?.dataset) {
+    document.body.dataset.supportLevel = level;
+  }
+
+  const searchAllowed = isSupportFeatureEnabled('search', level);
+  const inlineFilterAllowed = isSupportFeatureEnabled('inlineFilter', level);
+  const historyAllowed = isSupportFeatureEnabled('history', level);
+  const keyboardAllowed = isSupportFeatureEnabled('keyboard', level);
+  const previewAllowed = isSupportFeatureEnabled('preview', level);
+  const fullscreenAllowed = isSupportFeatureEnabled('fullscreen', level);
+  const translationAllowed = isSupportFeatureEnabled('translation', level);
+
+  if (!searchAllowed && typeof searchOpen !== 'undefined' && searchOpen) {
+    searchOpen = false;
+    if (typeof searchQuery !== 'undefined') searchQuery = '';
+    if (hasDoc && document.body?.classList) document.body.classList.remove('is-searching');
+    const searchInputEl = typeof elSearchInput !== 'undefined' ? elSearchInput : getEl('word-search-input');
+    if (searchInputEl) searchInputEl.value = '';
+  }
+
+  if (!inlineFilterAllowed) {
+    if (typeof clearInlineFilter === 'function') {
+      clearInlineFilter();
+    } else {
+      if (typeof searchQuery !== 'undefined') searchQuery = '';
+      if (hasDoc && document.body?.classList) document.body.classList.remove('is-filtering');
+      const inlineInputEl = typeof elInlineLetterInput !== 'undefined' ? elInlineLetterInput : getEl('inline-letter-input');
+      if (inlineInputEl) inlineInputEl.value = '';
+      const inlineClearEl = typeof elBtnInlineFilterClear !== 'undefined' ? elBtnInlineFilterClear : getEl('btn-inline-filter-clear');
+      if (inlineClearEl) inlineClearEl.hidden = true;
+    }
+  }
+  const inlineWrapEl = hasDoc && typeof document.querySelector === 'function'
+    ? document.querySelector('.inline-filter-wrap')
+    : null;
+  if (inlineWrapEl) {
+    inlineWrapEl.hidden = !inlineFilterAllowed;
+  }
+
+  if (!previewAllowed) {
+    if (typeof previewMode !== 'undefined') previewMode = false;
+    if (typeof selectedPreviewItem !== 'undefined') selectedPreviewItem = null;
+    if (hasDoc && document.body?.classList) document.body.classList.remove('has-word-preview');
+  }
+
+  const btnSearchEl = typeof elBtnSearch !== 'undefined' ? elBtnSearch : getEl('btn-search');
+  const searchBarEl = typeof elSearchBar !== 'undefined' ? elSearchBar : getEl('search-bar');
+  const btnHistoryEl = getEl('btn-history');
+  const btnKeyboardEl = getEl('btn-keyboard');
+  const btnPreviewEl = typeof elBtnPreviewMode !== 'undefined' ? elBtnPreviewMode : getEl('btn-preview-mode');
+  const previewBarEl = typeof elWordPreviewBar !== 'undefined' ? elWordPreviewBar : getEl('word-preview-bar');
+  const btnFullscreenEl = typeof elBtnFullscreen !== 'undefined' ? elBtnFullscreen : getEl('btn-fullscreen');
+  const btnFlipLangsEl = typeof elBtnFlipLangs !== 'undefined' ? elBtnFlipLangs : getEl('btn-flip-langs');
+
+  if (btnSearchEl) {
+    btnSearchEl.hidden = !searchAllowed;
+    if (!searchAllowed) btnSearchEl.setAttribute?.('aria-expanded', 'false');
+  }
+  if (searchBarEl && !searchAllowed) {
+    searchBarEl.hidden = true;
+  }
+  if (btnHistoryEl) {
+    btnHistoryEl.hidden = !historyAllowed;
+  }
+  if (btnKeyboardEl) {
+    btnKeyboardEl.hidden = !keyboardAllowed;
+  }
+  if (btnPreviewEl) {
+    btnPreviewEl.hidden = !previewAllowed;
+    if (!previewAllowed) btnPreviewEl.setAttribute?.('aria-pressed', 'false');
+  }
+  if (previewBarEl && !previewAllowed) {
+    previewBarEl.hidden = true;
+  }
+  if (btnFullscreenEl && !fullscreenAllowed) {
+    btnFullscreenEl.hidden = true;
+  }
+  if (btnFlipLangsEl && !translationAllowed) {
+    btnFlipLangsEl.hidden = true;
+  }
+
+  if (!isTabAccessible(activeTab, level)) {
+    activeTab = 'starters';
+    if (typeof resetToFirstPage === 'function') resetToFirstPage();
+  }
+
+  return level;
+}
+
 // ── Rendering ──────────────────────────────────────────
 function applyLanguageAndTheme() {
+  applySupportLevel();
   const meta = getLanguageMeta(prefs.lang);
   const ui = getUiStrings(prefs.lang);
   document.documentElement.lang = meta.bcp47;
@@ -1016,7 +1210,8 @@ function applyLanguageAndTheme() {
 
   const isNight = prefs.theme === 'night';
   document.body.classList.toggle('theme-night', isNight);
-  const translating = isTranslationActive();
+  const translationAllowed = isSupportFeatureEnabled('translation');
+  const translating = translationAllowed && isTranslationActive();
   document.body.classList.toggle('is-translating', translating);
   if (elBtnFlipLangs) {
     elBtnFlipLangs.hidden = !translating;
@@ -1117,6 +1312,71 @@ function getPinnedTopics() {
   return TOPIC_BOARD_IDS.filter(id => raw.includes(id));
 }
 
+function isSupportFeatureEnabled(feature, level = normalizeSupportLevel(prefs.supportLevel)) {
+  const cfg = SUPPORT_LEVEL_CONFIG[normalizeSupportLevel(level)] || SUPPORT_LEVEL_CONFIG.standard;
+  return Boolean(cfg.features[feature]);
+}
+
+function getVisibleTabIds(level = normalizeSupportLevel(prefs.supportLevel)) {
+  const normalized = normalizeSupportLevel(level);
+  if (normalized === 'essential') {
+    return ['starters', 'urgent', 'people'];
+  }
+  const visible = [];
+  if (tokenObjects.length > 0 && isSupportFeatureEnabled('nextWordsTab', normalized)) {
+    visible.push('next');
+  }
+  if (normalized === 'standard') {
+    visible.push('starters', 'urgent', 'people', 'momma');
+    return visible;
+  }
+  const pinnedTopics = getPinnedTopics();
+  return [...visible, ...DEFAULT_TAB_IDS, ...pinnedTopics, 'topics'];
+}
+
+function isTabAccessible(tabId, level = normalizeSupportLevel(prefs.supportLevel)) {
+  const normalized = normalizeSupportLevel(level);
+  if (getVisibleTabIds(normalized).includes(tabId)) return true;
+  if (normalized === 'full' && TOPIC_BOARD_IDS.includes(tabId)) return true;
+  return false;
+}
+
+function getEssentialStarterItems(boards) {
+  const resolvedBoards = boards || getLocalizedBoards(prefs.lang, {
+    customBoardWords: prefs.customBoardWords,
+    peopleList: prefs.peopleList,
+  });
+  const starterItems = Array.isArray(resolvedBoards?.starters?.items) ? resolvedBoards.starters.items : [];
+  const replyItems = Array.isArray(resolvedBoards?.replies?.items) ? resolvedBoards.replies.items : [];
+
+  const urgentItems = [];
+  for (const cid of ESSENTIAL_URGENT_CONCEPT_IDS) {
+    const found = starterItems.find(it => it && it.conceptId === cid);
+    if (found) urgentItems.push(found);
+  }
+
+  const yesNoItems = [];
+  for (const cid of ESSENTIAL_REPLY_CONCEPT_IDS) {
+    const found = replyItems.find(it => it && it.conceptId === cid);
+    if (found) yesNoItems.push(found);
+  }
+
+  const urgentSet = new Set(ESSENTIAL_URGENT_CONCEPT_IDS);
+  const customItems = [];
+  const coreItems = [];
+  for (const item of starterItems) {
+    if (!item) continue;
+    if (item.conceptId && urgentSet.has(item.conceptId)) continue;
+    if (item.isCustom) {
+      customItems.push(item);
+    } else {
+      coreItems.push(item);
+    }
+  }
+
+  return [...urgentItems, ...yesNoItems, ...customItems, ...coreItems];
+}
+
 function togglePinnedTopic(topicId, isPinned) {
   if (!TOPIC_BOARD_IDS.includes(topicId)) return;
   const set = new Set(getPinnedTopics());
@@ -1134,6 +1394,9 @@ function renderTabs() {
     customBoardWords: prefs.customBoardWords,
     peopleList: prefs.peopleList,
   });
+  const level = typeof normalizeSupportLevel === 'function'
+    ? normalizeSupportLevel(prefs.supportLevel)
+    : 'full';
   const pinnedTopics = getPinnedTopics();
   const pinnedSet = new Set(pinnedTopics);
 
@@ -1142,23 +1405,25 @@ function renderTabs() {
     : ((typeof searchOpen !== 'undefined' && Boolean(searchOpen))
       || (typeof searchQuery !== 'undefined' && String(searchQuery).trim().length > 0));
   if (elBtnQuickEditPeople) {
-    elBtnQuickEditPeople.hidden = isSearching || activeTab !== 'people';
+    const quickEditAllowed = isSupportFeatureEnabled('quickEditPeople', level);
+    elBtnQuickEditPeople.hidden = isSearching || !quickEditAllowed || activeTab !== 'people';
   }
   if (elBtnBackTopics) {
-    elBtnBackTopics.hidden = isSearching || !TOPIC_BOARD_IDS.includes(activeTab);
+    const topicsAllowed = isSupportFeatureEnabled('topics', level);
+    elBtnBackTopics.hidden = isSearching || !topicsAllowed || !TOPIC_BOARD_IDS.includes(activeTab);
   }
 
+  const visibleTabIds = getVisibleTabIds(level);
   const tabs = [];
-  if (tokenObjects.length > 0) {
-    tabs.push({ id: 'next', label: ui.nextWords });
+  for (const id of visibleTabIds) {
+    if (id === 'next') {
+      tabs.push({ id: 'next', label: ui.nextWords });
+    } else if (id === 'topics') {
+      tabs.push({ id: 'topics', label: ui.tabs.topics });
+    } else if (boards[id]) {
+      tabs.push({ id, label: boards[id].label });
+    }
   }
-  for (const id of DEFAULT_TAB_IDS) {
-    if (boards[id]) tabs.push({ id, label: boards[id].label });
-  }
-  for (const id of pinnedTopics) {
-    if (boards[id]) tabs.push({ id, label: boards[id].label });
-  }
-  tabs.push({ id: 'topics', label: ui.tabs.topics });
 
   elTabs.innerHTML = '';
   for (const t of tabs) {
@@ -1243,6 +1508,12 @@ function getCurrentTiles() {
       peopleList: prefs.peopleList,
       customBoardWords: prefs.customBoardWords,
     });
+  }
+  const level = typeof normalizeSupportLevel === 'function'
+    ? normalizeSupportLevel(prefs.supportLevel)
+    : 'full';
+  if (level === 'essential' && activeTab === 'starters' && typeof getEssentialStarterItems === 'function') {
+    return getEssentialStarterItems(boards);
   }
   const board = boards[activeTab] || boards.starters;
   // Expose full board items (e.g. 36-tile Statements/Questions) plus all local customBoardWords.
@@ -1421,9 +1692,12 @@ function handleTileTap(item, opts = {}) {
   lastTapKey = tapKey;
   lastTapAt = now;
 
+  const nextTabAllowed = typeof isSupportFeatureEnabled === 'function'
+    ? isSupportFeatureEnabled('nextWordsTab')
+    : true;
   if (item.instantSpeak && tokenObjects.length === 0) {
     tokenObjects = [buildTokenObject({ ...item, text: displayOrSpoken }, opts)];
-    activeTab = 'next';
+    activeTab = nextTabAllowed ? 'next' : (activeTab === 'next' ? 'starters' : activeTab);
     resetToFirstPage();
     renderAll();
     handleSpeakSentence();
@@ -1450,7 +1724,7 @@ function handleTileTap(item, opts = {}) {
     if (typeof elInlineLetterInput !== 'undefined' && elInlineLetterInput) elInlineLetterInput.value = '';
     if (typeof elBtnInlineFilterClear !== 'undefined' && elBtnInlineFilterClear) elBtnInlineFilterClear.hidden = true;
   }
-  activeTab = 'next';
+  activeTab = nextTabAllowed ? 'next' : (activeTab === 'next' ? 'starters' : activeTab);
   resetToFirstPage();
   if (prefs.speakOnTap) {
     const skipMissingDisplayVoice = isTranslationActive()
@@ -1498,7 +1772,12 @@ function handleUndo() {
     if (typeof elInlineLetterInput !== 'undefined' && elInlineLetterInput) elInlineLetterInput.value = '';
     if (typeof elBtnInlineFilterClear !== 'undefined' && elBtnInlineFilterClear) elBtnInlineFilterClear.hidden = true;
   }
-  activeTab = tokenObjects.length === 0 ? 'starters' : 'next';
+  const nextTabAllowed = typeof isSupportFeatureEnabled === 'function'
+    ? isSupportFeatureEnabled('nextWordsTab')
+    : true;
+  activeTab = tokenObjects.length === 0
+    ? 'starters'
+    : (nextTabAllowed ? 'next' : (activeTab === 'next' ? 'starters' : activeTab));
   resetToFirstPage();
   renderAll();
 }
@@ -2235,15 +2514,25 @@ if (elToast) {
 }
 
 document.getElementById('btn-history').addEventListener('click', () => {
+  if (!isSupportFeatureEnabled('history')) return;
   renderHistoryModal();
   openModal('modal-history');
 });
 
 // ── Inline Word & Name Finder Wiring ───────────────────
 function isFilterActive() {
+  const level = typeof normalizeSupportLevel === 'function'
+    ? normalizeSupportLevel(prefs.supportLevel)
+    : 'full';
+  const searchAllowed = typeof isSupportFeatureEnabled === 'function'
+    ? isSupportFeatureEnabled('search', level)
+    : true;
+  const inlineAllowed = typeof isSupportFeatureEnabled === 'function'
+    ? isSupportFeatureEnabled('inlineFilter', level)
+    : true;
   return Boolean(
-    (typeof searchOpen !== 'undefined' && searchOpen)
-    || (typeof searchQuery !== 'undefined' && String(searchQuery).trim().length > 0)
+    (searchAllowed && typeof searchOpen !== 'undefined' && searchOpen)
+    || ((searchAllowed || inlineAllowed) && typeof searchQuery !== 'undefined' && String(searchQuery).trim().length > 0)
   );
 }
 
@@ -2276,6 +2565,10 @@ function shouldHighlightBeforeAdd(item) {
   if (!item) return false;
   if (item.role === 'urgent') return false;
   if (item.insertText) return false; // explicit "Use <typed>" fallback commits in 1 tap
+  const level = typeof normalizeSupportLevel === 'function'
+    ? normalizeSupportLevel(prefs.supportLevel)
+    : 'full';
+  if (level !== 'full') return false;
   return Boolean(searchOpen || previewMode);
 }
 
@@ -2298,8 +2591,11 @@ function handleTilePress(item) {
 
 function renderWordPreview() {
   if (!elWordPreviewBar) return;
+  const previewAllowed = typeof isSupportFeatureEnabled === 'function'
+    ? (isSupportFeatureEnabled('preview') || (typeof searchOpen !== 'undefined' && Boolean(searchOpen) && isSupportFeatureEnabled('search')))
+    : true;
   const isTopicsHub = !searchOpen && activeTab === 'topics';
-  const active = !isTopicsHub && Boolean(selectedPreviewItem);
+  const active = previewAllowed && !isTopicsHub && Boolean(selectedPreviewItem);
   if (typeof document !== 'undefined' && document.body?.classList) {
     document.body.classList.toggle('has-word-preview', active);
   }
@@ -2375,6 +2671,7 @@ function scrollLetterStripTo(letter) {
 }
 
 function setSearchOpen(open, focusInput = true) {
+  if (open && !isSupportFeatureEnabled('search')) return;
   searchOpen = Boolean(open);
   selectedPreviewItem = null;
   if (!searchOpen) {
@@ -2441,6 +2738,7 @@ elBtnLettersNext?.addEventListener('click', () => {
 });
 
 elBtnPreviewMode?.addEventListener('click', () => {
+  if (!isSupportFeatureEnabled('preview')) return;
   previewMode = !previewMode;
   if (!previewMode) selectedPreviewItem = null;
   elBtnPreviewMode.setAttribute('aria-pressed', previewMode ? 'true' : 'false');
@@ -2484,6 +2782,7 @@ elBtnPreviewNext?.addEventListener('click', () => {
 });
 
 elBtnSearch?.addEventListener('click', () => {
+  if (!isSupportFeatureEnabled('search')) return;
   setSearchOpen(!searchOpen, true);
 });
 
@@ -2518,6 +2817,7 @@ elBtnSearchClose?.addEventListener('click', () => {
 });
 
 elInlineLetterInput?.addEventListener('input', () => {
+  if (!isSupportFeatureEnabled('inlineFilter')) return;
   searchQuery = elInlineLetterInput.value || '';
   if (elSearchInput && elSearchInput.value !== searchQuery) {
     elSearchInput.value = searchQuery;
@@ -2557,6 +2857,7 @@ elBtnInlineFilterClear?.addEventListener('click', () => {
 });
 
 document.getElementById('btn-keyboard').addEventListener('click', () => {
+  if (!isSupportFeatureEnabled('keyboard')) return;
   const input = document.getElementById('kbd-input');
   input.value = '';
   openModal('modal-keyboard');
@@ -2583,7 +2884,7 @@ document.getElementById('kbd-add-speak').addEventListener('click', () => {
 
 if (elBtnFlipLangs) {
   elBtnFlipLangs.addEventListener('click', () => {
-    if (!isTranslationActive()) return;
+    if (!isSupportFeatureEnabled('translation') || !isTranslationActive()) return;
     const prevLang = prefs.lang;
     const prevSpeak = getEffectiveSpeakLang();
     prefs.lang = prevSpeak;

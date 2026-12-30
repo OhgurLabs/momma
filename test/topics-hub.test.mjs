@@ -144,6 +144,7 @@ function loadTopicsHarness(initialPrefs = {}) {
     defaultPrefs: {
       lang: 'en',
       speakLang: 'same',
+      supportLevel: 'full',
       speakOnTap: true,
       rate: 0.92,
       volume: 1.0,
@@ -243,7 +244,7 @@ function loadTopicsHarness(initialPrefs = {}) {
     });
   }
 
-  sandbox.prefs = sandbox.normalizePrefs(initialPrefs);
+  sandbox.prefs = sandbox.normalizePrefs({ supportLevel: 'full', ...initialPrefs });
   sandbox.renderPinnedTopicsSettings();
   sandbox.renderAll();
 

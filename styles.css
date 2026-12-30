@@ -2325,6 +2325,9 @@ html[dir="rtl"] .back-topics-arrow {
   cursor: pointer;
   white-space: nowrap;
 }
+.preview-toggle-btn[hidden] {
+  display: none !important;
+}
 .preview-toggle-btn:active {
   transform: scale(0.96);
 }
@@ -2899,6 +2902,190 @@ body.has-word-preview .tile-grid:not(.is-topics-hub) {
 @media (max-height: 820px) {
   body.is-searching .nav-strip {
     display: none !important;
+  }
+}
+
+/* ── Clinical Recovery Support Levels (Progressive Disclosure) ── */
+body[data-support-level="essential"] #btn-search,
+body[data-support-level="essential"] #search-bar,
+body[data-support-level="essential"] #btn-history,
+body[data-support-level="essential"] #btn-keyboard,
+body[data-support-level="essential"] #btn-preview-mode,
+body[data-support-level="essential"] #word-preview-bar,
+body[data-support-level="essential"] #btn-fullscreen,
+body[data-support-level="essential"] #btn-flip-langs,
+body[data-support-level="essential"] #btn-quick-edit-people,
+body[data-support-level="essential"] #btn-back-topics,
+body[data-support-level="essential"] .inline-filter-wrap,
+body[data-support-level="essential"] #inline-letter-input,
+body[data-support-level="essential"] #btn-inline-filter-clear,
+body[data-support-level="essential"] [data-inline-filter],
+body[data-support-level="essential"] .inline-filter-row,
+body[data-support-level="essential"] #sentence-filter-input,
+body[data-support-level="standard"] #btn-search,
+body[data-support-level="standard"] #search-bar,
+body[data-support-level="standard"] #btn-history,
+body[data-support-level="standard"] #btn-keyboard,
+body[data-support-level="standard"] #btn-preview-mode,
+body[data-support-level="standard"] #word-preview-bar,
+body[data-support-level="standard"] #btn-fullscreen,
+body[data-support-level="standard"] #btn-flip-langs {
+  display: none !important;
+}
+
+.inline-filter-wrap[hidden],
+#inline-letter-input[hidden],
+#btn-inline-filter-clear[hidden],
+[data-inline-filter][hidden],
+.inline-filter-row[hidden],
+#sentence-filter-input[hidden],
+#btn-search[hidden],
+#btn-history[hidden],
+#btn-keyboard[hidden],
+#btn-preview-mode[hidden],
+#btn-fullscreen[hidden],
+#btn-flip-langs[hidden] {
+  display: none !important;
+}
+
+/* ── Essential Level — Giant 1–2 Column Bedside Layout (Classic & Night) ── */
+body[data-support-level="essential"] .nav-strip {
+  gap: 8px;
+}
+
+body[data-support-level="essential"] .tab-btn {
+  min-height: 54px;
+  padding: 0 22px;
+  font-size: 19px;
+}
+
+body[data-support-level="essential"] .tile-grid {
+  gap: 14px;
+  grid-auto-rows: minmax(118px, auto);
+  align-content: start;
+}
+
+body[data-support-level="essential"] .tile-grid.is-paging {
+  grid-auto-rows: minmax(0, 1fr);
+}
+
+body[data-support-level="essential"] .word-tile {
+  padding: 18px 16px;
+  border-radius: 18px;
+  border-top-width: 8px;
+  background: linear-gradient(var(--role) 0 8px, transparent 8px) border-box no-repeat, var(--tile-bg);
+}
+
+body[data-support-level="essential"] .word-tile[data-role="urgent"] {
+  background: linear-gradient(var(--role) 0 8px, transparent 8px) border-box no-repeat, var(--urgent-bg);
+}
+
+body[data-support-level="essential"] .word-tile-label {
+  font-size: clamp(24px, 4vw, 38px);
+  line-height: 1.15;
+}
+
+body[data-support-level="essential"] .word-tile.is-long .word-tile-label {
+  font-size: clamp(21px, 3.2vw, 32px);
+}
+
+body[data-support-level="essential"] .word-tile.is-xlong .word-tile-label {
+  font-size: clamp(18px, 2.5vw, 26px);
+}
+
+@media (max-width: 720px) {
+  body[data-support-level="essential"] .top-bar {
+    gap: 8px;
+  }
+
+  body[data-support-level="essential"] .top-actions {
+    gap: 8px;
+  }
+
+  body[data-support-level="essential"] .top-actions .icon-btn {
+    min-height: 48px;
+    min-width: 48px;
+    padding: 0 12px;
+  }
+
+  body[data-support-level="essential"] .top-actions .icon-btn .btn-label {
+    display: inline;
+    font-size: 14px;
+  }
+
+  body[data-support-level="essential"] .tab-scroll {
+    flex: 1 1 100%;
+  }
+
+  body[data-support-level="essential"] .tab-row {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  body[data-support-level="essential"] .tab-btn {
+    min-height: 50px;
+    padding: 0 8px;
+    font-size: 17px;
+    text-align: center;
+  }
+
+  body[data-support-level="essential"] .tile-grid,
+  body[data-support-level="essential"] .tile-grid.is-scrolling:not(.is-topics-hub) {
+    gap: 10px;
+    grid-auto-rows: minmax(98px, auto);
+  }
+
+  body[data-support-level="essential"] .word-tile {
+    padding: 12px 10px;
+    border-radius: 16px;
+    border-top-width: 7px;
+    background: linear-gradient(var(--role) 0 7px, transparent 7px) border-box no-repeat, var(--tile-bg);
+  }
+
+  body[data-support-level="essential"] .word-tile[data-role="urgent"] {
+    background: linear-gradient(var(--role) 0 7px, transparent 7px) border-box no-repeat, var(--urgent-bg);
+  }
+
+  body[data-support-level="essential"] .word-tile-label {
+    font-size: clamp(22px, 6.1vw, 29px);
+    line-height: 1.12;
+  }
+
+  body[data-support-level="essential"] .word-tile.is-long .word-tile-label {
+    font-size: clamp(19px, 5vw, 24px);
+  }
+
+  body[data-support-level="essential"] .word-tile.is-xlong .word-tile-label {
+    font-size: clamp(17px, 4.3vw, 21px);
+  }
+}
+
+@media (max-width: 720px) and (max-height: 740px) {
+  body[data-support-level="essential"] .tile-grid,
+  body[data-support-level="essential"] .tile-grid.is-scrolling:not(.is-topics-hub) {
+    gap: 9px;
+    grid-auto-rows: minmax(92px, auto);
+  }
+
+  body[data-support-level="essential"] .tab-btn {
+    min-height: 46px;
+    font-size: 16px;
+  }
+}
+
+/* ── Standard Level — Calm Header Fit on Phone ── */
+@media (max-width: 720px) {
+  body[data-support-level="standard"] .top-actions .icon-btn {
+    min-height: 46px;
+    min-width: 46px;
+    padding: 0 11px;
+  }
+
+  body[data-support-level="standard"] .top-actions .icon-btn .btn-label {
+    display: inline;
+    font-size: 14px;
   }
 }
 

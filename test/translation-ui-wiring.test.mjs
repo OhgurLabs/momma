@@ -422,6 +422,7 @@ describe('app.js Recent sentences replay & Translation Mode (behavioral)', () =>
       defaultPrefs: {
         lang: 'en',
         speakLang: 'same',
+        supportLevel: 'full',
         speakOnTap: true,
         rate: 0.92,
         volume: 1.0,
@@ -832,6 +833,7 @@ describe('v1.2 topic hub, pin labels, and fullscreen chrome', () => {
       defaultPrefs: {
         lang: 'en',
         speakLang: 'same',
+        supportLevel: 'full',
         speakOnTap: true,
         rate: 0.92,
         volume: 1.0,
@@ -959,6 +961,7 @@ describe('v1.2 topic hub, pin labels, and fullscreen chrome', () => {
     const backupPayload = JSON.stringify({
       ...exportedJson,
       lang: 'es',
+      supportLevel: 'full',
       pinnedTopics: ['feelings', 'not-a-topic', 'comfort', 'feelings'],
     });
     await elImportInput.dispatchAsync('change', {

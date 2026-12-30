@@ -140,6 +140,7 @@ function loadInlineFilterHarness({ peopleList = ['Dad', 'Mom', 'Brett'], activeT
   };
 
   const getTokenTextsSrc = extractSection(appJs, 'function getTokenTexts()', 'function getEffectiveSpeakLang()');
+  const supportLevelSrc = extractSection(appJs, 'const ESSENTIAL_URGENT_CONCEPT_IDS =', 'function normalizePrefs(parsed)');
   const colsSrc = extractSection(appJs, 'function normalizeColsPref(value)', 'function updateGridColsNote()');
   const pageSizeSrc = extractSection(appJs, 'function getPageSize()', '// ── Viewport-Fitting Scrolling Metrics');
   const tabAndTileSrc = extractSection(appJs, 'const TOPIC_CARD_ICONS =', 'function handleSpeakSentence(');
@@ -240,7 +241,7 @@ function loadInlineFilterHarness({ peopleList = ['Dad', 'Mom', 'Brett'], activeT
   sandbox.PREDICTION_SEARCH_WORDS = ['email', 'everyone', 'everything', 'make', 'maybe', 'ready', 'really', 'restroom'];
 
   vm.runInContext(
-    `${getTokenTextsSrc}\n${colsSrc}\n${pageSizeSrc}\n${tabAndTileSrc}\n${undoClearSrc}\n${finderHelpersSrc}\n${inlineWiringSrc}`,
+    `${supportLevelSrc}\n${getTokenTextsSrc}\n${colsSrc}\n${pageSizeSrc}\n${tabAndTileSrc}\n${undoClearSrc}\n${finderHelpersSrc}\n${inlineWiringSrc}`,
     sandbox
   );
 
