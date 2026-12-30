@@ -567,19 +567,19 @@ export function searchVocabulary(query, options = {}) {
       addEntry(item.text, item.role || 'next', 2);
     }
   }
-  // Tier 3: Common first names (A-Z)
-  for (const name of COMMON_FIRST_NAMES) {
-    addEntry(name, 'person', 3);
-  }
-  // Tier 4: Common everyday / email / hospital / home / sports words
+  // Tier 3: Common everyday / email / hospital / home / sports words
   for (const word of COMMON_WORDS) {
-    addEntry(word, 'next', 4);
+    addEntry(word, 'next', 3);
   }
-  // Tier 5: Any additional prediction-engine words/phrases passed in
+  // Tier 4: Any additional prediction-engine words/phrases passed in
   if (Array.isArray(options.extraWords)) {
     for (const word of options.extraWords) {
-      addEntry(word, 'next', 5);
+      addEntry(word, 'next', 4);
     }
+  }
+  // Tier 5: Common first names (A-Z) — reachable after everyday words
+  for (const name of COMMON_FIRST_NAMES) {
+    addEntry(name, 'person', 5);
   }
 
   // Empty query -> show helpful search starters + editable People
@@ -640,8 +640,39 @@ export function searchVocabulary(query, options = {}) {
   sortAlphaByTier(wordPrefix);
   sortAlphaByTier(contains);
 
-  const combined = [...exact, ...prefix, ...wordPrefix, ...contains]
-    .map(e => ({ text: e.text, role: e.role }));
+  // Keep the exact > prefix > wordPrefix > contains bucket order, but reserve a
+  // name quota at the tail of each bucket slice so common first names stay
+  // reachable without crowding everyday words out of the top results.
+  const NAME_TIER = 5;
+  const nameQuota = Math.min(16, Math.max(6, Math.floor(limit / 3)));
+  const combined = [];
+  let remaining = limit;
+  let nameSlotsLeft = nameQuota;
+  for (const bucket of [exact, prefix, wordPrefix, contains]) {
+    if (remaining <= 0) break;
+    const namesInBucket = bucket.filter(e => e.tier === NAME_TIER).length;
+    if (bucket.length <= remaining) {
+      for (const entry of bucket) {
+        combined.push({ text: entry.text, role: entry.role });
+      }
+      remaining -= bucket.length;
+      nameSlotsLeft = Math.max(0, nameSlotsLeft - namesInBucket);
+      continue;
+    }
+    const words = bucket.filter(e => e.tier < NAME_TIER);
+    const names = bucket.filter(e => e.tier === NAME_TIER);
+    const reserveNames = Math.min(names.length, nameSlotsLeft, remaining);
+    const wordTake = Math.min(words.length, remaining - reserveNames);
+    const nameTake = Math.min(names.length, remaining - wordTake);
+    for (let i = 0; i < wordTake; i++) {
+      combined.push({ text: words[i].text, role: words[i].role });
+    }
+    for (let i = 0; i < nameTake; i++) {
+      combined.push({ text: names[i].text, role: names[i].role });
+    }
+    remaining -= wordTake + nameTake;
+    nameSlotsLeft = Math.max(0, nameSlotsLeft - nameTake);
+  }
 
   // If user typed 2+ chars and there is NO exact match, offer a 1-tap "Use <typed>" tile
   // at the end of Page 1 (or slot 1 if zero matches) so ANY hyper-specific name works!
@@ -655,7 +686,7 @@ export function searchVocabulary(query, options = {}) {
     if (combined.length === 0) {
       return [customTile];
     }
-    const sliced = combined.slice(0, limit - 1);
+    const sliced = combined.slice(0, Math.max(0, limit - 1));
     // Put custom insert cleanly right after top matches (slot index <= 5 if few matches, or slot 11 on Page 1)
     const insertAt = Math.min(sliced.length, 11);
     sliced.splice(insertAt, 0, customTile);

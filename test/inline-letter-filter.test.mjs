@@ -15,7 +15,7 @@ import {
   normalizeKey,
   paginateItems,
 } from '../predictions.js';
-import { searchVocabulary } from '../search-vocab.js';
+import { searchVocabulary, COMMON_WORDS, COMMON_FIRST_NAMES } from '../search-vocab.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
@@ -393,6 +393,23 @@ describe('styles.css inline letter filter rules (Classic, Night, RTL, compact ro
 });
 
 describe('app.js inline letter filter behavioral tests', () => {
+  it('shows everyday words instead of strangers\' names in the first page when typing "e"', () => {
+    const h = loadInlineFilterHarness();
+    h.type('e');
+    const labels = h.getTileLabels();
+    const pageSize = vm.runInContext('getPageSize()', h.sandbox);
+    const firstPage = labels.slice(0, pageSize);
+    assert.ok(firstPage.length > 0, 'Expected tiles for "e"');
+    assert.ok(
+      firstPage.some(l => COMMON_WORDS.includes(l)),
+      `Expected an everyday word in the first page, got ${firstPage.join(', ')}`
+    );
+    assert.ok(
+      firstPage.every(l => !COMMON_FIRST_NAMES.includes(l)),
+      `Common first names should not crowd the first page, got ${firstPage.join(', ')}`
+    );
+  });
+
   it('live-filters #tile-grid via searchVocabulary() for e, ma, and re without opening #search-bar', () => {
     const h = loadInlineFilterHarness();
 

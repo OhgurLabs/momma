@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { searchVocabulary, COMMON_FIRST_NAMES, COMMON_WORDS, isKnownFirstName } from '../search-vocab.js';
-import { getPredictions, formatSentence } from '../predictions.js';
+import { getPredictions, formatSentence, resolvePeopleList } from '../predictions.js';
 
 describe('Offline Word & Name Finder (search-vocab.js)', () => {
   it('covers all 26 letters A-Z in COMMON_FIRST_NAMES with Rachel, Rebecca, Randy', () => {
@@ -15,15 +15,51 @@ describe('Offline Word & Name Finder (search-vocab.js)', () => {
   });
 
   it('filters R -> Rachel/Rebecca/Randy and refines Re -> Rebecca cleanly', () => {
-    const rHits = searchVocabulary('R', { peopleList: ['Dad', 'Mom', 'Brett'], limit: 48 }).map(x => x.text);
+    const rHits = searchVocabulary('R', { peopleList: ['Dad', 'Mom', 'Brett'], limit: 72 }).map(x => x.text);
     assert.ok(rHits.includes('Rachel'), 'R should match Rachel');
     assert.ok(rHits.includes('Rebecca'), 'R should match Rebecca');
     assert.ok(rHits.includes('Randy'), 'R should match Randy');
 
-    const reHits = searchVocabulary('Re', { peopleList: ['Dad', 'Mom', 'Brett'], limit: 48 }).map(x => x.text);
+    const reHits = searchVocabulary('Re', { peopleList: ['Dad', 'Mom', 'Brett'], limit: 72 }).map(x => x.text);
     assert.ok(reHits.includes('Rebecca'), 'Re should match Rebecca');
     assert.ok(!reHits.includes('Randy'), 'Re should filter out Randy');
     assert.ok(!reHits.includes('Rachel'), 'Re should filter out Rachel');
+  });
+
+  it('ranks everyday words ahead of common first names for short inline queries while keeping names reachable', () => {
+    const defaultPeople = resolvePeopleList({});
+
+    const eHits = searchVocabulary('e', { peopleList: defaultPeople, limit: 72 }).map(x => x.text);
+    const top24 = eHits.slice(0, 24);
+    assert.ok(top24.includes('eat'), `Expected "eat" in top 24 for "e": ${top24.join(', ')}`);
+    assert.ok(top24.includes('easy'), `Expected "easy" in top 24 for "e": ${top24.join(', ')}`);
+    const firstNonPeopleName = eHits.findIndex(t => COMMON_FIRST_NAMES.includes(t) && !defaultPeople.includes(t));
+    assert.ok(
+      firstNonPeopleName === -1 || firstNonPeopleName > top24.indexOf('eat'),
+      'Everyday words must rank ahead of non-People common first names'
+    );
+    assert.ok(
+      firstNonPeopleName === -1 || firstNonPeopleName > top24.indexOf('easy'),
+      'Everyday words must rank ahead of non-People common first names'
+    );
+
+    const maHits = searchVocabulary('ma', { peopleList: defaultPeople, limit: 72 }).map(x => x.text);
+    const makeIdx = maHits.indexOf('make');
+    const maybeIdx = maHits.indexOf('maybe');
+    const mabelIdx = maHits.indexOf('Mabel');
+    assert.ok(makeIdx !== -1 && maybeIdx !== -1, `Expected make/maybe for "ma": ${maHits.slice(0, 30).join(', ')}`);
+    assert.ok(mabelIdx !== -1, 'Mabel should stay reachable for "ma"');
+    assert.ok(makeIdx < mabelIdx && maybeIdx < mabelIdx, 'Everyday words must rank ahead of Mabel');
+
+    const ellieHits = searchVocabulary('e', { peopleList: ['Ellie', 'Dad', 'Mom'], limit: 72 }).map(x => x.text);
+    assert.equal(ellieHits[0], 'Ellie', 'Editable People entry must still rank first for "e"');
+
+    const rHits = searchVocabulary('R', { peopleList: defaultPeople, limit: 72 }).map(x => x.text);
+    for (const name of ['Rachel', 'Rebecca', 'Randy']) {
+      assert.ok(rHits.includes(name), `R at limit 72 should keep ${name} reachable`);
+    }
+    const reHits = searchVocabulary('Re', { peopleList: defaultPeople, limit: 72 }).map(x => x.text);
+    assert.ok(reHits.includes('Rebecca'), 'Re at limit 72 should keep Rebecca reachable');
   });
 
   it('prioritizes editable People list and provides 1-tap Use "<typed>" fallback for hyper-specific names', () => {
