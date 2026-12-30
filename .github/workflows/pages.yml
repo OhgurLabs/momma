@@ -73,15 +73,15 @@ jobs:
           const mfPath = '_site/beta/manifest.webmanifest';
           if (fs.existsSync(mfPath)) {
             const mf = JSON.parse(fs.readFileSync(mfPath, 'utf8'));
-            mf.name = "Momma\u2019s Voice (Beta)";
-            mf.short_name = "Momma Beta";
+            mf.name = "IRIS (Beta)";
+            mf.short_name = "IRIS Beta";
             fs.writeFileSync(mfPath, JSON.stringify(mf, null, 2) + '\n');
           }
 
           const htmlPath = '_site/beta/index.html';
           if (fs.existsSync(htmlPath)) {
             let html = fs.readFileSync(htmlPath, 'utf8');
-            html = html.replace(/<title>[^<]*<\/title>/, '<title>Momma\u2019s Voice (Beta)</title>');
+            html = html.replace(/<title>[^<]*<\/title>/, '<title>IRIS (Beta)</title>');
             fs.writeFileSync(htmlPath, html);
           }
           NODE

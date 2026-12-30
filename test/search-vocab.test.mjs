@@ -50,15 +50,39 @@ describe('Offline Word & Name Finder (search-vocab.js)', () => {
   });
 });
 
-describe('Momma Voice v1.1.3 Iris Icon, Large Letter Scroller & Word Preview Wiring', () => {
+describe('IRIS Brand Metadata, Iris Icon, Large Letter Scroller & Word Preview Wiring', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
   const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+  const manifest = JSON.parse(readFileSync(new URL('../manifest.webmanifest', import.meta.url), 'utf8'));
+  const langs = readFileSync(new URL('../langs.js', import.meta.url), 'utf8');
 
-  it('includes the Iris flower brand icon next to Momma’s Voice and subtle Iris watermark', () => {
+  it('includes the Iris flower brand icon next to IRIS and subtle Iris watermark', () => {
     assert.match(html, /class="iris-brand-icon"/);
     assert.match(html, /class="iris-watermark"/);
+    assert.match(html, /<h1 class="app-title">IRIS<\/h1>/);
     assert.ok(COMMON_FIRST_NAMES.includes('Iris'));
+  });
+
+  it('sets IRIS metadata, manifest fields, and Settings dedication footer while preserving data compatibility', () => {
+    assert.match(html, /<title>IRIS — Intuitive Recovery Interface for Speech<\/title>/);
+    assert.match(html, /<meta name="apple-mobile-web-app-title" content="IRIS" \/>/);
+
+    assert.equal(manifest.name, 'IRIS — Intuitive Recovery Interface for Speech');
+    assert.equal(manifest.short_name, 'IRIS');
+    assert.match(manifest.description, /offline-first/i);
+    assert.match(manifest.description, /predictive AAC/i);
+    assert.match(manifest.description, /speech recovery/i);
+
+    const settingsModal = html.slice(html.indexOf('id="modal-settings"'), html.indexOf('id="modal-quick-people"'));
+    assert.match(
+      settingsModal,
+      /class="settings-about"[^>]*>IRIS — Intuitive Recovery Interface for Speech\. Built in the Neuro ICU for Iris \(originally Momma’s Voice\)\. Free (?:&amp;|&) open source\./
+    );
+
+    assert.ok(app.includes("const STORAGE_KEY = 'momma-voice-state-v2';"));
+    assert.match(html, /<option value="momma">Momma<\/option>/);
+    assert.match(langs, /momma:\s*'Momma'/);
   });
 
   it('exposes large letter group jumps (A-I, J-R, S-Z) and big scroll-step arrows for dexterity', () => {

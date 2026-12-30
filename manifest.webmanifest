@@ -1,7 +1,7 @@
 {
-  "name": "Momma’s Voice",
-  "short_name": "Momma’s Voice",
-  "description": "Button-driven predictive sentence builder and speech app for Momma.",
+  "name": "IRIS — Intuitive Recovery Interface for Speech",
+  "short_name": "IRIS",
+  "description": "Offline-first predictive AAC speech recovery app for clear, calm communication.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
