@@ -742,7 +742,7 @@ html, body {
 input[type="range"],
 .range-input {
   height: 36px;
-  accent-color: var(--speak-bg);
+  accent-color: var(--speak-border);
   cursor: pointer;
 }
 
