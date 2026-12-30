@@ -1,23 +1,45 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  DEFAULT_PEOPLE,
+  DEFAULT_PERSON_FOLLOW_UPS,
   DEFAULT_STARTERS,
+  STATEMENTS_BOARD,
+  QUESTIONS_BOARD,
   URGENT_BOARD,
   MOMMA_BOARD,
   CATEGORY_BOARDS,
+  EN_UI,
+  resolvePeopleList,
+  addPerson,
+  renamePerson,
+  movePerson,
+  removePerson,
+  resetPeopleList,
   getPredictions,
   formatSentence,
   recordLearnedSentence,
+  paginateItems,
 } from '../predictions.js';
 
 describe('Momma Voice Large-Button Predictive Engine', () => {
-  it('places Restroom, Get nurse, Pain, Water and core starters on the 12-tile Home screen', () => {
+  it('places Restroom, Get nurse, Pain, Water and core starters on Page 1 and 12 expanded starters on Page 2 of Home (24 tiles)', () => {
     const preds = getPredictions([]);
-    assert.equal(preds.length, 12);
+    assert.equal(preds.length, 24);
+    assert.equal(DEFAULT_STARTERS.length, 24);
     const texts = preds.map(p => p.text);
-    for (const must of ['Restroom', 'Get nurse', 'Pain', 'Water', 'I', 'The', 'When', 'What', 'Call', 'Check on']) {
-      assert.ok(texts.includes(must), `Missing home starter: ${must}`);
+    const norms = texts.map(t => t.toLowerCase());
+    assert.equal(new Set(norms).size, 24, 'Home starters must have zero duplicates');
+
+    const page1 = texts.slice(0, 12);
+    for (const must of ['Restroom', 'Get nurse', 'Pain', 'Water', 'I', 'You', 'When', 'What', 'The', 'Can', 'Call', 'Check on']) {
+      assert.ok(page1.includes(must), `Missing Page 1 home starter: ${must}`);
     }
+    const page2 = texts.slice(12, 24);
+    for (const must of ['Please', 'My', 'It', 'This', 'That', 'He', 'She', 'They', 'Want', 'Need', 'Where', 'Who']) {
+      assert.ok(page2.includes(must), `Missing Page 2 home starter: ${must}`);
+    }
+
     const restroom = preds.find(p => p.text === 'Restroom');
     assert.equal(restroom.instantSpeak, true);
     assert.equal(restroom.speakText, 'I need to use the restroom');
@@ -26,29 +48,111 @@ describe('Momma Voice Large-Button Predictive Engine', () => {
     assert.equal(nurse.speakText, 'Please get the nurse');
   });
 
-  it('expands I -> need / want / have / feel / am', () => {
+  it('exposes 24 unique tiles on Statements and Questions boards plus EN_UI tabs and pagination labels', () => {
+    const expectedStatements = [
+      'I', "I'm", 'I need', 'I want', 'I have', 'I feel',
+      'You', 'We', 'The', 'My', 'Please', 'It',
+      'This', 'That', 'He', 'She', 'They', "Don't",
+      'Call', 'Check on', 'Tell', 'Ask', "Let's", 'Thank you',
+    ];
+    const expectedQuestions = [
+      'When', 'What', 'Where', 'Who', 'Why', 'How',
+      'Can', 'Can you', 'Can I', 'Could', 'Will', 'Is',
+      'Are', 'Do', 'Did', 'Does', 'Have you', 'Did the doctor',
+      'What time', 'When is', 'Where is', 'How long', 'How much', 'Would you',
+    ];
+
+    assert.equal(STATEMENTS_BOARD.length, 24);
+    assert.deepEqual(STATEMENTS_BOARD.map(x => x.text), expectedStatements);
+    assert.equal(new Set(STATEMENTS_BOARD.map(x => x.text.toLowerCase())).size, 24);
+
+    assert.equal(QUESTIONS_BOARD.length, 24);
+    assert.deepEqual(QUESTIONS_BOARD.map(x => x.text), expectedQuestions);
+    assert.equal(new Set(QUESTIONS_BOARD.map(x => x.text.toLowerCase())).size, 24);
+
+    assert.equal(CATEGORY_BOARDS.statements.label, 'Statements');
+    assert.equal(CATEGORY_BOARDS.questions.label, 'Questions');
+    assert.equal(CATEGORY_BOARDS.statements.items, STATEMENTS_BOARD);
+    assert.equal(CATEGORY_BOARDS.questions.items, QUESTIONS_BOARD);
+
+    assert.equal(EN_UI.tabs.statements, 'Statements');
+    assert.equal(EN_UI.tabs.questions, 'Questions');
+    assert.ok(EN_UI.prevPage && EN_UI.nextPage && EN_UI.pageLabel);
+
+    const boards = getLocalizedBoards('en');
+    assert.equal(boards.statements.items.length, 24);
+    assert.equal(boards.questions.items.length, 24);
+  });
+
+  it('expands I -> need / want / have / feel / am with 24 unique predictions', () => {
     const preds = getPredictions(['I']).map(p => p.text);
-    assert.equal(preds.length, 12);
+    assert.equal(preds.length, 24);
     assert.equal(preds[0], 'need');
     assert.equal(preds[1], 'want');
     assert.equal(preds[2], 'have');
     assert.ok(preds.includes('feel'));
     assert.ok(preds.includes('am'));
+    const norms = preds.map(p => p.toLowerCase());
+    assert.equal(new Set(norms).size, 24);
+  });
+
+  it('expands all new statement and question starters to 24 unique predictions with contextual leads', () => {
+    const newStarters = [
+      ['it', 'is'],
+      ['this', 'is'],
+      ['that', 'is'],
+      ['he', 'is'],
+      ['she', 'is'],
+      ['they', 'are'],
+      ['who', 'is'],
+      ['why', 'is'],
+      ['how', 'are you'],
+      ['is', 'it'],
+      ['are', 'you'],
+      ['do', 'you'],
+      ['did', 'you'],
+      ['does', 'it'],
+      ['have you', 'seen the nurse'],
+      ["let's", 'go'],
+      ["don't", 'know'],
+      ['could', 'you'],
+      ['will', 'you'],
+      ['my', 'phone'],
+      ["i'm", 'okay'],
+      ['need', 'the restroom'],
+      ['would you', 'help me'],
+      ['did the doctor', 'say anything'],
+      ['what time', 'is it'],
+      ['how long', 'until the nurse'],
+      ['how much', 'longer'],
+      ['thank you', 'so much'],
+    ];
+
+    for (const [starter, expectedLead] of newStarters) {
+      const next = getPredictions([starter]);
+      assert.equal(next.length, 24, `Expected 24 predictions after "${starter}"`);
+      assert.equal(next[0].text, expectedLead, `Expected "${expectedLead}" first after "${starter}", got "${next[0].text}"`);
+      const norms = next.map(n => n.text.toLowerCase());
+      assert.equal(new Set(norms).size, 24, `Duplicate predictions found after "${starter}"`);
+      assert.ok(!norms.includes(starter.toLowerCase()), `Should not echo last tile "${starter}"`);
+    }
   });
 
   it('expands multi-step chains I -> want -> to -> call -> all 10 family names', () => {
     const family = ['Dad', 'Mom', 'Cindy', 'Brett', 'Michael', 'Mason', 'Ellie', 'Logan', 'Caydence', 'Friend'];
     const afterCall = getPredictions(['I', 'want', 'to', 'call']).map(p => p.text);
+    assert.equal(afterCall.length, 24);
     for (const name of family) {
       assert.ok(afterCall.includes(name), `Missing family name after Call: ${name}`);
     }
     const afterCheck = getPredictions(['Check on']).map(p => p.text);
+    assert.equal(afterCheck.length, 24);
     for (const name of family) {
       assert.ok(afterCheck.includes(name), `Missing family name after Check on: ${name}`);
     }
   });
 
-  it('preserves every tile from Momma current board and expands cleanly', () => {
+  it('preserves every tile from Momma current board and expands cleanly to 24 unique items', () => {
     const required = [
       'Want', 'Go', 'Call', 'I', 'You',
       'Basketball', 'Girl', 'Friend', 'Pay', 'Check on',
@@ -58,7 +162,7 @@ describe('Momma Voice Large-Button Predictive Engine', () => {
     for (const w of required) {
       assert.ok(mommaTexts.includes(w), `Missing Momma tile: ${w}`);
       const next = getPredictions([w]);
-      assert.equal(next.length, 12);
+      assert.equal(next.length, 24);
       const norms = next.map(n => n.text.toLowerCase());
       assert.equal(new Set(norms).size, norms.length);
     }
@@ -74,16 +178,494 @@ describe('Momma Voice Large-Button Predictive Engine', () => {
     assert.equal(withCustom[0], 'want my Lakers');
   });
 
-  it('formats sentences with proper capitalization and question marks', () => {
+  it('formats sentences with proper capitalization and auto-adds ? for all 24 Questions starters', () => {
     assert.equal(formatSentence(['i', 'want', 'to', 'call', 'caydence']), 'I want to call Caydence');
     assert.equal(formatSentence(['when', 'is', 'the doctor coming']), 'When is the doctor coming?');
     assert.equal(formatSentence(['what', 'is', 'on', 'tv']), 'What is on TV?');
     assert.equal(formatSentence(['What up doc']), 'What up doc');
+    assert.equal(formatSentence(['have you', 'seen the nurse']), 'Have you seen the nurse?');
+    assert.equal(formatSentence(['Have', 'a', 'good', 'day']), 'Have a good day');
+    assert.equal(formatSentence(['I', 'have', 'a', 'question']), 'I have a question');
+
+    for (const item of QUESTIONS_BOARD) {
+      const formatted = formatSentence([item.text, 'that']);
+      assert.ok(formatted.endsWith('?'), `Expected "?" for question starter "${item.text}" -> "${formatted}"`);
+    }
+    const incompleteMultiWordQuestions = new Set([
+      'Can you', 'Can I', 'Have you', 'Did the doctor', 'When is', 'Where is', 'Would you',
+    ]);
+    for (const item of QUESTIONS_BOARD.filter(q => q.text.includes(' '))) {
+      const formatted = formatSentence([item.text]);
+      if (incompleteMultiWordQuestions.has(item.text)) {
+        assert.ok(!formatted.endsWith('?'), `Expected no premature "?" for incomplete question starter "${item.text}" -> "${formatted}"`);
+      } else {
+        assert.ok(formatted.endsWith('?'), `Expected "?" for complete multi-word question starter "${item.text}" -> "${formatted}"`);
+      }
+    }
+
+    // Non-premature '?' while composing incomplete auxiliaries/articles/pronouns/subject-NPs
+    for (const incomplete of [
+      ['When', 'will'],
+      ['When', 'is'],
+      ['Where', 'is'],
+      ['When', 'will', 'I'],
+      ['When', 'will', 'the'],
+      ['When', 'will', 'the', 'doctor'],
+      ['When', 'will', 'the doctor'],
+      ['When', 'will', 'the', 'nurse'],
+      ['When', 'will', 'the', 'medicine'],
+      ['When', 'will', 'therapy'],
+      ['When', 'will', 'Dad'],
+      ['When', 'will', 'that'],
+      ['Will', 'the', 'doctor'],
+      ['Did', 'the', 'doctor'],
+      ['What', 'did', 'the'],
+      ['What', 'did', 'the', 'nurse'],
+      ['What', 'time', 'will', 'the', 'doctor'],
+      ['Why', "can't", 'the', 'nurse'],
+      ['Can', 'the', 'nurse', 'please'],
+      ['Where', 'did', 'you'],
+      ['Why', "can't"],
+      ['Can', 'you', 'please'],
+      ['When', 'will', 'I', 'talk to'],
+      ['What', 'can'],
+      ['How', 'will'],
+    ]) {
+      const formatted = formatSentence(incomplete);
+      assert.ok(!formatted.endsWith('?'), `Expected no premature "?" for ${JSON.stringify(incomplete)} -> "${formatted}"`);
+    }
+
+    assert.equal(formatSentence(['When', 'will', 'the', 'doctor']), 'When will the doctor');
+    assert.equal(formatSentence(['When', 'will', 'Pops'], { peopleList: ['Pops', 'Aunt Bea'] }), 'When will Pops');
+    assert.equal(formatSentence(['When', 'will', 'Aunt', 'Bea'], { peopleList: ['Pops', 'Aunt Bea'] }), 'When will Aunt Bea');
+    assert.equal(formatSentence(['When', 'will', 'Aunt', 'Bea', 'come'], { peopleList: ['Pops', 'Aunt Bea'] }), 'When will Aunt Bea come?');
+
+    // Completed questions retain '?'
+    for (const complete of [
+      ['When', 'will', 'I', 'go home'],
+      ['When', 'will', 'the', 'doctor', 'come'],
+      ['When', 'will', 'the doctor', 'come'],
+      ['When', 'will', 'the', 'nurse', 'be here'],
+      ['When', 'will', 'the', 'medicine', 'work'],
+      ['When', 'will', 'therapy', 'start'],
+      ['When', 'will', 'Dad', 'call'],
+      ['Will', 'the', 'doctor', 'come'],
+      ['Did', 'the', 'doctor', 'call'],
+      ['What', 'did', 'the', 'doctor say'],
+      ['What', 'did', 'the', 'nurse', 'say'],
+      ['Where', 'did', 'you', 'go'],
+      ['Can', 'you', 'help me'],
+      ['Have', 'you', 'seen the nurse'],
+      ['Are', 'you'],
+      ['Is', 'he'],
+    ]) {
+      const formatted = formatSentence(complete);
+      assert.ok(formatted.endsWith('?'), `Expected "?" for completed question ${JSON.stringify(complete)} -> "${formatted}"`);
+    }
+  });
+
+  it('expands When -> will -> I / the and every required 2-word and 3-word combo without dead-end fallbacks', () => {
+    const whenWill = getPredictions(['When', 'will']);
+    const whenWillTexts = whenWill.map(p => p.text);
+    assert.equal(whenWill.length, 24);
+    for (const subj of ['I', 'you', 'we', 'the', 'he', 'she', 'they', 'the doctor', 'the nurse', 'it', 'therapy', 'Dad']) {
+      assert.ok(whenWillTexts.includes(subj), `Missing "${subj}" after When -> will`);
+    }
+    assert.ok(whenWill.slice(0, 12).every(p => p.source !== 'fallback'), 'When -> will top 12 must not fall back to NATURAL_ENDINGS');
+
+    const whenWillI = getPredictions(['When', 'will', 'I']);
+    const whenWillITexts = whenWillI.map(p => p.text);
+    assert.equal(whenWillI.length, 24);
+    for (const verb of ['go home', 'eat', 'drink', 'know', 'get', 'see', 'feel better', 'start therapy', 'get up', 'talk to']) {
+      assert.ok(whenWillITexts.includes(verb), `Missing "${verb}" after When -> will -> I`);
+    }
+    assert.ok(whenWillI.slice(0, 12).every(p => p.source !== 'fallback'), 'When -> will -> I top 12 must not fall back');
+
+    const whenWillThe = getPredictions(['When', 'will', 'the']);
+    const whenWillTheTexts = whenWillThe.map(p => p.text);
+    assert.equal(whenWillThe.length, 24);
+    for (const noun of ['doctor', 'nurse', 'medicine', 'game']) {
+      assert.ok(whenWillTheTexts.includes(noun), `Missing "${noun}" after When -> will -> the`);
+    }
+    assert.ok(whenWillThe.slice(0, 12).every(p => p.source !== 'fallback'), 'When -> will -> the top 12 must not fall back');
+
+    const followUpFlows = [
+      { tokens: ['When', 'will', 'the', 'doctor'], verbs: ['come', 'be here', 'be back', 'call'], completion: 'come', expected: 'When will the doctor come?' },
+      { tokens: ['When', 'will', 'the doctor'], verbs: ['come', 'be here', 'be back', 'call'], completion: 'come', expected: 'When will the doctor come?' },
+      { tokens: ['When', 'will', 'the', 'nurse'], verbs: ['come', 'be here', 'bring medicine'], completion: 'come', expected: 'When will the nurse come?' },
+      { tokens: ['When', 'will', 'the', 'medicine'], verbs: ['work', 'wear off', 'kick in', 'arrive'], completion: 'work', expected: 'When will the medicine work?' },
+      { tokens: ['When', 'will', 'therapy'], verbs: ['start', 'come', 'be here', 'end'], completion: 'start', expected: 'When will therapy start?' },
+      { tokens: ['When', 'will', 'Dad'], verbs: ['come', 'be here', 'call', 'visit'], completion: 'call', expected: 'When will Dad call?' },
+      { tokens: ['Will', 'the', 'doctor'], verbs: ['come', 'be here', 'call', 'check on me'], completion: 'come', expected: 'Will the doctor come?' },
+    ];
+    for (const { tokens, verbs, completion, expected } of followUpFlows) {
+      const preds = getPredictions(tokens);
+      const texts = preds.map(p => p.text);
+      assert.equal(preds.length, 24, `Expected 24 predictions for ${JSON.stringify(tokens)}`);
+      assert.ok(preds.slice(0, 12).every(p => p.source !== 'fallback'), `Top 12 for ${JSON.stringify(tokens)} must not fall back`);
+      for (const verb of verbs) {
+        assert.ok(texts.includes(verb), `Missing bare-infinitive "${verb}" after ${JSON.stringify(tokens)}: ${JSON.stringify(texts)}`);
+      }
+      for (const bad of ['is coming', 'called', 'said']) {
+        assert.ok(!texts.includes(bad), `Unexpected declarative predicate "${bad}" after ${JSON.stringify(tokens)}`);
+      }
+      assert.ok(!formatSentence(tokens).endsWith('?'), `Expected no premature "?" for ${JSON.stringify(tokens)}`);
+      assert.equal(formatSentence([...tokens, completion]), expected);
+    }
+
+    const requiredCombos = [
+      ['when', 'will'], ['when', 'can'], ['when', 'is'], ['when', 'are'], ['when', 'do'], ['when', 'did'], ['when', 'does'],
+      ['what', 'will'], ['what', 'can'], ['what', 'is'], ['what', 'are'], ['what', 'do'], ['what', 'did'], ['what', 'does'],
+      ['where', 'is'], ['where', 'are'], ['where', 'can'], ['where', 'did'], ['where', 'do'], ['where', 'will'],
+      ['who', 'is'], ['who', 'are'], ['who', 'can'], ['who', 'will'], ['who', 'did'],
+      ['why', 'is'], ['why', 'are'], ['why', "can't"], ['why', 'did'], ['why', 'do'],
+      ['how', 'is'], ['how', 'are'], ['how', 'can'], ['how', 'do'], ['how', 'long'], ['how', 'much'], ['how', 'will'],
+      ['can', 'I'], ['can', 'you'], ['can', 'we'], ['can', 'they'],
+      ['could', 'I'], ['could', 'you'],
+      ['will', 'I'], ['will', 'you'], ['will', 'the'], ['will', 'we'], ['will', 'he'], ['will', 'she'], ['will', 'they'],
+      ['is', 'the'], ['is', 'it'], ['is', 'he'], ['is', 'she'],
+      ['are', 'you'], ['are', 'we'], ['are', 'they'],
+      ['do', 'you'], ['do', 'I'],
+      ['did', 'you'], ['did', 'the'],
+      ['have', 'you'], ['would', 'you'],
+      ['when', 'will', 'I'], ['when', 'will', 'you'], ['when', 'will', 'we'], ['when', 'will', 'the'],
+      ['when', 'will', 'he'], ['when', 'will', 'she'], ['when', 'will', 'they'],
+      ['what', 'did', 'the'], ['where', 'did', 'you'], ['can', 'you', 'please'],
+      ['I', 'want', 'to'], ['I', 'need', 'to'], ['you', 'need', 'to'], ['we', 'need', 'to'],
+      ['he', 'is'], ['she', 'is'], ['they', 'are'], ['it', 'is'],
+    ];
+
+    for (const combo of requiredCombos) {
+      const preds = getPredictions(combo);
+      assert.equal(preds.length, 24, `Expected 24 predictions for ${JSON.stringify(combo)}`);
+      const norms = preds.map(p => p.text.toLowerCase());
+      assert.equal(new Set(norms).size, 24, `Duplicate predictions for ${JSON.stringify(combo)}`);
+      const lastNorm = combo[combo.length - 1].toLowerCase();
+      assert.ok(!norms.includes(lastNorm), `Should not echo last tile "${lastNorm}" for ${JSON.stringify(combo)}`);
+      assert.ok(
+        preds.slice(0, 12).every(p => p.source !== 'fallback'),
+        `Top 12 predictions for ${JSON.stringify(combo)} fell through to NATURAL_ENDINGS: ${JSON.stringify(preds.slice(0, 12))}`,
+      );
+    }
+  });
+
+  it('applies defense-in-depth grammar-class fallbacks (source: grammar) before NATURAL_ENDINGS', () => {
+    const cases = [
+      { tokens: ['Tomorrow', 'should'], expectAny: ['I', 'you', 'we', 'the', 'he', 'she', 'they'] },
+      { tokens: ['When', 'might'], expectAny: ['I', 'you', 'we', 'the', 'the doctor', 'the nurse'] },
+      { tokens: ['They', 'must'], expectAny: ['I', 'you', 'we', 'the', 'he', 'she'] },
+      { tokens: ['When', 'should', 'I'], expectAny: ['go home', 'eat', 'drink', 'know', 'get', 'see'] },
+      { tokens: ['Can', 'he'], expectAny: ['go home', 'eat', 'drink', 'help', 'come back', 'call'] },
+      { tokens: ['Where', 'is', 'her'], expectAny: ['doctor', 'nurse', 'phone', 'glasses', 'medicine'] },
+      { tokens: ['Give', 'me', 'a'], expectAny: ['blanket', 'pillow', 'phone', 'doctor', 'nurse'] },
+      { tokens: ['I', 'am', 'in'], expectAny: ['my bed', 'the restroom', 'my head', 'my back'] },
+      { tokens: ['Waiting', 'for'], expectAny: ['the nurse', 'the doctor', 'Dad', 'medicine', 'water'] },
+      { tokens: ['Ask', 'about'], expectAny: ['medicine', 'therapy', 'the bill', 'the doctor'] },
+      { tokens: ['Ready', 'to'], expectAny: ['go home', 'eat', 'rest', 'sit up', 'call'] },
+    ];
+
+    for (const { tokens, expectAny } of cases) {
+      const preds = getPredictions(tokens);
+      assert.equal(preds.length, 24, `Expected 24 predictions for ${JSON.stringify(tokens)}`);
+      assert.ok(
+        preds.every(p => p.source !== 'fallback'),
+        `Expected zero fallback endings for ${JSON.stringify(tokens)}, got sources ${JSON.stringify(preds.map(p => [p.text, p.source]))}`,
+      );
+      assert.ok(
+        preds.some(p => p.source === 'grammar'),
+        `Expected at least one source: 'grammar' prediction for ${JSON.stringify(tokens)}`,
+      );
+      const texts = preds.map(p => p.text);
+      for (const expected of expectAny) {
+        assert.ok(texts.includes(expected), `Expected "${expected}" after ${JSON.stringify(tokens)}, got ${JSON.stringify(texts)}`);
+      }
+    }
+
+    // Pronoun after modal/do auxiliary must skip declarative bare pronoun rule (e.g., no "Can he is")
+    const canHe = getPredictions(['Can', 'he']).map(p => p.text);
+    assert.ok(!canHe.includes('is'), `Did not expect "is" after "Can he": ${JSON.stringify(canHe)}`);
+    assert.ok(!canHe.includes('was'), `Did not expect "was" after "Can he": ${JSON.stringify(canHe)}`);
+  });
+
+  it('passes exhaustive 1-step and 2-step graph-completeness audit across all 7 English boards', () => {
+    const incompleteEndings = new Set([
+      'will', 'can', 'could', 'would', 'should', 'must', 'may', 'might',
+      'do', 'did', 'does', 'is', 'are', 'was', 'were', 'am', 'have', 'has',
+      'the', 'a', 'an', 'my', 'your', 'our', 'his', 'her', 'their',
+      'to', 'for', 'with', 'in', 'on', 'about', 'at', 'from',
+    ]);
+    const objectHerTriggers = new Set([
+      'call', 'check', 'tell', 'ask', 'love', 'miss', 'see', 'help', 'thank', 'text',
+      'told', 'called', 'helped', 'saw', 'with', 'for', 'to', 'about', 'on', 'from',
+    ]);
+    const norm = s => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+
+    const boards = {
+      Home: DEFAULT_STARTERS,
+      Statements: STATEMENTS_BOARD,
+      Questions: QUESTIONS_BOARD,
+      Momma: MOMMA_BOARD,
+      Urgent: URGENT_BOARD,
+      People: CATEGORY_BOARDS.people.items,
+      'TV & Fun': CATEGORY_BOARDS.tv.items,
+    };
+
+    const seenStep1 = new Set();
+    const seenStep2 = new Set();
+    let step2Count = 0;
+
+    for (const [boardName, items] of Object.entries(boards)) {
+      for (const item of items) {
+        const starter = item.text;
+        const starterKey = norm(starter);
+        if (seenStep1.has(starterKey)) continue;
+        seenStep1.add(starterKey);
+
+        const p1 = getPredictions([starter]);
+        assert.equal(p1.length, 24, `[${boardName}] Expected 24 predictions after "${starter}"`);
+        const p1Norms = p1.map(p => norm(p.text));
+        assert.equal(new Set(p1Norms).size, 24, `[${boardName}] Duplicate predictions after "${starter}"`);
+        assert.ok(!p1Norms.includes(starterKey), `[${boardName}] Should not echo "${starter}"`);
+        assert.notEqual(
+          p1[0].source,
+          'fallback',
+          `[${boardName}] Starter "${starter}" fell through immediately to NATURAL_ENDINGS`,
+        );
+
+        const s1Words = starterKey.split(/\s+/).filter(Boolean);
+        const s1Last = s1Words[s1Words.length - 1];
+        if (incompleteEndings.has(s1Last)) {
+          assert.ok(
+            p1.slice(0, 12).every(p => p.source !== 'fallback'),
+            `[${boardName}] Incomplete starter "${starter}" returned fallback in top 12`,
+          );
+          assert.ok(
+            p1.every(p => p.source !== 'fallback'),
+            `[${boardName}] Incomplete starter "${starter}" returned fallback in top 24`,
+          );
+        }
+
+        for (const next of p1) {
+          const nextKey = norm(next.text);
+          const pairKey = `${starterKey}|||${nextKey}`;
+          if (seenStep2.has(pairKey)) continue;
+          seenStep2.add(pairKey);
+          step2Count++;
+
+          const p2 = getPredictions([starter, next.text]);
+          assert.equal(p2.length, 24, `[${boardName}] Expected 24 predictions for "${starter}" -> "${next.text}"`);
+          const p2Norms = p2.map(p => norm(p.text));
+          assert.equal(new Set(p2Norms).size, 24, `[${boardName}] Duplicate predictions for "${starter}" -> "${next.text}"`);
+          assert.ok(!p2Norms.includes(nextKey), `[${boardName}] Should not echo "${next.text}" after "${starter}"`);
+
+          const words = `${starterKey} ${nextKey}`.split(/\s+/).filter(Boolean);
+          const lastWord = words[words.length - 1];
+          const prevWord = words.length >= 2 ? words[words.length - 2] : '';
+          if (incompleteEndings.has(lastWord)) {
+            assert.ok(
+              p2.slice(0, 12).every(p => p.source !== 'fallback'),
+              `[${boardName}] Incomplete combo "${starter}" -> "${next.text}" returned fallback in top 12: ${JSON.stringify(p2.slice(0, 12))}`,
+            );
+            const isObjectHer = lastWord === 'her' && prevWord && objectHerTriggers.has(prevWord);
+            if (!isObjectHer) {
+              assert.ok(
+                p2.every(p => p.source !== 'fallback'),
+                `[${boardName}] Incomplete combo "${starter}" -> "${next.text}" returned fallback in top 24: ${JSON.stringify(p2.filter(p => p.source === 'fallback'))}`,
+              );
+            }
+          }
+        }
+      }
+    }
+
+    assert.ok(seenStep1.size >= 90, `Expected >= 90 unique starters across 7 boards, got ${seenStep1.size}`);
+    assert.ok(step2Count >= 2000, `Expected >= 2000 unique 2-step combos across 7 boards, got ${step2Count}`);
+
+    // Key multi-step 3-word chains & natural adult continuations
+    const keyChains = [
+      { tokens: ['When', 'will', 'I'], mustInclude: ['go home', 'eat', 'drink', 'know', 'get', 'see'] },
+      { tokens: ['When', 'will', 'the'], mustInclude: ['doctor', 'nurse', 'medicine', 'game'] },
+      { tokens: ['What', 'did', 'the'], mustInclude: ['doctor say', 'nurse say', 'test show'] },
+      { tokens: ['Where', 'did', 'you'], mustInclude: ['go', 'put it', 'put my phone', 'find it'] },
+      { tokens: ['Can', 'you', 'please'], mustInclude: ['help me', 'get the nurse', 'bring water', 'call'] },
+      { tokens: ['I', 'want', 'to'], mustInclude: ['watch', 'call', 'go', 'eat', 'drink'] },
+      { tokens: ['I', 'need', 'to'], mustInclude: ['use restroom', 'go', 'sit up', 'rest', 'call'] },
+      { tokens: ['you', 'need', 'to'], mustInclude: ['rest', 'eat', 'call', 'check on'] },
+      { tokens: ['we', 'need', 'to'], mustInclude: ['go', 'go home', 'call', 'ask the nurse'] },
+      { tokens: ['When', 'is', 'the doctor'], mustInclude: ['coming', 'here', 'back', 'calling'] },
+      { tokens: ['When', 'is', 'the nurse'], mustInclude: ['coming', 'here', 'back', 'bringing medicine'] },
+      { tokens: ['What', 'is', 'on'], mustInclude: ['TV', 'the menu', 'the schedule'] },
+      { tokens: ['Have you', 'checked on'], mustInclude: ['Dad', 'Mom', 'Cindy'] },
+      { tokens: ['you', 'should'], mustInclude: ['call', 'check on', 'rest', 'ask the nurse'] },
+      { tokens: ['it', 'was'], mustInclude: ['good', 'bad', 'cold', 'hot'] },
+      { tokens: ['can', 'he'], mustInclude: ['come', 'help', 'call', 'go home'] },
+      { tokens: ['do you', 'have'], mustInclude: ['my phone', 'my glasses', 'water', 'time'] },
+      { tokens: ['Call doctor', 'tell her'], mustInclude: ['hi', 'to call me', 'I am in pain'] },
+    ];
+
+    for (const { tokens, mustInclude } of keyChains) {
+      const preds = getPredictions(tokens);
+      assert.equal(preds.length, 24, `Expected 24 predictions for ${JSON.stringify(tokens)}`);
+      assert.ok(
+        preds.slice(0, 12).every(p => p.source === 'rule' || p.source === 'people'),
+        `Expected top 12 for ${JSON.stringify(tokens)} to be rule/people predictions, got ${JSON.stringify(preds.slice(0, 12))}`,
+      );
+      const texts = preds.map(p => p.text);
+      for (const expected of mustInclude) {
+        assert.ok(texts.includes(expected), `Missing "${expected}" in ${JSON.stringify(tokens)} -> ${JSON.stringify(texts)}`);
+      }
+    }
+
+    // Object pronoun "her" vs possessive determiner "her"
+    const callHer = getPredictions(['Girl', 'call her']);
+    assert.ok(callHer.slice(0, 6).every(p => p.source === 'rule'));
+    assert.ok(!callHer.slice(0, 6).some(p => ['doctor', 'nurse', 'restroom'].includes(p.text)));
+
+    // Subject-verb agreement in grammar fallback tails
+    const afterDoes = getPredictions(['does']).map(p => p.text);
+    for (const bad of ['I', 'you', 'we', 'they']) {
+      assert.ok(!afterDoes.includes(bad), `Did not expect "${bad}" after "does": ${JSON.stringify(afterDoes)}`);
+    }
+    const afterAre = getPredictions(['are']).map(p => p.text);
+    for (const bad of ['I', 'he', 'she', 'it']) {
+      assert.ok(!afterAre.includes(bad), `Did not expect "${bad}" after "are": ${JSON.stringify(afterAre)}`);
+    }
+    const afterIs = getPredictions(['is']).map(p => p.text);
+    for (const bad of ['I', 'you', 'we', 'they']) {
+      assert.ok(!afterIs.includes(bad), `Did not expect "${bad}" after "is": ${JSON.stringify(afterIs)}`);
+    }
+    const afterHaveYou = getPredictions(['have you']).map(p => p.text);
+    for (const bad of ['can', 'did', 'are', 'should']) {
+      assert.ok(!afterHaveYou.includes(bad), `Did not expect "${bad}" after "have you": ${JSON.stringify(afterHaveYou)}`);
+    }
+  });
+
+  it('expands modal/do-auxiliary + subject-noun-phrase combinations to bare-infinitive verbs instead of declarative noun rules or NATURAL_ENDINGS', () => {
+    const declarativeBans = ['is coming', 'called', 'said', 'is here', 'is late', 'left', 'is on'];
+    const modalNounCases = [
+      { tokens: ['When', 'will', 'the', 'doctor'], expectAny: ['come', 'be here', 'be back', 'call', 'check on me', 'talk to me'] },
+      { tokens: ['When', 'will', 'the doctor'], expectAny: ['come', 'be here', 'be back', 'call', 'check on me', 'talk to me'] },
+      { tokens: ['Will', 'the', 'doctor'], expectAny: ['come', 'be here', 'be back', 'call', 'check on me', 'talk to me'] },
+      { tokens: ['What', 'will', 'the', 'doctor'], expectAny: ['do', 'say', 'order', 'check', 'give me', 'tell us'] },
+      { tokens: ['Can', 'the', 'doctor'], expectAny: ['come', 'help', 'call', 'check on me', 'talk to me'] },
+      { tokens: ['When', 'will', 'the', 'nurse'], expectAny: ['come', 'be here', 'be back', 'bring medicine', 'check on me'] },
+      { tokens: ['Will', 'the', 'nurse'], expectAny: ['come', 'be here', 'be back', 'bring medicine', 'check on me'] },
+      { tokens: ['What', 'did', 'the', 'nurse'], expectAny: ['say', 'do', 'bring', 'tell you', 'check'] },
+      { tokens: ['When', 'will', 'Dad'], expectAny: ['come', 'be here', 'be back', 'call', 'visit'] },
+      { tokens: ['When', 'will', 'Mom'], expectAny: ['come', 'be here', 'be back', 'call', 'visit'] },
+      { tokens: ['When', 'will', 'the', 'game'], expectAny: ['start', 'be on', 'end', 'finish'] },
+      { tokens: ['When', 'will', 'the', 'medicine'], expectAny: ['work', 'wear off', 'kick in', 'help', 'arrive'] },
+      { tokens: ['When', 'will', 'the', 'test'], expectAny: ['start', 'be done', 'be over', 'come back'] },
+      { tokens: ['When', 'will', 'the', 'results'], expectAny: ['come back', 'be ready', 'arrive'] },
+      { tokens: ['When', 'will', 'the', 'food'], expectAny: ['come', 'get here', 'be ready', 'arrive'] },
+      { tokens: ['When', 'will', 'the', 'therapy'], expectAny: ['start', 'come', 'be here', 'end'] },
+      { tokens: ['When', 'will', 'therapy'], expectAny: ['start', 'come', 'be here', 'end'] },
+      { tokens: ['When', 'will', 'dinner'], expectAny: ['come', 'get here', 'be ready', 'arrive'] },
+      { tokens: ['When', 'will', 'lunch'], expectAny: ['come', 'get here', 'be ready', 'arrive'] },
+      // Generalized fallback cases without dedicated explicit rules
+      { tokens: ['Will', 'the', 'scan'], expectAny: ['come', 'start', 'work', 'arrive', 'be ready'] },
+      { tokens: ['Can', 'the', 'therapist'], expectAny: ['come', 'help', 'call', 'start', 'be here'] },
+      { tokens: ['Does', 'the', 'machine'], expectAny: ['work', 'stop', 'start', 'help'] },
+      { tokens: ['When', 'will', 'Cindy'], expectAny: ['come', 'be here', 'be back', 'call', 'start'] },
+      { tokens: ['When', 'will', 'breakfast'], expectAny: ['come', 'get here', 'be ready', 'arrive'] },
+    ];
+
+    for (const { tokens, expectAny } of modalNounCases) {
+      const preds = getPredictions(tokens);
+      assert.equal(preds.length, 24, `Expected 24 predictions for ${JSON.stringify(tokens)}`);
+      assert.ok(
+        preds.every(p => p.source !== 'fallback'),
+        `Expected zero NATURAL_ENDINGS fallback for ${JSON.stringify(tokens)}, got ${JSON.stringify(preds.filter(p => p.source === 'fallback'))}`,
+      );
+      const texts = preds.map(p => p.text);
+      for (const expected of expectAny) {
+        assert.ok(texts.includes(expected), `Expected bare-infinitive "${expected}" for ${JSON.stringify(tokens)}, got ${JSON.stringify(texts)}`);
+      }
+      for (const bad of declarativeBans) {
+        assert.ok(!texts.includes(bad), `Unexpected declarative predicate "${bad}" for ${JSON.stringify(tokens)}: ${JSON.stringify(texts)}`);
+      }
+    }
+
+    // Custom single-word and multi-word people after modal/do auxiliaries skip DEFAULT_PERSON_FOLLOW_UPS
+    const customPeople = ['Pops', 'Aunt Bea'];
+    for (const tokens of [['When', 'will', 'Pops'], ['Will', 'Aunt', 'Bea'], ['Can', 'Aunt Bea']]) {
+      const preds = getPredictions(tokens, { peopleList: customPeople });
+      const texts = preds.map(p => p.text);
+      assert.ok(preds.every(p => p.source !== 'fallback'), `Fallback leaked for ${JSON.stringify(tokens)}`);
+      assert.ok(texts.includes('come') && texts.includes('call'), `Expected bare-infinitive verbs for ${JSON.stringify(tokens)}, got ${JSON.stringify(texts)}`);
+      assert.ok(!texts.includes('is coming') && !texts.includes('called'), `Declarative person follow-up leaked for ${JSON.stringify(tokens)}: ${JSON.stringify(texts)}`);
+    }
+
+    // Declarative sentences and complete copula WH-questions must NOT be overridden
+    const whenIsDoctor = getPredictions(['When', 'is', 'the', 'doctor']).map(p => p.text);
+    assert.ok(whenIsDoctor.includes('coming') && whenIsDoctor.includes('here'));
+    assert.ok(!whenIsDoctor.includes('is coming'), `Did not expect "is coming" after "When is the doctor": ${JSON.stringify(whenIsDoctor)}`);
+
+    const callHer = getPredictions(['Girl', 'call her']).map(p => p.text);
+    assert.equal(callHer[0], 'please');
+
+    const havePhone = getPredictions(['I', 'have', 'the', 'phone']);
+    assert.ok(havePhone.length === 24);
+    assert.ok(!havePhone.slice(0, 6).every(p => p.source === 'grammar' && p.text === 'seen'), 'Declarative "I have the phone" must not trigger question participle fallback');
+
+    const dontWant = getPredictions(["Don't", 'want']);
+    assert.equal(dontWant[0].text, 'to');
+  });
+
+  it('paginates 24-item lists cleanly and clamps out-of-range pages', () => {
+    const p1 = paginateItems(DEFAULT_STARTERS, 1, 12);
+    assert.equal(p1.items.length, 12);
+    assert.equal(p1.page, 1);
+    assert.equal(p1.pageSize, 12);
+    assert.equal(p1.totalPages, 2);
+    assert.equal(p1.totalItems, 24);
+    assert.equal(p1.hasPrev, false);
+    assert.equal(p1.hasNext, true);
+    assert.equal(p1.items[0].text, 'Restroom');
+
+    const p2 = paginateItems(DEFAULT_STARTERS, 2, 12);
+    assert.equal(p2.items.length, 12);
+    assert.equal(p2.page, 2);
+    assert.equal(p2.hasPrev, true);
+    assert.equal(p2.hasNext, false);
+    assert.equal(p2.items[0].text, 'Please');
+
+    const p1Five = paginateItems(DEFAULT_STARTERS, 1, 15);
+    assert.equal(p1Five.items.length, 15);
+    assert.equal(p1Five.totalPages, 2);
+    assert.equal(p1Five.hasNext, true);
+
+    const p2Five = paginateItems(DEFAULT_STARTERS, 2, 15);
+    assert.equal(p2Five.items.length, 9);
+    assert.equal(p2Five.hasPrev, true);
+    assert.equal(p2Five.hasNext, false);
+
+    assert.equal(paginateItems(DEFAULT_STARTERS, 0, 12).page, 1);
+    assert.equal(paginateItems(DEFAULT_STARTERS, -5, 12).page, 1);
+    assert.equal(paginateItems(DEFAULT_STARTERS, 99, 12).page, 2);
+    assert.equal(paginateItems(DEFAULT_STARTERS, NaN, 12).page, 1);
+
+    const empty = paginateItems([], 2, 12);
+    assert.deepEqual(empty, {
+      items: [],
+      page: 1,
+      pageSize: 12,
+      totalPages: 1,
+      totalItems: 0,
+      hasPrev: false,
+      hasNext: false,
+    });
+
+    const single = paginateItems(URGENT_BOARD, 1, 12);
+    assert.equal(single.items.length, 12);
+    assert.equal(single.totalPages, 1);
+    assert.equal(single.hasPrev, false);
+    assert.equal(single.hasNext, false);
   });
 
   it('has complete Urgent and category boards', () => {
     assert.equal(URGENT_BOARD.length, 12);
-    assert.equal(DEFAULT_STARTERS.length, 12);
+    assert.equal(DEFAULT_STARTERS.length, 24);
     for (const [id, board] of Object.entries(CATEGORY_BOARDS)) {
       assert.ok(board.items.length >= 12, `Category ${id} should have >=12 tiles`);
     }
@@ -92,6 +674,7 @@ describe('Momma Voice Large-Button Predictive Engine', () => {
 
 import {
   SUPPORTED_LANGUAGES,
+  LANGUAGE_PACKS,
   getLanguageMeta,
   getUiStrings,
   getLocalizedBoards,
@@ -100,28 +683,80 @@ import {
 } from '../predictions.js';
 
 describe('Top 10 World Languages & Per-Device Custom Words', () => {
-  it('exposes all 10 world languages with complete boards, UI strings, and native predictions', () => {
+  it('exposes all 10 world languages with localized tabs, pagination UI, 24-tile boards, and 24 unique predictions', () => {
     assert.equal(SUPPORTED_LANGUAGES.length, 10);
     const codes = SUPPORTED_LANGUAGES.map(l => l.code);
     for (const c of ['en', 'es', 'zh', 'hi', 'ar', 'fr', 'pt', 'de', 'ja', 'ko']) {
       assert.ok(codes.includes(c), `Missing language: ${c}`);
       const meta = getLanguageMeta(c);
       assert.ok(meta.bcp47.includes('-'), `Expected BCP-47 locale for ${c}`);
+
       const ui = getUiStrings(c);
       assert.ok(ui.speak && ui.undo && ui.clear && ui.testPhrase);
+      assert.ok(ui.tabs.statements, `Missing statements tab label for ${c}`);
+      assert.ok(ui.tabs.questions, `Missing questions tab label for ${c}`);
+      assert.ok(ui.prevPage, `Missing prevPage UI label for ${c}`);
+      assert.ok(ui.nextPage, `Missing nextPage UI label for ${c}`);
+      assert.ok(ui.pageLabel && ui.pageLabel.includes('{page}') && ui.pageLabel.includes('{total}'), `Invalid pageLabel for ${c}: ${ui.pageLabel}`);
+
+      if (c !== 'en') {
+        const pack = LANGUAGE_PACKS[c];
+        assert.ok(pack.ui?.tabs?.statements, `${c} must define pack.ui.tabs.statements explicitly`);
+        assert.ok(pack.ui?.tabs?.questions, `${c} must define pack.ui.tabs.questions explicitly`);
+        assert.ok(pack.ui?.prevPage, `${c} must define pack.ui.prevPage explicitly`);
+        assert.ok(pack.ui?.nextPage, `${c} must define pack.ui.nextPage explicitly`);
+        assert.ok(pack.ui?.pageLabel, `${c} must define pack.ui.pageLabel explicitly`);
+        assert.ok(Array.isArray(pack.statements) && pack.statements.length === 24, `${c} must define 24 pack.statements items`);
+        assert.ok(Array.isArray(pack.questions) && pack.questions.length === 24, `${c} must define 24 pack.questions items`);
+        assert.ok(Array.isArray(pack.endings) && pack.endings.length >= 24, `${c} must define >=24 pack.endings`);
+        const endingNorms = pack.endings.map(e => e.trim().toLowerCase());
+        assert.equal(new Set(endingNorms).size, endingNorms.length, `Duplicate endings in ${c}`);
+      }
+
       const boards = getLocalizedBoards(c);
-      for (const bid of ['starters', 'urgent', 'people', 'momma', 'tv', 'replies']) {
+      for (const bid of ['starters', 'statements', 'questions', 'urgent', 'people', 'momma', 'tv', 'replies']) {
         assert.ok(boards[bid].items.length >= 12, `${c}.${bid} must have >=12 items`);
       }
-      // First non-urgent starter expands cleanly to 12 unique predictions
-      const starterWord = boards.starters.items[4].text;
-      const next = getLocalizedPredictions([starterWord], { lang: c });
-      assert.equal(next.length, 12, `Expected 12 predictions in ${c} after ${starterWord}`);
-      const norms = next.map(n => n.text.toLowerCase());
-      assert.equal(new Set(norms).size, norms.length, `Duplicate prediction in ${c}`);
+
+      for (const bid of ['starters', 'statements', 'questions']) {
+        const items = boards[bid].items;
+        assert.equal(items.length, 24, `Expected 24 tiles in ${c}.${bid}, got ${items.length}`);
+        const norms = items.map(i => i.text.trim().toLowerCase());
+        assert.equal(new Set(norms).size, 24, `Duplicate tile in ${c}.${bid}`);
+
+        const p1 = paginateItems(items, 1, 12);
+        const p2 = paginateItems(items, 2, 12);
+        assert.equal(p1.totalPages, 2, `Expected 2 pages for ${c}.${bid}`);
+        assert.equal(p1.items.length, 12);
+        assert.equal(p2.items.length, 12);
+      }
+
+      // Empty tokens return 24 unique localized starters
+      const emptyNext = getLocalizedPredictions([], { lang: c });
+      assert.equal(emptyNext.length, 24, `Expected 24 empty-token predictions in ${c}`);
+      assert.equal(new Set(emptyNext.map(n => n.text.trim().toLowerCase())).size, 24, `Duplicate empty-token prediction in ${c}`);
+
+      // Every tile across starters, statements, and questions expands to 24 unique predictions
+      for (const bid of ['starters', 'statements', 'questions']) {
+        for (const tile of boards[bid].items) {
+          const next = getLocalizedPredictions([tile.text], { lang: c });
+          assert.equal(next.length, 24, `Expected 24 predictions in ${c}.${bid} after "${tile.text}", got ${next.length}`);
+          const norms = next.map(n => n.text.trim().toLowerCase());
+          assert.equal(new Set(norms).size, 24, `Duplicate prediction in ${c}.${bid} after "${tile.text}"`);
+          assert.ok(!norms.includes(tile.text.trim().toLowerCase()), `Should not echo last tile "${tile.text}" in ${c}.${bid}`);
+        }
+      }
     }
     assert.equal(getLanguageMeta('ar').dir, 'rtl');
     assert.equal(getLanguageMeta('en').dir, 'ltr');
+  });
+
+  it('wires non-English pack.statements and pack.questions into getLocalizedBoards without English leaks', () => {
+    for (const c of ['es', 'zh', 'hi', 'ar', 'fr', 'pt', 'de', 'ja', 'ko']) {
+      const boards = getLocalizedBoards(c);
+      assert.deepEqual(boards.statements.items, LANGUAGE_PACKS[c].statements, `${c} statements should come from pack.statements`);
+      assert.deepEqual(boards.questions.items, LANGUAGE_PACKS[c].questions, `${c} questions should come from pack.questions`);
+    }
   });
 
   it('formats CJK sentences without spaces and Spanish/Arabic sentences cleanly', () => {
@@ -145,5 +780,196 @@ describe('Top 10 World Languages & Per-Device Custom Words', () => {
     assert.equal(boards.starters.items[1].text, 'Water');
     const waterCount = boards.starters.items.filter(i => i.text.toLowerCase() === 'water').length;
     assert.equal(waterCount, 1, 'Custom word should override without duplicating built-in tile');
+  });
+});
+
+describe('Editable Per-Device peopleList & 10-Language Propagation', () => {
+  it('initializes from DEFAULT_PEOPLE and migrates legacy customPeople to the front without duplicates', () => {
+    assert.deepEqual(resolvePeopleList(), DEFAULT_PEOPLE);
+
+    const migrated = resolvePeopleList({ customPeople: ['Pops', 'dad', '  Nana  ', 'pops'] });
+    assert.equal(migrated[0], 'Pops');
+    assert.equal(migrated[1], 'dad');
+    assert.equal(migrated[2], 'Nana');
+    assert.equal(migrated.filter(n => n.toLowerCase() === 'dad').length, 1);
+    assert.equal(migrated.filter(n => n.toLowerCase() === 'pops').length, 1);
+    assert.equal(migrated.length, DEFAULT_PEOPLE.length + 2);
+
+    // Explicit peopleList is authoritative (including empty list and removed defaults)
+    assert.deepEqual(resolvePeopleList({ peopleList: ['Mom', 'Pops', 'mom'], customPeople: ['Ignored'] }), ['Mom', 'Pops']);
+    assert.deepEqual(resolvePeopleList({ peopleList: [], customPeople: ['Ignored'] }), []);
+  });
+
+  it('supports pure add, rename, reorder (up/down), remove-default, and reset helpers', () => {
+    let list = resetPeopleList();
+    assert.deepEqual(list, DEFAULT_PEOPLE);
+
+    // Add (prepends, trims, rejects empty/duplicate)
+    list = addPerson(list, '  Pops  ');
+    assert.equal(list[0], 'Pops');
+    assert.equal(list.length, DEFAULT_PEOPLE.length + 1);
+    assert.deepEqual(addPerson(list, 'pops'), list);
+    assert.deepEqual(addPerson(list, '   '), list);
+
+    // Rename (by name and by index, casing update allowed, collision rejected)
+    list = renamePerson(list, 'Dad', 'Grandpa');
+    assert.ok(list.includes('Grandpa'));
+    assert.ok(!list.includes('Dad'));
+    list = renamePerson(list, 0, 'pops');
+    assert.equal(list[0], 'pops');
+    list = renamePerson(list, 0, 'Pops');
+    assert.equal(list[0], 'Pops');
+    assert.deepEqual(renamePerson(list, 'Pops', 'Mom'), list);
+    assert.deepEqual(renamePerson(list, 'Pops', '   '), list);
+
+    // Reorder (up/down and -1/+1, clamps at boundaries)
+    assert.deepEqual(movePerson(['A', 'B', 'C'], 'A', 'up'), ['A', 'B', 'C']);
+    assert.deepEqual(movePerson(['A', 'B', 'C'], 'C', 'down'), ['A', 'B', 'C']);
+    assert.deepEqual(movePerson(['A', 'B', 'C'], 'B', 'up'), ['B', 'A', 'C']);
+    assert.deepEqual(movePerson(['A', 'B', 'C'], 0, 1), ['B', 'A', 'C']);
+    assert.deepEqual(movePerson(['A', 'B', 'C'], 'A', 1), ['B', 'A', 'C']);
+    assert.deepEqual(movePerson(['A', 'B', 'C'], 2, -1), ['A', 'C', 'B']);
+
+    // Remove built-in defaults cleanly
+    list = removePerson(list, 'Friend');
+    list = removePerson(list, 'Grandpa');
+    assert.ok(!list.includes('Friend'));
+    assert.ok(!list.includes('Grandpa'));
+
+    // Reset restores defaults without mutating previous list
+    const reset = resetPeopleList();
+    assert.deepEqual(reset, DEFAULT_PEOPLE);
+    assert.notEqual(reset, DEFAULT_PEOPLE);
+    assert.ok(list.includes('Pops'));
+  });
+
+  it('renders resolved peopleList followed by localized Nurse and Doctor tiles and Quick Edit UI strings across all 10 languages', () => {
+    const customList = ['Pops', 'Nana'];
+    const expectedExtras = {
+      en: ['Nurse', 'Doctor'],
+      es: ['Enfermera', 'Doctor'],
+      zh: ['护士', '医生'],
+      hi: ['नर्स', 'डॉक्टर'],
+      ar: ['الممرضة', 'الطبيب'],
+      fr: ['Infirmière', 'Médecin'],
+      pt: ['Enfermeira', 'Médico'],
+      de: ['Pflegekraft', 'Arzt'],
+      ja: ['看護師さん', '先生'],
+      ko: ['간호사', '의사'],
+    };
+
+    for (const [code, [nurse, doctor]] of Object.entries(expectedExtras)) {
+      const boards = getLocalizedBoards(code, { peopleList: customList });
+      assert.deepEqual(
+        boards.people.items.map(i => i.text),
+        ['Pops', 'Nana', nurse, doctor],
+        `Unexpected People tiles for ${code}`,
+      );
+      assert.equal(boards.people.items[2].role, 'urgent');
+      assert.equal(boards.people.items[3].role, 'person');
+
+      const ui = getUiStrings(code);
+      for (const key of ['quickEditPeople', 'addPerson', 'addPersonPlaceholder', 'renamePerson', 'moveUp', 'moveDown', 'removePerson', 'resetPeople', 'resetPeopleConfirm', 'save', 'cancel']) {
+        assert.ok(ui[key] && String(ui[key]).trim().length > 0, `Missing UI string ${code}.${key}`);
+        if (code !== 'en') {
+          assert.ok(LANGUAGE_PACKS[code].ui?.[key], `Non-English pack ${code} must explicitly define ui.${key}`);
+        }
+      }
+    }
+
+    // Empty peopleList still renders Nurse and Doctor tiles
+    assert.deepEqual(
+      getLocalizedBoards('es', { peopleList: [] }).people.items.map(i => i.text),
+      ['Enfermera', 'Doctor'],
+    );
+  });
+
+  it('propagates peopleList into Call/Check on/Tell/Ask and excludes removed defaults across English', () => {
+    const peopleList = ['Pops', 'Mom', 'Cindy']; // Dad, Friend, Brett, Michael, Mason, Ellie, Logan, Caydence removed
+    const learned = recordLearnedSentence({}, ['call', 'Dad']);
+
+    for (const tokens of [['Call'], ['I', 'want', 'to', 'call'], ['to call'], ['Check on'], ['to check on'], ['Tell'], ['Ask']]) {
+      const preds = getPredictions(tokens, { peopleList, learnedTransitions: learned });
+      const texts = preds.map(p => p.text);
+      assert.equal(preds.length, 24);
+      assert.deepEqual(texts.slice(0, 3), ['Pops', 'Mom', 'Cindy'], `Expected custom order first after ${JSON.stringify(tokens)}`);
+      assert.equal(preds[0].role, 'person');
+      for (const removed of ['Dad', 'Friend', 'Brett', 'Michael', 'Mason', 'Ellie', 'Logan', 'Caydence']) {
+        assert.ok(!texts.includes(removed), `Removed default "${removed}" leaked after ${JSON.stringify(tokens)}`);
+      }
+    }
+
+    // Empty peopleList excludes all 10 built-in defaults after Call while keeping Nurse/Doctor
+    const afterCallEmpty = getPredictions(['Call'], { peopleList: [] }).map(p => p.text);
+    for (const def of DEFAULT_PEOPLE) {
+      assert.ok(!afterCallEmpty.includes(def), `Removed default "${def}" leaked with empty peopleList`);
+    }
+    assert.ok(afterCallEmpty.includes('the nurse'));
+    assert.ok(afterCallEmpty.includes('the doctor'));
+
+    // Default behavior preserved when peopleList is omitted
+    const defaultAfterCall = getPredictions(['Call']).map(p => p.text);
+    assert.equal(defaultAfterCall[0], 'Dad');
+    assert.ok(defaultAfterCall.includes('Friend'));
+  });
+
+  it('propagates peopleList and excludes removed defaults across all 9 non-English trigger sets', () => {
+    const expectedTriggers = {
+      es: ['llamar', 'revisar', 'decir', 'preguntar'],
+      zh: ['打电话', '看看', '告诉', '问'],
+      hi: ['फ़ोन करें', 'देखें', 'बताएं', 'पूछें'],
+      ar: ['اتصل بـ', 'اطمئن على', 'أخبر', 'اسأل'],
+      fr: ['appeler', 'vérifier', 'dire', 'demander'],
+      pt: ['ligar', 'ver como está', 'dizer', 'perguntar'],
+      de: ['anrufen', 'nachsehen', 'sagen', 'fragen'],
+      ja: ['電話', '確認', '伝えて', '聞いて'],
+      ko: ['전화', '확인', '말해줘요', '물어봐요'],
+    };
+
+    const peopleList = ['Pops', 'Nana'];
+    for (const [code, triggers] of Object.entries(expectedTriggers)) {
+      assert.deepEqual(LANGUAGE_PACKS[code].personTriggers, triggers, `Unexpected personTriggers for ${code}`);
+      for (const trigger of triggers) {
+        const preds = getLocalizedPredictions([trigger], { lang: code, peopleList });
+        const texts = preds.map(p => p.text);
+        assert.equal(preds.length, 24, `Expected 24 predictions for ${code} trigger "${trigger}"`);
+        assert.deepEqual(texts.slice(0, 2), ['Pops', 'Nana'], `Expected peopleList first for ${code} trigger "${trigger}"`);
+        assert.equal(preds[0].role, 'person');
+        for (const removed of DEFAULT_PEOPLE) {
+          assert.ok(!texts.includes(removed), `Removed default "${removed}" leaked in ${code} after "${trigger}"`);
+        }
+      }
+    }
+  });
+
+  it('returns natural dynamic follow-ups for custom/renamed people in English and all 9 localized languages', () => {
+    const peopleList = ['Pops', 'Aunt Bea', 'Mom'];
+    const enFollowUps = getPredictions(['Pops'], { peopleList }).map(p => p.text);
+    assert.equal(enFollowUps.length, 24);
+    for (const phrase of ['is coming', 'called', 'please call', 'check on', 'tell them hi', 'I love you']) {
+      assert.ok(enFollowUps.includes(phrase), `Missing dynamic follow-up "${phrase}" for Pops`);
+    }
+    assert.deepEqual(enFollowUps.slice(0, DEFAULT_PERSON_FOLLOW_UPS.length), DEFAULT_PERSON_FOLLOW_UPS);
+
+    for (const code of ['es', 'zh', 'hi', 'ar', 'fr', 'pt', 'de', 'ja', 'ko']) {
+      const pack = LANGUAGE_PACKS[code];
+      assert.ok(Array.isArray(pack.personFollowUps) && pack.personFollowUps.length >= 12, `Missing personFollowUps for ${code}`);
+      const next = getLocalizedPredictions(['Pops'], { lang: code, peopleList });
+      const texts = next.map(p => p.text);
+      assert.equal(next.length, 24, `Expected 24 follow-ups for Pops in ${code}`);
+      assert.deepEqual(texts.slice(0, 6), pack.personFollowUps.slice(0, 6), `Expected pack.personFollowUps first for Pops in ${code}`);
+    }
+  });
+
+  it('preserves proper-noun capitalization for peopleList entries in formatSentence and formatLocalizedSentence', () => {
+    const peopleList = ['Pops', 'Aunt Bea', 'Mom'];
+    assert.equal(formatSentence(['i', 'want', 'to', 'call', 'pops'], { peopleList }), 'I want to call Pops');
+    assert.equal(formatSentence(['check on', 'aunt bea'], { peopleList }), 'Check on Aunt Bea');
+    assert.equal(formatSentence(['pops', 'called'], { peopleList }), 'Pops called');
+    assert.equal(formatSentence(['i', 'love', 'dad']), 'I love Dad');
+    assert.equal(formatLocalizedSentence(['llamar', 'pops'], 'es', { peopleList }), 'Llamar Pops');
+    assert.equal(formatLocalizedSentence(['اتصل بـ', 'pops'], 'ar', { peopleList }), 'اتصل بـ Pops');
+    assert.equal(formatLocalizedSentence(['llamar', 'aunt bea'], 'es', { peopleList }), 'Llamar Aunt Bea');
+    assert.equal(formatLocalizedSentence(['打电话', 'Pops'], 'zh', { peopleList }), '打电话Pops');
   });
 });

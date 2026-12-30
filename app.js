@@ -7,7 +7,21 @@ import {
   formatLocalizedSentence,
   recordLearnedSentence,
   normalizeKey,
+  paginateItems,
+  resolvePeopleList,
+  addPerson,
+  renamePerson,
+  movePerson,
+  removePerson,
+  resetPeopleList,
 } from './predictions.js';
+import {
+  DEFAULT_VOICE_ENGINE,
+  createNeuralTTS,
+  normalizeEngine,
+  getNeuralVoicesForLang,
+  getDefaultNeuralVoice,
+} from './tts-neural.js';
 
 const STORAGE_KEY = 'momma-voice-state-v2';
 
@@ -17,8 +31,17 @@ const defaultPrefs = {
   rate: 0.92,
   volume: 1.0,
   voiceName: '',
+  voiceEngine: DEFAULT_VOICE_ENGINE,
+  kokoroVoiceId: 'af_heart',
+  piperVoiceId: 'en_US-hfc_female-medium',
+  cachedNeuralVoices: {
+    kokoro: [],
+    piper: [],
+  },
   theme: 'classic',
   cols: 4,
+  navigationMode: 'paging',
+  peopleList: resolvePeopleList({}),
   customPeople: [],
   customBoardWords: {}, // { [boardId]: [{ text, speakText?, instantSpeak?, role? }] } — strictly local to this device
   customRules: {},
@@ -26,34 +49,76 @@ const defaultPrefs = {
   history: [],
 };
 
+function normalizeCachedNeuralVoices(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  return {
+    kokoro: Array.isArray(src.kokoro)
+      ? [...new Set(src.kokoro.map(v => String(v || '').trim()).filter(Boolean))]
+      : [],
+    piper: Array.isArray(src.piper)
+      ? [...new Set(src.piper.map(v => String(v || '').trim()).filter(Boolean))]
+      : [],
+  };
+}
+
+function normalizePrefs(parsed) {
+  if (!parsed || typeof parsed !== 'object') {
+    return {
+      ...defaultPrefs,
+      cachedNeuralVoices: { kokoro: [], piper: [] },
+      peopleList: resolvePeopleList({}),
+    };
+  }
+  const legacyCustomPeople = Array.isArray(parsed.customPeople) ? parsed.customPeople : [];
+  const peopleList = resolvePeopleList({
+    peopleList: Array.isArray(parsed.peopleList) ? parsed.peopleList : undefined,
+    customPeople: legacyCustomPeople,
+  });
+  return {
+    ...defaultPrefs,
+    ...parsed,
+    lang: SUPPORTED_LANGUAGES.some(l => l.code === parsed.lang) ? parsed.lang : 'en',
+    voiceEngine: normalizeEngine(parsed.voiceEngine),
+    kokoroVoiceId: typeof parsed.kokoroVoiceId === 'string' && parsed.kokoroVoiceId.trim()
+      ? parsed.kokoroVoiceId.trim()
+      : defaultPrefs.kokoroVoiceId,
+    piperVoiceId: typeof parsed.piperVoiceId === 'string' && parsed.piperVoiceId.trim()
+      ? parsed.piperVoiceId.trim()
+      : defaultPrefs.piperVoiceId,
+    cachedNeuralVoices: normalizeCachedNeuralVoices(parsed.cachedNeuralVoices),
+    navigationMode: parsed.navigationMode === 'scrolling' ? 'scrolling' : 'paging',
+    peopleList,
+    customPeople: Array.isArray(parsed.peopleList) ? [] : legacyCustomPeople,
+    customBoardWords: parsed.customBoardWords && typeof parsed.customBoardWords === 'object' ? parsed.customBoardWords : {},
+    customRules: parsed.customRules && typeof parsed.customRules === 'object' ? parsed.customRules : {},
+    learnedTransitions: parsed.learnedTransitions && typeof parsed.learnedTransitions === 'object' ? parsed.learnedTransitions : {},
+    history: Array.isArray(parsed.history) ? parsed.history : [],
+  };
+}
+
 function loadPrefs() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { ...defaultPrefs };
-    const parsed = JSON.parse(raw);
-    return {
-      ...defaultPrefs,
-      ...parsed,
-      lang: SUPPORTED_LANGUAGES.some(l => l.code === parsed.lang) ? parsed.lang : 'en',
-      customPeople: Array.isArray(parsed.customPeople) ? parsed.customPeople : [],
-      customBoardWords: parsed.customBoardWords && typeof parsed.customBoardWords === 'object' ? parsed.customBoardWords : {},
-      customRules: parsed.customRules && typeof parsed.customRules === 'object' ? parsed.customRules : {},
-      learnedTransitions: parsed.learnedTransitions && typeof parsed.learnedTransitions === 'object' ? parsed.learnedTransitions : {},
-      history: Array.isArray(parsed.history) ? parsed.history : [],
-    };
+    if (!raw) return normalizePrefs(null);
+    return normalizePrefs(JSON.parse(raw));
   } catch {
-    return { ...defaultPrefs };
+    return normalizePrefs(null);
   }
 }
 
 let prefs = loadPrefs();
 let tokens = [];
 let activeTab = 'starters';
+let currentPage = 1;
 let allVoices = [];
 let lastTapKey = '';
 let lastTapAt = 0;
 let activeUtterance = null;
 let speakPulseTimeout = null;
+let isDownloadingVoice = false;
+let lastDownloadError = '';
+let editingPersonIndex = -1;
+let confirmingResetPeople = false;
 
 function savePrefs() {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs)); } catch {}
@@ -75,7 +140,36 @@ const elBtnUndo = document.getElementById('btn-undo');
 const elBtnClear = document.getElementById('btn-clear');
 const elBtnTheme = document.getElementById('btn-theme');
 const elThemeIcon = document.getElementById('theme-icon');
+const elPaginationBar = document.getElementById('pagination-bar');
+const elBtnPrevPage = document.getElementById('btn-prev-page');
+const elBtnNextPage = document.getElementById('btn-next-page');
+const elLblPrevPage = document.getElementById('lbl-prev-page');
+const elLblNextPage = document.getElementById('lbl-next-page');
+const elPageIndicator = document.getElementById('page-indicator');
+const elBtnQuickEditPeople = document.getElementById('btn-quick-edit-people');
 const elToast = document.getElementById('toast');
+
+const phoneMediaQuery = typeof window.matchMedia === 'function'
+  ? window.matchMedia('(max-width: 720px)')
+  : null;
+
+function isPhoneViewport() {
+  return phoneMediaQuery ? phoneMediaQuery.matches : window.innerWidth <= 720;
+}
+
+function getActiveCols() {
+  return activeTab === 'momma' ? 5 : (prefs.cols === 5 ? 5 : 4);
+}
+
+function getPageSize() {
+  if (isPhoneViewport()) return 12;
+  return getActiveCols() === 5 ? 15 : 12;
+}
+
+function resetToFirstPage() {
+  currentPage = 1;
+  elGrid.scrollTop = 0;
+}
 
 let toastTimer = null;
 function showToast(msg) {
@@ -102,9 +196,9 @@ function getVoicesForCurrentLang() {
   return matched.length > 0 ? matched : allVoices;
 }
 
-function pickBestLocalVoice() {
+function pickBestLocalVoice(langCode = prefs.lang) {
   if (!allVoices.length) loadVoices();
-  const meta = getLanguageMeta(prefs.lang);
+  const meta = getLanguageMeta(langCode);
   const prefix = meta.code.toLowerCase();
   if (prefs.voiceName) {
     const exact = allVoices.find(v => v.name === prefs.voiceName);
@@ -120,15 +214,20 @@ function pickBestLocalVoice() {
   return null;
 }
 
-function speakText(text, { isFullSentence = false } = {}) {
+function speakWithOS(text, { lang = prefs.lang, rate = prefs.rate, volume = prefs.volume, isFullSentence = false } = {}) {
   const clean = String(text || '').trim();
   if (!clean) return;
-  const meta = getLanguageMeta(prefs.lang);
+  const meta = getLanguageMeta(lang);
+  const effectiveRate = Number(rate) || 0.92;
+  const effectiveVolume = clampVolume(volume);
 
   if (window.MommaNativeTTS && typeof window.MommaNativeTTS.speak === 'function') {
     if (isFullSentence) pulseSpeakButton(true);
-    window.MommaNativeTTS.speak(clean, Number(prefs.rate) || 0.92, clampVolume(prefs.volume), meta.bcp47);
-    if (isFullSentence) setTimeout(() => pulseSpeakButton(false), 1200);
+    window.MommaNativeTTS.speak(clean, effectiveRate, effectiveVolume, meta.bcp47);
+    if (isFullSentence) {
+      clearTimeout(speakPulseTimeout);
+      speakPulseTimeout = setTimeout(() => pulseSpeakButton(false), 1200);
+    }
     return;
   }
 
@@ -145,10 +244,10 @@ function speakText(text, { isFullSentence = false } = {}) {
 
     const utter = new SpeechSynthesisUtterance(clean);
     utter.lang = meta.bcp47;
-    utter.rate = Number(prefs.rate) || 0.92;
+    utter.rate = effectiveRate;
     utter.pitch = 1.0;
-    utter.volume = clampVolume(prefs.volume);
-    const chosen = pickBestLocalVoice();
+    utter.volume = effectiveVolume;
+    const chosen = pickBestLocalVoice(lang);
     if (chosen) utter.voice = chosen;
 
     activeUtterance = utter;
@@ -190,6 +289,99 @@ function speakText(text, { isFullSentence = false } = {}) {
   }
 }
 
+const neuralTTS = createNeuralTTS({
+  osFallback: speakWithOS,
+});
+
+function getSelectedNeuralVoiceId(engine = prefs.voiceEngine, langCode = prefs.lang) {
+  const eng = normalizeEngine(engine);
+  if (eng === 'os') return '';
+  const voices = getNeuralVoicesForLang(eng, langCode);
+  if (voices.length === 0) return '';
+  const preferred = eng === 'kokoro' ? prefs.kokoroVoiceId : prefs.piperVoiceId;
+  if (preferred && voices.some(v => v.id === preferred)) return preferred;
+  return getDefaultNeuralVoice(eng, langCode) || voices[0].id;
+}
+
+function setSelectedNeuralVoiceId(engine, voiceId) {
+  const eng = normalizeEngine(engine);
+  if (!voiceId) return;
+  if (eng === 'kokoro') prefs.kokoroVoiceId = voiceId;
+  else if (eng === 'piper') prefs.piperVoiceId = voiceId;
+}
+
+function syncCachedNeuralVoicesFromEngine() {
+  prefs.cachedNeuralVoices = normalizeCachedNeuralVoices(neuralTTS.getCachedVoices());
+  return prefs.cachedNeuralVoices;
+}
+
+function formatBytesMB(bytes) {
+  return (Math.max(0, Number(bytes) || 0) / (1024 * 1024)).toFixed(1);
+}
+
+function maybePrecacheUrgentPhrases() {
+  const engine = normalizeEngine(prefs.voiceEngine);
+  if (engine === 'os') return;
+  const voiceId = getSelectedNeuralVoiceId(engine, prefs.lang);
+  if (!voiceId || !neuralTTS.isVoiceCached(engine, voiceId)) return;
+  neuralTTS.precacheUrgentPhrases({
+    lang: prefs.lang,
+    engine,
+    voiceId,
+    rate: Number(prefs.rate) || 0.92,
+  }).catch(() => {});
+}
+
+function speakText(text, { isFullSentence = false } = {}) {
+  const clean = String(text || '').trim();
+  if (!clean) return;
+  const engine = normalizeEngine(prefs.voiceEngine);
+  const rate = Number(prefs.rate) || 0.92;
+  const volume = clampVolume(prefs.volume);
+  const voiceId = engine === 'os' ? '' : getSelectedNeuralVoiceId(engine, prefs.lang);
+
+  if (engine === 'os') {
+    neuralTTS.speak(clean, {
+      engine: 'os',
+      lang: prefs.lang,
+      volume,
+      rate,
+      isFullSentence,
+      osFallback: speakWithOS,
+    }).catch(() => {});
+    return;
+  }
+
+  if (isFullSentence) {
+    pulseSpeakButton(true);
+    clearTimeout(speakPulseTimeout);
+    speakPulseTimeout = setTimeout(() => pulseSpeakButton(false), Math.max(1500, clean.length * 110));
+  }
+
+  neuralTTS.speak(clean, {
+    engine,
+    voiceId,
+    lang: prefs.lang,
+    volume,
+    rate,
+    isFullSentence,
+    osFallback: speakWithOS,
+    onStart: isFullSentence ? () => pulseSpeakButton(true) : undefined,
+    onEnd: isFullSentence ? () => {
+      clearTimeout(speakPulseTimeout);
+      pulseSpeakButton(false);
+    } : undefined,
+  }).then((result) => {
+    if (isFullSentence && result && !result.fallback && !result.spoken) {
+      clearTimeout(speakPulseTimeout);
+      pulseSpeakButton(false);
+    }
+  }).catch(() => {
+    clearTimeout(speakPulseTimeout);
+    pulseSpeakButton(false);
+  });
+}
+
 function pulseSpeakButton(active) {
   elBtnSpeak.classList.toggle('is-speaking', Boolean(active));
 }
@@ -209,6 +401,11 @@ function applyLanguageAndTheme() {
   setTxt('lbl-speak', ui.speak);
   setTxt('lbl-undo', ui.undo);
   setTxt('lbl-clear', ui.clear);
+  setTxt('lbl-quick-edit-people', ui.quickEditPeople || 'Quick Edit People');
+  setTxt('lbl-settings-quick-people', ui.quickEditPeople || 'Quick Edit People');
+  if (elBtnQuickEditPeople) {
+    elBtnQuickEditPeople.setAttribute('aria-label', ui.quickEditPeople || 'Quick Edit People');
+  }
 
   const isNight = prefs.theme === 'night';
   document.body.classList.toggle('theme-night', isNight);
@@ -216,14 +413,18 @@ function applyLanguageAndTheme() {
     ? '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>'
     : '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
 
-  const useCols = activeTab === 'momma' ? 5 : (prefs.cols === 5 ? 5 : 4);
+  const useCols = getActiveCols();
   document.documentElement.style.setProperty('--cols', String(useCols));
   elGrid.classList.toggle('cols-5', useCols === 5);
+
+  const isPaging = prefs.navigationMode !== 'scrolling';
+  elGrid.classList.toggle('is-paging', isPaging);
+  elGrid.classList.toggle('is-scrolling', !isPaging);
 }
 
 function renderSentenceBar() {
   const ui = getUiStrings(prefs.lang);
-  const formatted = formatLocalizedSentence(tokens, prefs.lang);
+  const formatted = formatLocalizedSentence(tokens, prefs.lang, { peopleList: prefs.peopleList });
   const hasText = formatted.length > 0;
   elSentenceDisplay.classList.toggle('is-empty', !hasText);
   if (hasText) {
@@ -242,8 +443,12 @@ function renderTabs() {
   const ui = getUiStrings(prefs.lang);
   const boards = getLocalizedBoards(prefs.lang, {
     customBoardWords: prefs.customBoardWords,
-    customPeople: prefs.customPeople,
+    peopleList: prefs.peopleList,
   });
+
+  if (elBtnQuickEditPeople) {
+    elBtnQuickEditPeople.hidden = activeTab !== 'people';
+  }
 
   const tabs = [];
   if (tokens.length > 0) {
@@ -265,6 +470,7 @@ function renderTabs() {
     btn.textContent = t.label;
     btn.addEventListener('click', () => {
       activeTab = t.id;
+      resetToFirstPage();
       renderAll();
     });
     elTabs.appendChild(btn);
@@ -274,32 +480,62 @@ function renderTabs() {
 function getCurrentTiles() {
   const boards = getLocalizedBoards(prefs.lang, {
     customBoardWords: prefs.customBoardWords,
-    customPeople: prefs.customPeople,
+    peopleList: prefs.peopleList,
   });
-  const baseLimit = activeTab === 'momma' ? 15 : (prefs.cols === 5 ? 15 : 12);
+  const TOTAL_LIMIT = 24;
   if (activeTab === 'next' && tokens.length > 0) {
     return getLocalizedPredictions(tokens, {
       lang: prefs.lang,
-      limit: baseLimit,
+      limit: TOTAL_LIMIT,
       customRules: prefs.customRules,
       learnedTransitions: prefs.learnedTransitions,
-      customPeople: prefs.customPeople,
+      peopleList: prefs.peopleList,
       customBoardWords: prefs.customBoardWords,
     });
   }
   const board = boards[activeTab] || boards.starters;
-  // Always show all user-added custom words on a board even if it exceeds 12!
+  // Always show all user-added custom words on a board even if it exceeds 24!
   const customCount = (prefs.customBoardWords?.[activeTab] || []).length;
-  return board.items.slice(0, Math.max(baseLimit, baseLimit + customCount));
+  return board.items.slice(0, Math.max(TOTAL_LIMIT, TOTAL_LIMIT + customCount));
+}
+
+function renderPagination(paged, isPaging, ui) {
+  if (!elPaginationBar) return;
+  const shouldShow = isPaging && paged.totalPages > 1;
+  elPaginationBar.hidden = !shouldShow;
+  if (!shouldShow) return;
+
+  if (elLblPrevPage) elLblPrevPage.textContent = ui.prevPage || 'Previous';
+  if (elLblNextPage) elLblNextPage.textContent = ui.nextPage || 'More Choices';
+  if (elPageIndicator) {
+    const template = ui.pageLabel || 'Page {page} / {total}';
+    elPageIndicator.textContent = template
+      .replace('{page}', String(paged.page))
+      .replace('{total}', String(paged.totalPages));
+  }
+  if (elBtnPrevPage) elBtnPrevPage.disabled = !paged.hasPrev;
+  if (elBtnNextPage) elBtnNextPage.disabled = !paged.hasNext;
 }
 
 function renderTiles() {
   const ui = getUiStrings(prefs.lang);
   const boards = getLocalizedBoards(prefs.lang, {
     customBoardWords: prefs.customBoardWords,
-    customPeople: prefs.customPeople,
+    peopleList: prefs.peopleList,
   });
-  const items = getCurrentTiles();
+  const allItems = getCurrentTiles();
+  const isPaging = prefs.navigationMode !== 'scrolling';
+  let visibleItems = allItems;
+
+  if (isPaging) {
+    const paged = paginateItems(allItems, currentPage, getPageSize());
+    currentPage = paged.page;
+    visibleItems = paged.items;
+    renderPagination(paged, true, ui);
+  } else {
+    renderPagination({ page: 1, totalPages: 1, hasPrev: false, hasNext: false }, false, ui);
+  }
+
   const lastWord = tokens.length > 0 ? tokens[tokens.length - 1] : '';
   if (activeTab === 'next' && lastWord) {
     elModeBadge.textContent = `${ui.afterPrefix} "${lastWord}"`;
@@ -308,7 +544,7 @@ function renderTiles() {
   }
 
   elGrid.innerHTML = '';
-  for (const item of items) {
+  for (const item of visibleItems) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'word-tile';
@@ -351,6 +587,7 @@ function handleTileTap(item) {
   if (item.instantSpeak && tokens.length === 0) {
     tokens = [displayOrSpoken];
     activeTab = 'next';
+    resetToFirstPage();
     renderAll();
     handleSpeakSentence();
     return;
@@ -358,6 +595,7 @@ function handleTileTap(item) {
 
   tokens.push(item.text.trim());
   activeTab = 'next';
+  resetToFirstPage();
   if (prefs.speakOnTap) {
     speakText(item.text.trim(), { isFullSentence: false });
   }
@@ -365,7 +603,7 @@ function handleTileTap(item) {
 }
 
 function handleSpeakSentence() {
-  const formatted = formatLocalizedSentence(tokens, prefs.lang);
+  const formatted = formatLocalizedSentence(tokens, prefs.lang, { peopleList: prefs.peopleList });
   if (!formatted) return;
   speakText(formatted, { isFullSentence: true });
 
@@ -378,22 +616,32 @@ function handleUndo() {
   if (tokens.length === 0) return;
   tokens.pop();
   activeTab = tokens.length === 0 ? 'starters' : 'next';
+  resetToFirstPage();
   renderAll();
 }
 
 function handleClear() {
   tokens = [];
   activeTab = 'starters';
+  resetToFirstPage();
+  neuralTTS.stop();
   if ('speechSynthesis' in window) {
     try { window.speechSynthesis.cancel(); } catch {}
   }
+  clearTimeout(speakPulseTimeout);
   pulseSpeakButton(false);
   renderAll();
 }
 
 // ── Modals & Caregiver Controls ────────────────────────
 function openModal(id) { document.getElementById(id).hidden = false; }
-function closeModal(id) { document.getElementById(id).hidden = true; }
+function closeModal(id) {
+  document.getElementById(id).hidden = true;
+  if (id === 'modal-quick-people') {
+    editingPersonIndex = -1;
+    confirmingResetPeople = false;
+  }
+}
 
 function updateVolumeUI(vol) {
   const v = clampVolume(vol);
@@ -430,6 +678,113 @@ function renderVoiceSelect() {
   }
 }
 
+function updateDownloadProgressUI({ percent = 0, loadedBytes = 0, totalBytes = 0, text = '' } = {}) {
+  const wrap = document.getElementById('neural-download-progress');
+  const bar = document.getElementById('neural-download-bar');
+  const fill = document.getElementById('neural-download-fill');
+  const label = document.getElementById('neural-download-text');
+  if (!wrap || !bar || !fill || !label) return;
+  const pct = Math.max(0, Math.min(100, Math.round(Number(percent) || 0)));
+  wrap.hidden = false;
+  bar.setAttribute('aria-valuenow', String(pct));
+  fill.style.width = `${pct}%`;
+  label.textContent = text || `${pct}% (${formatBytesMB(loadedBytes)} / ${formatBytesMB(totalBytes)} MB)`;
+}
+
+function renderNeuralVoiceUI() {
+  const engineSel = document.getElementById('voice-engine-select');
+  const osTip = document.getElementById('os-voice-tip');
+  const panel = document.getElementById('neural-voice-panel');
+  const voiceSel = document.getElementById('neural-voice-select');
+  const statusBadge = document.getElementById('neural-voice-status');
+  const downloadBtn = document.getElementById('btn-download-voice');
+  const removeBtn = document.getElementById('btn-remove-voice');
+  const progressWrap = document.getElementById('neural-download-progress');
+
+  const engine = normalizeEngine(prefs.voiceEngine);
+  if (engineSel) engineSel.value = engine;
+  if (osTip) osTip.hidden = engine !== 'os';
+  if (panel) panel.hidden = engine === 'os';
+
+  if (engine === 'os') {
+    if (progressWrap && !isDownloadingVoice) progressWrap.hidden = true;
+    return;
+  }
+
+  const meta = getLanguageMeta(prefs.lang);
+  const voices = getNeuralVoicesForLang(engine, prefs.lang);
+  const selectedVoiceId = getSelectedNeuralVoiceId(engine, prefs.lang);
+  if (selectedVoiceId) setSelectedNeuralVoiceId(engine, selectedVoiceId);
+
+  if (voiceSel) {
+    voiceSel.innerHTML = '';
+    if (voices.length === 0) {
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = `No ${engine === 'kokoro' ? 'Kokoro' : 'Piper'} voice for ${meta.name} — try ${engine === 'kokoro' ? 'Piper' : 'Built-in Phone Voice'}`;
+      voiceSel.appendChild(opt);
+      voiceSel.disabled = true;
+    } else {
+      for (const v of voices) {
+        const opt = document.createElement('option');
+        opt.value = v.id;
+        opt.textContent = v.label;
+        if (v.id === selectedVoiceId) opt.selected = true;
+        voiceSel.appendChild(opt);
+      }
+      voiceSel.disabled = isDownloadingVoice;
+    }
+  }
+
+  const isCached = Boolean(selectedVoiceId && neuralTTS.isVoiceCached(engine, selectedVoiceId));
+  const anyCachedForEngine = neuralTTS.getCachedVoices(engine).length > 0;
+  const backendLabel = neuralTTS.getBackend() === 'webgpu' ? ' (WebGPU)' : '';
+
+  if (statusBadge) {
+    if (isDownloadingVoice) {
+      statusBadge.dataset.state = 'downloading';
+      statusBadge.textContent = 'Downloading…';
+    } else if (lastDownloadError) {
+      statusBadge.dataset.state = 'error';
+      statusBadge.textContent = 'Download failed';
+    } else if (voices.length === 0) {
+      statusBadge.dataset.state = 'unavailable';
+      statusBadge.textContent = 'Unavailable for language';
+    } else if (isCached) {
+      statusBadge.dataset.state = 'cached';
+      statusBadge.textContent = `Cached offline${backendLabel}`;
+    } else {
+      statusBadge.dataset.state = 'not-downloaded';
+      statusBadge.textContent = 'Not downloaded';
+    }
+  }
+
+  if (downloadBtn) {
+    if (isDownloadingVoice) {
+      downloadBtn.textContent = 'Downloading…';
+      downloadBtn.disabled = true;
+    } else if (voices.length === 0) {
+      downloadBtn.textContent = 'Download & Enable Voice';
+      downloadBtn.disabled = true;
+    } else if (isCached) {
+      downloadBtn.textContent = 'Voice Enabled Offline';
+      downloadBtn.disabled = true;
+    } else {
+      downloadBtn.textContent = 'Download & Enable Voice';
+      downloadBtn.disabled = false;
+    }
+  }
+
+  if (removeBtn) {
+    removeBtn.hidden = !isCached && !anyCachedForEngine;
+    removeBtn.disabled = isDownloadingVoice;
+  }
+
+  if (progressWrap && !isDownloadingVoice && !lastDownloadError) {
+    progressWrap.hidden = true;
+  }
+}
+
 function renderHistoryModal() {
   const ui = getUiStrings(prefs.lang);
   const list = document.getElementById('history-list');
@@ -454,6 +809,210 @@ function renderHistoryModal() {
     row.append(txt, btn);
     list.appendChild(row);
   }
+}
+
+function commitPeopleList(nextList, toastMsg = '') {
+  prefs.peopleList = resolvePeopleList({ peopleList: nextList });
+  prefs.customPeople = [];
+  savePrefs();
+  renderQuickPeopleModal();
+  renderCaregiverLists();
+  renderAll();
+  if (toastMsg) showToast(toastMsg);
+}
+
+function renderQuickPeopleModal() {
+  const ui = getUiStrings(prefs.lang);
+  const titleEl = document.getElementById('quick-people-title');
+  const addInput = document.getElementById('qp-add-input');
+  const addBtn = document.getElementById('qp-add-btn');
+  const listEl = document.getElementById('qp-list');
+  const resetBtn = document.getElementById('qp-reset-btn');
+  const confirmRow = document.getElementById('qp-reset-confirm-row');
+  const confirmBtn = document.getElementById('qp-reset-confirm');
+  const cancelResetBtn = document.getElementById('qp-reset-cancel');
+  if (!listEl) return;
+
+  if (titleEl) titleEl.textContent = ui.quickEditPeople || 'Quick Edit People';
+  if (addInput) addInput.placeholder = ui.addPersonPlaceholder || 'Add person name…';
+  if (addBtn) addBtn.textContent = `+ ${ui.addPerson || 'Add'}`;
+  if (resetBtn) {
+    resetBtn.textContent = ui.resetPeople || 'Reset to Defaults';
+    resetBtn.hidden = confirmingResetPeople;
+  }
+  if (confirmRow) confirmRow.hidden = !confirmingResetPeople;
+  if (confirmBtn) confirmBtn.textContent = ui.resetPeopleConfirm || 'Confirm Reset';
+  if (cancelResetBtn) cancelResetBtn.textContent = ui.cancel || 'Cancel';
+
+  const people = Array.isArray(prefs.peopleList) ? prefs.peopleList : resolvePeopleList({});
+  listEl.innerHTML = '';
+
+  if (people.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'qp-empty';
+    empty.textContent = ui.emptyPeopleHint || 'No people saved yet. Add a name above.';
+    listEl.appendChild(empty);
+    return;
+  }
+
+  let inputToFocus = null;
+  people.forEach((name, idx) => {
+    const row = document.createElement('div');
+    row.className = 'qp-row';
+    row.dataset.personIndex = String(idx);
+
+    if (editingPersonIndex === idx) {
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'text-input qp-rename-input';
+      input.value = name;
+      input.setAttribute('aria-label', `${ui.renamePerson || 'Rename'} ${name}`);
+      input.autocomplete = 'off';
+
+      const saveBtn = document.createElement('button');
+      saveBtn.type = 'button';
+      saveBtn.className = 'qp-btn qp-btn-save';
+      saveBtn.textContent = ui.save || 'Save';
+
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'qp-btn qp-btn-cancel';
+      cancelBtn.textContent = ui.cancel || 'Cancel';
+
+      const commitRename = () => {
+        const nextName = input.value.trim();
+        if (!nextName) {
+          showToast('Enter a name');
+          input.focus();
+          return;
+        }
+        const normCurrent = normalizeKey(name);
+        const normNext = normalizeKey(nextName);
+        if (normNext !== normCurrent && people.some((p, i) => i !== idx && normalizeKey(p) === normNext)) {
+          showToast(`"${nextName}" is already in the list`);
+          input.focus();
+          return;
+        }
+        editingPersonIndex = -1;
+        if (nextName === name) {
+          renderQuickPeopleModal();
+          return;
+        }
+        const updated = renamePerson(people, idx, nextName);
+        commitPeopleList(updated, `Renamed "${name}" to "${nextName}"`);
+      };
+
+      saveBtn.addEventListener('click', commitRename);
+      cancelBtn.addEventListener('click', () => {
+        editingPersonIndex = -1;
+        renderQuickPeopleModal();
+      });
+      input.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter') {
+          ev.preventDefault();
+          commitRename();
+        } else if (ev.key === 'Escape') {
+          ev.preventDefault();
+          editingPersonIndex = -1;
+          renderQuickPeopleModal();
+        }
+      });
+
+      row.append(input, saveBtn, cancelBtn);
+      inputToFocus = input;
+    } else {
+      const label = document.createElement('span');
+      label.className = 'qp-name';
+      label.textContent = name;
+
+      const actions = document.createElement('div');
+      actions.className = 'qp-actions';
+
+      const upBtn = document.createElement('button');
+      upBtn.type = 'button';
+      upBtn.className = 'qp-btn qp-btn-move';
+      upBtn.textContent = '↑';
+      upBtn.disabled = idx === 0;
+      upBtn.setAttribute('aria-label', `${ui.moveUp || 'Move up'} ${name}`);
+      upBtn.addEventListener('click', () => {
+        editingPersonIndex = -1;
+        confirmingResetPeople = false;
+        commitPeopleList(movePerson(people, idx, 'up'));
+      });
+
+      const downBtn = document.createElement('button');
+      downBtn.type = 'button';
+      downBtn.className = 'qp-btn qp-btn-move';
+      downBtn.textContent = '↓';
+      downBtn.disabled = idx === people.length - 1;
+      downBtn.setAttribute('aria-label', `${ui.moveDown || 'Move down'} ${name}`);
+      downBtn.addEventListener('click', () => {
+        editingPersonIndex = -1;
+        confirmingResetPeople = false;
+        commitPeopleList(movePerson(people, idx, 'down'));
+      });
+
+      const renameBtn = document.createElement('button');
+      renameBtn.type = 'button';
+      renameBtn.className = 'qp-btn qp-btn-rename';
+      renameBtn.textContent = ui.renamePerson || 'Rename';
+      renameBtn.setAttribute('aria-label', `${ui.renamePerson || 'Rename'} ${name}`);
+      renameBtn.addEventListener('click', () => {
+        editingPersonIndex = idx;
+        confirmingResetPeople = false;
+        renderQuickPeopleModal();
+      });
+
+      const rmBtn = document.createElement('button');
+      rmBtn.type = 'button';
+      rmBtn.className = 'qp-btn qp-btn-remove';
+      rmBtn.textContent = '×';
+      rmBtn.setAttribute('aria-label', `${ui.removePerson || 'Remove'} ${name}`);
+      rmBtn.addEventListener('click', () => {
+        editingPersonIndex = -1;
+        confirmingResetPeople = false;
+        commitPeopleList(removePerson(people, idx), `Removed "${name}"`);
+      });
+
+      actions.append(upBtn, downBtn, renameBtn, rmBtn);
+      row.append(label, actions);
+    }
+
+    listEl.appendChild(row);
+  });
+
+  if (inputToFocus) {
+    setTimeout(() => {
+      inputToFocus.focus();
+      inputToFocus.select?.();
+    }, 30);
+  }
+}
+
+function openQuickPeopleModal() {
+  editingPersonIndex = -1;
+  confirmingResetPeople = false;
+  const addInput = document.getElementById('qp-add-input');
+  if (addInput) addInput.value = '';
+  renderQuickPeopleModal();
+  openModal('modal-quick-people');
+}
+
+function handleAddPersonFromInput(inputId) {
+  const input = document.getElementById(inputId);
+  if (!input) return;
+  const name = input.value.trim();
+  if (!name) return;
+  const current = Array.isArray(prefs.peopleList) ? prefs.peopleList : resolvePeopleList({});
+  if (current.some(n => normalizeKey(n) === normalizeKey(name))) {
+    showToast(`"${name}" is already in the list`);
+    input.value = '';
+    return;
+  }
+  editingPersonIndex = -1;
+  confirmingResetPeople = false;
+  input.value = '';
+  commitPeopleList(addPerson(current, name), `Added "${name}"`);
 }
 
 function renderCaregiverLists() {
@@ -484,22 +1043,24 @@ function renderCaregiverLists() {
     }
   }
 
-  // 2. Extra Family & Friends Names
+  // 2. Editable Per-Device People List
   const peopleEl = document.getElementById('custom-people-list');
+  const peopleCountEl = document.getElementById('settings-people-count');
+  const activePeople = Array.isArray(prefs.peopleList) ? prefs.peopleList : resolvePeopleList({});
+  if (peopleCountEl) {
+    peopleCountEl.textContent = `${activePeople.length} saved`;
+  }
   peopleEl.innerHTML = '';
-  for (const name of prefs.customPeople) {
+  for (const name of activePeople) {
     const chip = document.createElement('span');
     chip.className = 'removable-chip';
     chip.textContent = name;
     const rm = document.createElement('button');
     rm.type = 'button';
     rm.textContent = '×';
-    rm.setAttribute('aria-label', `Remove ${name}`);
+    rm.setAttribute('aria-label', `${ui.removePerson || 'Remove'} ${name}`);
     rm.addEventListener('click', () => {
-      prefs.customPeople = prefs.customPeople.filter(n => n !== name);
-      savePrefs();
-      renderCaregiverLists();
-      renderAll();
+      commitPeopleList(removePerson(activePeople, name), `Removed "${name}"`);
     });
     chip.appendChild(rm);
     peopleEl.appendChild(chip);
@@ -532,8 +1093,10 @@ function openSettingsModal() {
   document.getElementById('rate-value').textContent = `${Number(prefs.rate).toFixed(2)}×`;
   updateVolumeUI(prefs.volume);
   document.getElementById('toggle-speak-tap').checked = Boolean(prefs.speakOnTap);
+  document.getElementById('nav-mode-select').value = prefs.navigationMode === 'scrolling' ? 'scrolling' : 'paging';
   document.getElementById('grid-cols-select').value = String(prefs.cols === 5 ? 5 : 4);
   renderVoiceSelect();
+  renderNeuralVoiceUI();
   renderCaregiverLists();
   openModal('modal-settings');
 }
@@ -543,6 +1106,40 @@ elBtnSpeak.addEventListener('click', handleSpeakSentence);
 elSentenceDisplay.addEventListener('click', handleSpeakSentence);
 elBtnUndo.addEventListener('click', handleUndo);
 elBtnClear.addEventListener('click', handleClear);
+
+if (elBtnPrevPage) {
+  elBtnPrevPage.addEventListener('click', () => {
+    if (currentPage > 1) {
+      currentPage -= 1;
+      elGrid.scrollTop = 0;
+      renderTiles();
+    }
+  });
+}
+
+if (elBtnNextPage) {
+  elBtnNextPage.addEventListener('click', () => {
+    const allItems = getCurrentTiles();
+    const paged = paginateItems(allItems, currentPage, getPageSize());
+    if (paged.hasNext) {
+      currentPage = paged.page + 1;
+      elGrid.scrollTop = 0;
+      renderTiles();
+    }
+  });
+}
+
+if (phoneMediaQuery) {
+  const onViewportChange = () => {
+    resetToFirstPage();
+    renderAll();
+  };
+  if (typeof phoneMediaQuery.addEventListener === 'function') {
+    phoneMediaQuery.addEventListener('change', onViewportChange);
+  } else if (typeof phoneMediaQuery.addListener === 'function') {
+    phoneMediaQuery.addListener(onViewportChange);
+  }
+}
 
 elBtnTheme.addEventListener('click', () => {
   prefs.theme = prefs.theme === 'night' ? 'classic' : 'night';
@@ -573,6 +1170,7 @@ document.getElementById('kbd-add-speak').addEventListener('click', () => {
   if (val) {
     tokens.push(val);
     activeTab = 'next';
+    resetToFirstPage();
     renderAll();
     handleSpeakSentence();
   }
@@ -586,12 +1184,17 @@ document.getElementById('language-select').addEventListener('change', (e) => {
   if (!SUPPORTED_LANGUAGES.some(l => l.code === code)) return;
   prefs.lang = code;
   prefs.voiceName = ''; // auto-pick matching voice for new language
+  lastDownloadError = '';
   tokens = [];
   activeTab = 'starters';
+  resetToFirstPage();
   savePrefs();
   renderVoiceSelect();
+  renderNeuralVoiceUI();
   renderCaregiverLists();
+  renderQuickPeopleModal();
   renderAll();
+  maybePrecacheUrgentPhrases();
   const meta = getLanguageMeta(code);
   showToast(`Language: ${meta.nativeName}`);
 });
@@ -624,30 +1227,159 @@ document.getElementById('btn-add-board-word').addEventListener('click', () => {
 });
 
 document.getElementById('voice-select').addEventListener('change', (e) => { prefs.voiceName = e.target.value; savePrefs(); });
+document.getElementById('voice-engine-select').addEventListener('change', (e) => {
+  const nextEngine = normalizeEngine(e.target.value);
+  prefs.voiceEngine = nextEngine;
+  lastDownloadError = '';
+  if (nextEngine !== 'os') {
+    const voiceId = getSelectedNeuralVoiceId(nextEngine, prefs.lang);
+    if (voiceId) setSelectedNeuralVoiceId(nextEngine, voiceId);
+  }
+  savePrefs();
+  renderNeuralVoiceUI();
+  if (nextEngine !== 'os') {
+    maybePrecacheUrgentPhrases();
+  }
+});
+document.getElementById('neural-voice-select').addEventListener('change', (e) => {
+  const engine = normalizeEngine(prefs.voiceEngine);
+  const voiceId = e.target.value;
+  lastDownloadError = '';
+  if (engine !== 'os' && voiceId) {
+    setSelectedNeuralVoiceId(engine, voiceId);
+    savePrefs();
+    renderNeuralVoiceUI();
+    maybePrecacheUrgentPhrases();
+  }
+});
+document.getElementById('btn-download-voice').addEventListener('click', async () => {
+  const engine = normalizeEngine(prefs.voiceEngine);
+  const voiceSel = document.getElementById('neural-voice-select');
+  const voiceId = voiceSel ? voiceSel.value : '';
+  if (engine === 'os' || !voiceId || isDownloadingVoice) return;
+
+  isDownloadingVoice = true;
+  lastDownloadError = '';
+  updateDownloadProgressUI({ percent: 0, loadedBytes: 0, totalBytes: (engine === 'kokoro' ? 85 : 20) * 1024 * 1024 });
+  renderNeuralVoiceUI();
+
+  try {
+    await neuralTTS.downloadAndEnableVoice({
+      engine,
+      voiceId,
+      lang: prefs.lang,
+      onProgress: (info) => {
+        updateDownloadProgressUI({
+          percent: info.percent,
+          loadedBytes: info.loadedBytes,
+          totalBytes: info.totalBytes,
+        });
+      },
+    });
+    setSelectedNeuralVoiceId(engine, voiceId);
+    syncCachedNeuralVoicesFromEngine();
+    savePrefs();
+    maybePrecacheUrgentPhrases();
+    showToast('Natural voice downloaded & enabled offline');
+  } catch (err) {
+    lastDownloadError = err?.message || 'Download failed';
+    updateDownloadProgressUI({
+      percent: 0,
+      text: 'Download failed — using built-in phone voice.',
+    });
+    showToast('Could not download voice — using phone voice');
+  } finally {
+    isDownloadingVoice = false;
+    renderNeuralVoiceUI();
+  }
+});
+document.getElementById('btn-remove-voice').addEventListener('click', async () => {
+  const engine = normalizeEngine(prefs.voiceEngine);
+  const voiceSel = document.getElementById('neural-voice-select');
+  const selectedVoiceId = voiceSel ? voiceSel.value : '';
+  if (engine === 'os' || isDownloadingVoice) return;
+
+  const activeVoiceBefore = getSelectedNeuralVoiceId(engine, prefs.lang);
+  const targetVoiceId = engine === 'piper' && selectedVoiceId && neuralTTS.isVoiceCached('piper', selectedVoiceId)
+    ? selectedVoiceId
+    : null;
+
+  await neuralTTS.removeDownloadedVoice({ engine, voiceId: targetVoiceId });
+  syncCachedNeuralVoicesFromEngine();
+  lastDownloadError = '';
+
+  const revertedToOs = !activeVoiceBefore || !neuralTTS.isVoiceCached(engine, activeVoiceBefore);
+  if (revertedToOs && prefs.voiceEngine === engine) {
+    prefs.voiceEngine = DEFAULT_VOICE_ENGINE;
+  }
+  savePrefs();
+  const progressWrap = document.getElementById('neural-download-progress');
+  if (progressWrap) progressWrap.hidden = true;
+  renderNeuralVoiceUI();
+  showToast(revertedToOs ? 'Voice removed — switched to built-in phone voice' : 'Downloaded voice removed');
+});
 document.getElementById('rate-slider').addEventListener('input', (e) => {
   prefs.rate = Number(e.target.value) || 0.92;
   document.getElementById('rate-value').textContent = `${prefs.rate.toFixed(2)}×`;
   savePrefs();
 });
 document.getElementById('toggle-speak-tap').addEventListener('change', (e) => { prefs.speakOnTap = e.target.checked; savePrefs(); });
+document.getElementById('nav-mode-select').addEventListener('change', (e) => {
+  prefs.navigationMode = e.target.value === 'scrolling' ? 'scrolling' : 'paging';
+  resetToFirstPage();
+  savePrefs();
+  renderAll();
+});
 document.getElementById('grid-cols-select').addEventListener('change', (e) => {
   prefs.cols = Number(e.target.value) === 5 ? 5 : 4;
+  resetToFirstPage();
   savePrefs();
   renderAll();
 });
 
 document.getElementById('btn-add-person').addEventListener('click', () => {
-  const input = document.getElementById('new-person-input');
-  const name = input.value.trim();
-  if (!name) return;
-  if (!prefs.customPeople.some(n => normalizeKey(n) === normalizeKey(name))) {
-    prefs.customPeople.unshift(name);
-    savePrefs();
-    renderCaregiverLists();
-    renderAll();
-    showToast(`Added "${name}"`);
+  handleAddPersonFromInput('new-person-input');
+});
+
+document.getElementById('new-person-input').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    handleAddPersonFromInput('new-person-input');
   }
-  input.value = '';
+});
+
+if (elBtnQuickEditPeople) {
+  elBtnQuickEditPeople.addEventListener('click', openQuickPeopleModal);
+}
+
+document.getElementById('btn-settings-quick-people').addEventListener('click', openQuickPeopleModal);
+
+document.getElementById('qp-add-btn').addEventListener('click', () => {
+  handleAddPersonFromInput('qp-add-input');
+});
+
+document.getElementById('qp-add-input').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    handleAddPersonFromInput('qp-add-input');
+  }
+});
+
+document.getElementById('qp-reset-btn').addEventListener('click', () => {
+  editingPersonIndex = -1;
+  confirmingResetPeople = true;
+  renderQuickPeopleModal();
+});
+
+document.getElementById('qp-reset-cancel').addEventListener('click', () => {
+  confirmingResetPeople = false;
+  renderQuickPeopleModal();
+});
+
+document.getElementById('qp-reset-confirm').addEventListener('click', () => {
+  editingPersonIndex = -1;
+  confirmingResetPeople = false;
+  commitPeopleList(resetPeopleList(), 'People reset to defaults');
 });
 
 document.getElementById('btn-add-rule').addEventListener('click', () => {
@@ -671,18 +1403,21 @@ document.getElementById('btn-test-speech').addEventListener('click', () => {
 
 document.getElementById('volume-slider').addEventListener('input', (e) => {
   prefs.volume = clampVolume(e.target.value);
+  neuralTTS.setVolume(prefs.volume);
   updateVolumeUI(prefs.volume);
   savePrefs();
 });
 
 document.getElementById('btn-volume-down').addEventListener('click', () => {
   prefs.volume = clampVolume(prefs.volume - 0.1);
+  neuralTTS.setVolume(prefs.volume);
   updateVolumeUI(prefs.volume);
   savePrefs();
 });
 
 document.getElementById('btn-volume-up').addEventListener('click', () => {
   prefs.volume = clampVolume(prefs.volume + 0.1);
+  neuralTTS.setVolume(prefs.volume);
   updateVolumeUI(prefs.volume);
   savePrefs();
 });
@@ -702,12 +1437,17 @@ document.getElementById('import-json-input').addEventListener('change', async (e
   if (!file) return;
   try {
     const parsed = JSON.parse(await file.text());
-    prefs = { ...defaultPrefs, ...parsed };
+    prefs = normalizePrefs(parsed);
+    lastDownloadError = '';
+    resetToFirstPage();
     savePrefs();
     renderLanguageSelect();
     renderVoiceSelect();
+    renderNeuralVoiceUI();
     renderCaregiverLists();
+    renderQuickPeopleModal();
     renderAll();
+    maybePrecacheUrgentPhrases();
     showToast('Backup restored');
   } catch {
     showToast('Could not read backup file');
@@ -720,7 +1460,7 @@ document.querySelectorAll('[data-close-modal]').forEach(btn => {
 
 document.querySelectorAll('.modal-backdrop').forEach(backdrop => {
   backdrop.addEventListener('click', (e) => {
-    if (e.target === backdrop) backdrop.hidden = true;
+    if (e.target === backdrop) closeModal(backdrop.id);
   });
 });
 
@@ -736,3 +1476,4 @@ if ('speechSynthesis' in window) {
 }
 
 renderAll();
+maybePrecacheUrgentPhrases();
