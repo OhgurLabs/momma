@@ -42,6 +42,17 @@ export const VISUAL_VIEWPORTS = [
   { name: 'mobile', label: 'Mobile (390×690)', width: 390, height: 690, deviceScaleFactor: 2, mobile: true },
 ];
 
+export const SCROLL_FIT_VIEWPORTS = [
+  { name: 'laptop-1366', label: 'Laptop (1366×768)', width: 1366, height: 768, deviceScaleFactor: 1, mobile: false },
+  { name: 'laptop-1440', label: 'Laptop (1440×900)', width: 1440, height: 900, deviceScaleFactor: 1, mobile: false },
+  { name: 'ipad-1180', label: 'iPad (1180×820)', width: 1180, height: 820, deviceScaleFactor: 1, mobile: false },
+  { name: 'zfold-768', label: 'Z Fold (768×820)', width: 768, height: 820, deviceScaleFactor: 1, mobile: false },
+  { name: 'phone-390', label: 'Phone (390×690)', width: 390, height: 690, deviceScaleFactor: 2, mobile: true },
+];
+
+export const SCROLL_FIT_MAX_BOTTOM_GAP_PX = 8;
+export const SCROLL_FIT_MIN_ROW_HEIGHT_PX = 110;
+
 export const VISUAL_THEMES = [
   { id: 'classic', label: 'Classic' },
   { id: 'night', label: 'Night' },
@@ -2362,7 +2373,506 @@ async function closeSettings(cdp) {
   await hideToast(cdp);
 }
 
-export async function runV12FeatureAudit({ cdp, viewports = VISUAL_VIEWPORTS } = {}) {
+async function inspectScrollFitMetrics(cdp) {
+  return evalJson(cdp, `(() => {
+    const grid = document.getElementById('tile-grid');
+    if (!grid) return null;
+    const cs = getComputedStyle(grid);
+    const gridRect = grid.getBoundingClientRect();
+    const padTop = parseFloat(cs.paddingTop) || 0;
+    const padBottom = parseFloat(cs.paddingBottom) || 0;
+    const contentBoxBottom = gridRect.top + grid.clientTop + grid.clientHeight - padBottom;
+    const tiles = [...grid.querySelectorAll('.word-tile')];
+    const heights = tiles.map(t => t.offsetHeight);
+    const minTileHeight = heights.length ? Math.min(...heights) : 0;
+    const maxTileHeight = heights.length ? Math.max(...heights) : 0;
+    const lastTileBottom = tiles.length ? Math.max(...tiles.map(t => t.getBoundingClientRect().bottom)) : 0;
+    const bottomGap = tiles.length ? Number((contentBoxBottom - lastTileBottom).toFixed(2)) : 0;
+    const scrollBefore = grid.scrollTop;
+    const maxScroll = Math.max(0, grid.scrollHeight - grid.clientHeight);
+    let scrolledTo = scrollBefore;
+    if (maxScroll > 0) {
+      grid.scrollTop = Math.min(200, maxScroll);
+      scrolledTo = grid.scrollTop;
+      grid.scrollTop = 0;
+    }
+    const searchBar = document.getElementById('search-bar');
+    const previewBar = document.getElementById('word-preview-bar');
+    return {
+      innerWidth: window.innerWidth,
+      innerHeight: window.innerHeight,
+      docScrollWidth: document.documentElement.scrollWidth,
+      isScrollingClass: grid.classList.contains('is-scrolling'),
+      dataScrollFit: grid.getAttribute('data-scroll-fit'),
+      cssScrollRows: grid.style.getPropertyValue('--scroll-rows') || '',
+      cssScrollRowHeight: grid.style.getPropertyValue('--scroll-row-height') || '',
+      computedGridAutoRows: cs.gridAutoRows,
+      computedGridTemplateRows: cs.gridTemplateRows,
+      computedAlignContent: cs.alignContent,
+      gridClientHeight: grid.clientHeight,
+      gridScrollHeight: grid.scrollHeight,
+      padTop,
+      padBottom,
+      tileCount: tiles.length,
+      minTileHeight,
+      maxTileHeight,
+      bottomGap,
+      maxScroll,
+      scrolledTo,
+      searchBarVisible: Boolean(searchBar && !searchBar.hidden && searchBar.offsetHeight > 0),
+      previewBarVisible: Boolean(previewBar && !previewBar.hidden && previewBar.offsetHeight > 0),
+      theme: document.body.classList.contains('theme-night') ? 'night' : 'classic',
+      bodyClasses: [...document.body.classList],
+      supportLevel: document.body.dataset.supportLevel || '',
+      activeTab: document.querySelector('#category-tabs .tab-btn.is-active')?.dataset.tabId || '',
+    };
+  })()`);
+}
+
+async function setSearchQueryViaUi(cdp, query) {
+  await evalJson(cdp, `(() => {
+    const btn = document.getElementById('btn-search');
+    const bar = document.getElementById('search-bar');
+    if (btn && (!bar || bar.hidden)) btn.click();
+    const input = document.getElementById('word-search-input');
+    if (input) {
+      input.value = ${JSON.stringify(query)};
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    return true;
+  })()`);
+  await settleLayout(cdp);
+}
+
+async function closeSearchViaUi(cdp) {
+  await evalJson(cdp, `(() => {
+    const btn = document.getElementById('btn-search');
+    const bar = document.getElementById('search-bar');
+    if (btn && bar && !bar.hidden) btn.click();
+    const input = document.getElementById('word-search-input');
+    if (input && input.value) {
+      input.value = '';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    const inlineClear = document.getElementById('btn-inline-filter-clear');
+    if (inlineClear && !inlineClear.hidden) inlineClear.click();
+    return true;
+  })()`);
+  await settleLayout(cdp);
+}
+
+async function setGridColsPrefViaUi(cdp, value) {
+  await evalJson(cdp, `(() => {
+    const btnSettings = document.getElementById('btn-settings');
+    const sel = document.getElementById('grid-cols-select');
+    const closeBtn = document.querySelector('#modal-settings [data-close-modal="modal-settings"]');
+    if (btnSettings) btnSettings.click();
+    if (sel) {
+      sel.value = ${JSON.stringify(String(value))};
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    if (closeBtn) closeBtn.click();
+    return true;
+  })()`);
+  await settleLayout(cdp);
+}
+
+async function setSupportLevelViaUi(cdp, level) {
+  await evalJson(cdp, `(() => {
+    const btnSettings = document.getElementById('btn-settings');
+    const radio = document.getElementById(${JSON.stringify(`support-level-${level}`)});
+    const closeBtn = document.querySelector('#modal-settings [data-close-modal="modal-settings"]');
+    if (btnSettings) btnSettings.click();
+    if (radio && !radio.checked) radio.click();
+    if (closeBtn) closeBtn.click();
+    return true;
+  })()`);
+  await settleLayout(cdp);
+}
+
+function checkFitOrScroll(metrics, label, { requireStretch = false, requireScroll = false, expectedCount = null } = {}) {
+  const errors = [];
+  if (!metrics) return [`${label}: Missing #tile-grid`];
+  if (metrics.docScrollWidth > metrics.innerWidth) {
+    errors.push(`${label} overflow: scrollWidth=${metrics.docScrollWidth} > innerWidth=${metrics.innerWidth}`);
+  }
+  if (expectedCount !== null && metrics.tileCount !== expectedCount) {
+    errors.push(`${label} expected ${expectedCount} tiles, got ${metrics.tileCount}`);
+  }
+  if (requireStretch) {
+    if (metrics.dataScrollFit !== 'stretch') {
+      errors.push(`${label} expected data-scroll-fit="stretch", got ${JSON.stringify(metrics.dataScrollFit)} (rows=${metrics.cssScrollRows}, rowH=${metrics.cssScrollRowHeight}, gridH=${metrics.gridClientHeight}, tiles=${metrics.tileCount})`);
+    }
+    if (metrics.bottomGap > SCROLL_FIT_MAX_BOTTOM_GAP_PX) {
+      errors.push(`${label} bottomGap=${metrics.bottomGap}px exceeds ${SCROLL_FIT_MAX_BOTTOM_GAP_PX}px`);
+    }
+    if (metrics.minTileHeight < SCROLL_FIT_MIN_ROW_HEIGHT_PX) {
+      errors.push(`${label} minTileHeight=${metrics.minTileHeight}px < ${SCROLL_FIT_MIN_ROW_HEIGHT_PX}px`);
+    }
+  } else if (requireScroll) {
+    if (metrics.dataScrollFit !== 'scroll') {
+      errors.push(`${label} expected data-scroll-fit="scroll", got ${JSON.stringify(metrics.dataScrollFit)}`);
+    }
+    if (metrics.minTileHeight < SCROLL_FIT_MIN_ROW_HEIGHT_PX) {
+      errors.push(`${label} minTileHeight=${metrics.minTileHeight}px < ${SCROLL_FIT_MIN_ROW_HEIGHT_PX}px (cssRowH=${metrics.cssScrollRowHeight}, autoRows=${metrics.computedGridAutoRows})`);
+    }
+    if (!(metrics.gridScrollHeight > metrics.gridClientHeight)) {
+      errors.push(`${label} expected scrollHeight (${metrics.gridScrollHeight}) > clientHeight (${metrics.gridClientHeight})`);
+    }
+    if (!(metrics.scrolledTo > 0)) {
+      errors.push(`${label} setting scrollTop did not scroll (maxScroll=${metrics.maxScroll}, scrolledTo=${metrics.scrolledTo})`);
+    }
+    if (metrics.bottomGap > SCROLL_FIT_MAX_BOTTOM_GAP_PX) {
+      errors.push(`${label} dead bottom gap in scrolling grid: bottomGap=${metrics.bottomGap}px > ${SCROLL_FIT_MAX_BOTTOM_GAP_PX}px`);
+    }
+  } else {
+    // Auto boards (e.g. 24-tile Home / Next Words): stretch when all rows fit comfortably, scroll with >=110px rows and zero dead bottom gap when > visibleFitRows
+    if (metrics.dataScrollFit === 'stretch') {
+      if (metrics.bottomGap > SCROLL_FIT_MAX_BOTTOM_GAP_PX) {
+        errors.push(`${label} stretch bottomGap=${metrics.bottomGap}px exceeds ${SCROLL_FIT_MAX_BOTTOM_GAP_PX}px`);
+      }
+      if (metrics.minTileHeight < SCROLL_FIT_MIN_ROW_HEIGHT_PX) {
+        errors.push(`${label} stretch minTileHeight=${metrics.minTileHeight}px < ${SCROLL_FIT_MIN_ROW_HEIGHT_PX}px`);
+      }
+    } else if (metrics.dataScrollFit === 'scroll') {
+      if (metrics.minTileHeight < SCROLL_FIT_MIN_ROW_HEIGHT_PX) {
+        errors.push(`${label} scroll minTileHeight=${metrics.minTileHeight}px < ${SCROLL_FIT_MIN_ROW_HEIGHT_PX}px`);
+      }
+      if (!(metrics.gridScrollHeight > metrics.gridClientHeight)) {
+        errors.push(`${label} scroll expected scrollHeight (${metrics.gridScrollHeight}) > clientHeight (${metrics.gridClientHeight})`);
+      }
+      if (!(metrics.scrolledTo > 0)) {
+        errors.push(`${label} scroll setting scrollTop did not scroll (maxScroll=${metrics.maxScroll})`);
+      }
+      if (metrics.bottomGap > SCROLL_FIT_MAX_BOTTOM_GAP_PX) {
+        errors.push(`${label} dead bottom gap in scrolling grid: bottomGap=${metrics.bottomGap}px > ${SCROLL_FIT_MAX_BOTTOM_GAP_PX}px`);
+      }
+    } else {
+      errors.push(`${label} unexpected data-scroll-fit=${JSON.stringify(metrics.dataScrollFit)}`);
+    }
+  }
+  return errors;
+}
+
+export async function runScrollFitAudit({ cdp, viewports = SCROLL_FIT_VIEWPORTS, captureScreenshots = true } = {}) {
+  const checks = [];
+  const push = (entry) => checks.push(entry);
+
+  for (const vp of viewports) {
+    await applyViewport(cdp, vp);
+    await reloadReady(cdp, vp);
+    console.log(`scroll_fit audit: ${vp.label}`);
+
+    for (const theme of VISUAL_THEMES) {
+      await setAuditTheme(cdp, theme.id);
+      await setLanguageSelect(cdp, 'en');
+      await closeSearchViaUi(cdp);
+      await clearSentence(cdp);
+      await hideToast(cdp);
+
+      if (vp.width > 720) {
+        // (a) Home (starters)
+        await clickTabById(cdp, 'starters');
+        await settleLayout(cdp);
+        const homeMetrics = await inspectScrollFitMetrics(cdp);
+        const homeErrors = checkFitOrScroll(homeMetrics, 'Home');
+        if (captureScreenshots) {
+          await captureScreenshot(cdp, path.join(SCREENSHOTS_DIR, `scroll_fit__${theme.id}__${vp.name}__home.png`));
+        }
+        push({ id: `scroll_fit:home:${theme.id}:${vp.name}`, theme: theme.id, viewport: vp.name, kind: 'scroll_fit', passed: homeErrors.length === 0, errors: homeErrors, metrics: homeMetrics });
+
+        // (a) Urgent (12 tiles, 3 rows) & Momma (15 tiles, 5 cols = 3 rows) — must stretch with <= 8px bottom gap
+        for (const [stretchBoard, expectedCount] of [['urgent', 12], ['momma', 15]]) {
+          await clickTabById(cdp, stretchBoard);
+          await settleLayout(cdp);
+          const m = await inspectScrollFitMetrics(cdp);
+          const errs = checkFitOrScroll(m, stretchBoard, { requireStretch: true, expectedCount });
+          if (captureScreenshots && stretchBoard === 'urgent') {
+            await captureScreenshot(cdp, path.join(SCREENSHOTS_DIR, `scroll_fit__${theme.id}__${vp.name}__urgent.png`));
+          }
+          push({ id: `scroll_fit:${stretchBoard}:${theme.id}:${vp.name}`, theme: theme.id, viewport: vp.name, kind: 'scroll_fit', passed: errs.length === 0, errors: errs, metrics: m });
+        }
+
+        // (a) 1440x900 5-col Home (24 tiles in 5 rows) — must stretch with <= 8px bottom gap
+        if (vp.width === 1440 && vp.height === 900) {
+          await clickTabById(cdp, 'starters');
+          await setGridColsPrefViaUi(cdp, 5);
+          const fiveColMetrics = await inspectScrollFitMetrics(cdp);
+          const fiveColErrors = checkFitOrScroll(fiveColMetrics, 'Home(5col)', { requireStretch: true, expectedCount: 24 });
+          if (captureScreenshots) {
+            await captureScreenshot(cdp, path.join(SCREENSHOTS_DIR, `scroll_fit__${theme.id}__${vp.name}__home-5col.png`));
+          }
+          push({ id: `scroll_fit:home-5col:${theme.id}:${vp.name}`, theme: theme.id, viewport: vp.name, kind: 'scroll_fit', passed: fiveColErrors.length === 0, errors: fiveColErrors, metrics: fiveColMetrics });
+          await setGridColsPrefViaUi(cdp, 'auto');
+        }
+
+        // (a) Next Words (after tapping first non-urgent starter tile to avoid instantSpeak toast)
+        await clickTabById(cdp, 'starters');
+        await settleLayout(cdp);
+        await evalJson(cdp, `(() => {
+          const tile = document.querySelector('#tile-grid .word-tile:not([data-role="urgent"])');
+          if (tile) tile.click();
+          return Boolean(tile);
+        })()`);
+        await settleLayout(cdp);
+        const nextMetrics = await inspectScrollFitMetrics(cdp);
+        const nextErrors = checkFitOrScroll(nextMetrics, 'Next Words');
+        if (captureScreenshots) {
+          await captureScreenshot(cdp, path.join(SCREENSHOTS_DIR, `scroll_fit__${theme.id}__${vp.name}__next.png`));
+        }
+        push({ id: `scroll_fit:next:${theme.id}:${vp.name}`, theme: theme.id, viewport: vp.name, kind: 'scroll_fit', passed: nextErrors.length === 0, errors: nextErrors, metrics: nextMetrics });
+
+        await clearSentence(cdp);
+
+        // (b) 36-tile Statements and Questions boards
+        for (const boardId of ['statements', 'questions']) {
+          await clickTabById(cdp, boardId);
+          await settleLayout(cdp);
+          const boardMetrics = await inspectScrollFitMetrics(cdp);
+          const boardErrors = checkFitOrScroll(boardMetrics, boardId, { requireScroll: true, expectedCount: 36 });
+          if (captureScreenshots) {
+            await captureScreenshot(cdp, path.join(SCREENSHOTS_DIR, `scroll_fit__${theme.id}__${vp.name}__${boardId}.png`));
+          }
+          push({ id: `scroll_fit:${boardId}:${theme.id}:${vp.name}`, theme: theme.id, viewport: vp.name, kind: 'scroll_fit', passed: boardErrors.length === 0, errors: boardErrors, metrics: boardMetrics });
+        }
+
+        // (b) 72-result Search
+        await clickTabById(cdp, 'starters');
+        await setSearchQueryViaUi(cdp, 'a');
+        await settleLayout(cdp);
+        const searchMetrics = await inspectScrollFitMetrics(cdp);
+        const searchErrors = checkFitOrScroll(searchMetrics, 'Search("a")', { requireScroll: true, expectedCount: 72 });
+        if (captureScreenshots) {
+          await captureScreenshot(cdp, path.join(SCREENSHOTS_DIR, `scroll_fit__${theme.id}__${vp.name}__search.png`));
+        }
+        push({ id: `scroll_fit:search:${theme.id}:${vp.name}`, theme: theme.id, viewport: vp.name, kind: 'scroll_fit', passed: searchErrors.length === 0, errors: searchErrors, metrics: searchMetrics });
+        await closeSearchViaUi(cdp);
+      } else {
+        // (c) Phone 390x690: no data-scroll-fit, rows keep minmax(74px, auto), Search and Word Preview still render
+        await clickTabById(cdp, 'starters');
+        await settleLayout(cdp);
+        const phoneMetrics = await inspectScrollFitMetrics(cdp);
+        const phoneErrors = [];
+        if (!phoneMetrics) phoneErrors.push('Missing #tile-grid');
+        else {
+          if (phoneMetrics.docScrollWidth > phoneMetrics.innerWidth) {
+            phoneErrors.push(`Horizontal overflow: scrollWidth=${phoneMetrics.docScrollWidth} > innerWidth=${phoneMetrics.innerWidth}`);
+          }
+          if (phoneMetrics.dataScrollFit !== null) {
+            phoneErrors.push(`Phone expected no data-scroll-fit attribute, got ${JSON.stringify(phoneMetrics.dataScrollFit)}`);
+          }
+          if (phoneMetrics.computedGridAutoRows !== 'minmax(74px, auto)') {
+            phoneErrors.push(`Phone expected computed gridAutoRows="minmax(74px, auto)", got ${JSON.stringify(phoneMetrics.computedGridAutoRows)}`);
+          }
+        }
+        if (captureScreenshots) {
+          await captureScreenshot(cdp, path.join(SCREENSHOTS_DIR, `scroll_fit__${theme.id}__${vp.name}__home.png`));
+        }
+        push({ id: `scroll_fit:phone-home:${theme.id}:${vp.name}`, theme: theme.id, viewport: vp.name, kind: 'scroll_fit', passed: phoneErrors.length === 0, errors: phoneErrors, metrics: phoneMetrics });
+
+        // Phone Search renders
+        await setSearchQueryViaUi(cdp, 'a');
+        await settleLayout(cdp);
+        const phoneSearch = await inspectScrollFitMetrics(cdp);
+        const phoneSearchErrors = [];
+        if (!phoneSearch?.searchBarVisible) phoneSearchErrors.push('Phone #search-bar did not render visibly');
+        if (phoneSearch && phoneSearch.tileCount !== 72) phoneSearchErrors.push(`Phone Search("a") expected 72 tiles, got ${phoneSearch.tileCount}`);
+        if (phoneSearch && phoneSearch.docScrollWidth > phoneSearch.innerWidth) {
+          phoneSearchErrors.push(`Phone Search overflow: scrollWidth=${phoneSearch.docScrollWidth} > innerWidth=${phoneSearch.innerWidth}`);
+        }
+        if (phoneSearch && phoneSearch.dataScrollFit !== null) {
+          phoneSearchErrors.push(`Phone Search expected no data-scroll-fit, got ${JSON.stringify(phoneSearch.dataScrollFit)}`);
+        }
+        if (captureScreenshots) {
+          await captureScreenshot(cdp, path.join(SCREENSHOTS_DIR, `scroll_fit__${theme.id}__${vp.name}__search.png`));
+        }
+        push({ id: `scroll_fit:phone-search:${theme.id}:${vp.name}`, theme: theme.id, viewport: vp.name, kind: 'scroll_fit', passed: phoneSearchErrors.length === 0, errors: phoneSearchErrors, metrics: phoneSearch });
+        await closeSearchViaUi(cdp);
+
+        // Phone Word Preview renders (tap non-urgent tile since urgent tiles bypass preview for safety)
+        await evalJson(cdp, `(() => {
+          const btn = document.getElementById('btn-preview-mode');
+          if (btn && btn.getAttribute('aria-pressed') !== 'true') btn.click();
+          const tile = document.querySelector('#tile-grid .word-tile:not([data-role="urgent"])');
+          if (tile) tile.click();
+          return true;
+        })()`);
+        await settleLayout(cdp);
+        const phonePreview = await inspectScrollFitMetrics(cdp);
+        const phonePreviewErrors = [];
+        if (!phonePreview?.previewBarVisible) phonePreviewErrors.push('Phone #word-preview-bar did not render visibly');
+        if (phonePreview && phonePreview.docScrollWidth > phonePreview.innerWidth) {
+          phonePreviewErrors.push(`Phone Word Preview overflow: scrollWidth=${phonePreview.docScrollWidth} > innerWidth=${phonePreview.innerWidth}`);
+        }
+        if (phonePreview && phonePreview.dataScrollFit !== null) {
+          phonePreviewErrors.push(`Phone Word Preview expected no data-scroll-fit, got ${JSON.stringify(phonePreview.dataScrollFit)}`);
+        }
+        if (captureScreenshots) {
+          await captureScreenshot(cdp, path.join(SCREENSHOTS_DIR, `scroll_fit__${theme.id}__${vp.name}__preview.png`));
+        }
+        // Reset preview mode
+        await evalJson(cdp, `(() => {
+          const clearBtn = document.getElementById('btn-preview-clear');
+          if (clearBtn) clearBtn.click();
+          const btn = document.getElementById('btn-preview-mode');
+          if (btn && btn.getAttribute('aria-pressed') === 'true') btn.click();
+          return true;
+        })()`);
+        await settleLayout(cdp);
+        push({ id: `scroll_fit:phone-preview:${theme.id}:${vp.name}`, theme: theme.id, viewport: vp.name, kind: 'scroll_fit', passed: phonePreviewErrors.length === 0, errors: phonePreviewErrors, metrics: phonePreview });
+      }
+    }
+  }
+
+  // (e) Interactions check on 1366x768: inline letter filter, Word Preview, Essential support level, and fullscreen/resize cycle
+  const interactionErrors = [];
+  const vp1366 = viewports.find(v => v.width === 1366 && v.height === 768) || { name: 'laptop-1366', width: 1366, height: 768, deviceScaleFactor: 1, mobile: false };
+  const vp1440 = viewports.find(v => v.width === 1440 && v.height === 900) || { name: 'laptop-1440', width: 1440, height: 900, deviceScaleFactor: 1, mobile: false };
+  const vp390 = viewports.find(v => v.width === 390 && v.height === 690) || { name: 'phone-390', width: 390, height: 690, deviceScaleFactor: 2, mobile: true };
+
+  await applyViewport(cdp, vp1366);
+  await reloadReady(cdp, vp1366);
+  await setAuditTheme(cdp, 'classic');
+  await setLanguageSelect(cdp, 'en');
+  await closeSearchViaUi(cdp);
+  await clearSentence(cdp);
+  await clickTabById(cdp, 'urgent');
+  await settleLayout(cdp);
+  const interactionMetrics = {};
+
+  // Inline letter filter input -> scroll mode >=110px; clear -> stretch restored on Urgent
+  await evalJson(cdp, `(() => {
+    const inp = document.getElementById('inline-letter-input');
+    if (inp) { inp.value = 'a'; inp.dispatchEvent(new Event('input', { bubbles: true })); }
+    return true;
+  })()`);
+  await settleLayout(cdp);
+  interactionMetrics.inlineFilter = await inspectScrollFitMetrics(cdp);
+  interactionErrors.push(...checkFitOrScroll(interactionMetrics.inlineFilter, 'InlineFilter("a")', { requireScroll: true, expectedCount: 72 }));
+  await evalJson(cdp, `(() => {
+    const clr = document.getElementById('btn-inline-filter-clear');
+    if (clr && !clr.hidden) clr.click();
+    return true;
+  })()`);
+  await settleLayout(cdp);
+  interactionMetrics.afterInlineClear = await inspectScrollFitMetrics(cdp);
+  interactionErrors.push(...checkFitOrScroll(interactionMetrics.afterInlineClear, 'AfterInlineClear(Urgent)', { requireStretch: true, expectedCount: 12 }));
+
+  // Word Preview open on Home -> recomputes cleanly with >=110px rows; close -> restored
+  await clickTabById(cdp, 'starters');
+  await settleLayout(cdp);
+  await evalJson(cdp, `(() => {
+    const btn = document.getElementById('btn-preview-mode');
+    if (btn && btn.getAttribute('aria-pressed') !== 'true') btn.click();
+    const tile = document.querySelector('#tile-grid .word-tile:not([data-role="urgent"])');
+    if (tile) tile.click();
+    return true;
+  })()`);
+  await settleLayout(cdp);
+  interactionMetrics.wordPreview = await inspectScrollFitMetrics(cdp);
+  if (!interactionMetrics.wordPreview?.previewBarVisible) interactionErrors.push('Desktop #word-preview-bar did not open');
+  interactionErrors.push(...checkFitOrScroll(interactionMetrics.wordPreview, 'WordPreview(Home)', { requireScroll: true }));
+  await evalJson(cdp, `(() => {
+    const clr = document.getElementById('btn-preview-clear');
+    if (clr) clr.click();
+    const btn = document.getElementById('btn-preview-mode');
+    if (btn && btn.getAttribute('aria-pressed') === 'true') btn.click();
+    return true;
+  })()`);
+  await settleLayout(cdp);
+
+  // Essential support level on Urgent (12 tiles, 2 cols = 6 rows -> scroll with >=110px rows)
+  await setSupportLevelViaUi(cdp, 'essential');
+  await clickTabById(cdp, 'starters');
+  await settleLayout(cdp);
+  interactionMetrics.essentialHome = await inspectScrollFitMetrics(cdp);
+  interactionErrors.push(...checkFitOrScroll(interactionMetrics.essentialHome, 'Essential(Home)'));
+  await setSupportLevelViaUi(cdp, 'full');
+  await clickTabById(cdp, 'starters');
+  await settleLayout(cdp);
+
+  push({ id: 'scroll_fit:interactions:classic:laptop-1366', theme: 'classic', viewport: 'laptop-1366', kind: 'scroll_fit', passed: interactionErrors.length === 0, errors: interactionErrors, metrics: interactionMetrics });
+
+  // (e) Fullscreen toggle & resize cycle 1366x768 -> 1440x900 -> 390x690 -> 1366x768
+  const cycleErrors = [];
+  await clickTabById(cdp, 'starters');
+  await settleLayout(cdp);
+
+  const cycleMetrics = {};
+  cycleMetrics.start1366 = await inspectScrollFitMetrics(cdp);
+  if (!cycleMetrics.start1366?.dataScrollFit) {
+    cycleErrors.push('Resize cycle start 1366x768 missing data-scroll-fit');
+  }
+
+  // Toggle fullscreen (enter / exit if allowed by headless Chromium, plus synthetic fullscreenchange)
+  await evalJson(cdp, `document.getElementById('btn-fullscreen')?.click()`, { userGesture: true });
+  await evalJson(cdp, `new Promise(r => setTimeout(r, 200))`);
+  await settleLayout(cdp);
+  const afterFsEnter = await inspectScrollFitMetrics(cdp);
+  cycleMetrics.afterFsEnter = afterFsEnter;
+  const fsActive = await evalJson(cdp, `Boolean(document.fullscreenElement || document.webkitFullscreenElement)`);
+  if (fsActive) {
+    await evalJson(cdp, `document.getElementById('btn-fullscreen')?.click()`, { userGesture: true });
+    await evalJson(cdp, `new Promise(r => setTimeout(r, 200))`);
+    await settleLayout(cdp);
+  }
+  await evalJson(cdp, `document.dispatchEvent(new Event('fullscreenchange'))`);
+  await settleLayout(cdp);
+  cycleMetrics.afterFsExit = await inspectScrollFitMetrics(cdp);
+  if (cycleMetrics.afterFsExit?.docScrollWidth > cycleMetrics.afterFsExit?.innerWidth) {
+    cycleErrors.push(`After fullscreen toggle overflow: ${cycleMetrics.afterFsExit.docScrollWidth} > ${cycleMetrics.afterFsExit.innerWidth}`);
+  }
+
+  const waitResize = () => evalJson(cdp, `new Promise(r => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(r)), 160))`);
+
+  await applyViewport(cdp, vp1440);
+  await waitResize();
+  cycleMetrics.at1440 = await inspectScrollFitMetrics(cdp);
+  if (!cycleMetrics.at1440?.dataScrollFit) {
+    cycleErrors.push(`Resize to 1440x900 missing data-scroll-fit`);
+  }
+  if (cycleMetrics.at1440?.docScrollWidth > cycleMetrics.at1440?.innerWidth) {
+    cycleErrors.push(`Resize to 1440x900 overflow: ${cycleMetrics.at1440.docScrollWidth} > ${cycleMetrics.at1440.innerWidth}`);
+  }
+
+  await applyViewport(cdp, vp390);
+  await waitResize();
+  cycleMetrics.at390 = await inspectScrollFitMetrics(cdp);
+  if (cycleMetrics.at390?.dataScrollFit !== null) {
+    cycleErrors.push(`Resize to 390x690 left stale data-scroll-fit=${JSON.stringify(cycleMetrics.at390?.dataScrollFit)}`);
+  }
+  if (cycleMetrics.at390?.cssScrollRows !== '') {
+    cycleErrors.push(`Resize to 390x690 left stale --scroll-rows=${JSON.stringify(cycleMetrics.at390?.cssScrollRows)}`);
+  }
+  if (cycleMetrics.at390?.cssScrollRowHeight !== '') {
+    cycleErrors.push(`Resize to 390x690 left stale --scroll-row-height=${JSON.stringify(cycleMetrics.at390?.cssScrollRowHeight)}`);
+  }
+
+  await applyViewport(cdp, vp1366);
+  await waitResize();
+  cycleMetrics.back1366 = await inspectScrollFitMetrics(cdp);
+  if (!cycleMetrics.back1366?.dataScrollFit) {
+    cycleErrors.push('Resize back to 1366x768 did not restore data-scroll-fit');
+  }
+  if (cycleMetrics.back1366?.dataScrollFit !== cycleMetrics.start1366?.dataScrollFit) {
+    cycleErrors.push(`Resize back to 1366x768 fit mismatch: start=${cycleMetrics.start1366?.dataScrollFit}, back=${cycleMetrics.back1366?.dataScrollFit}`);
+  }
+  if (cycleMetrics.back1366?.cssScrollRowHeight !== cycleMetrics.start1366?.cssScrollRowHeight) {
+    cycleErrors.push(`Resize back to 1366x768 stale --scroll-row-height: start=${cycleMetrics.start1366?.cssScrollRowHeight}, back=${cycleMetrics.back1366?.cssScrollRowHeight}`);
+  }
+  if (cycleMetrics.back1366?.cssScrollRows !== cycleMetrics.start1366?.cssScrollRows) {
+    cycleErrors.push(`Resize back to 1366x768 stale --scroll-rows: start=${cycleMetrics.start1366?.cssScrollRows}, back=${cycleMetrics.back1366?.cssScrollRows}`);
+  }
+  if (cycleMetrics.back1366?.docScrollWidth > cycleMetrics.back1366?.innerWidth) {
+    cycleErrors.push(`Resize back to 1366x768 overflow: ${cycleMetrics.back1366.docScrollWidth} > ${cycleMetrics.back1366.innerWidth}`);
+  }
+
+  push({ id: 'scroll_fit:fullscreen-resize-cycle:classic:cycle', theme: 'classic', viewport: 'cycle', kind: 'scroll_fit', passed: cycleErrors.length === 0, errors: cycleErrors, metrics: cycleMetrics });
+
+  return checks;
+}
+
+export async function runV12FeatureAudit({ cdp, viewports = VISUAL_VIEWPORTS, scrollFitViewports = SCROLL_FIT_VIEWPORTS } = {}) {
   const checks = [];
   const push = (entry) => checks.push(entry);
   const scriptChains = SCRIPT_RENDER_LANGS.map(code => (
@@ -2684,6 +3194,9 @@ export async function runV12FeatureAudit({ cdp, viewports = VISUAL_VIEWPORTS } =
       await hideToast(cdp);
     }
   }
+
+  const scrollFitChecks = await runScrollFitAudit({ cdp, viewports: scrollFitViewports });
+  checks.push(...scrollFitChecks);
 
   return {
     checks,

@@ -4,6 +4,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
+import {
+  VISUAL_VIEWPORTS,
+  SCROLL_FIT_VIEWPORTS,
+  SCROLL_FIT_MAX_BOTTOM_GAP_PX,
+  SCROLL_FIT_MIN_ROW_HEIGHT_PX,
+  runScrollFitAudit,
+} from '../scripts/audit-chains.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
@@ -558,5 +565,55 @@ describe('updateScrollingGridMetrics behavioral matrix across viewports', () => 
       stylesCss,
       /body\.is-searching \.tile-grid:not\(\.is-topics-hub\),\s*body\.is-filtering \.tile-grid:not\(\.is-topics-hub\),\s*body\.has-word-preview \.tile-grid:not\(\.is-topics-hub\)\s*\{/
     );
+  });
+
+  it('orders renderTiles() so syncInlineFilterUI and renderWordPreview run before updateScrollingGridMetrics', () => {
+    const fnSrc = extractSection(appJs, 'function renderTiles()', 'function renderAll()');
+    const syncIdx = fnSrc.lastIndexOf('syncInlineFilterUI()');
+    const previewIdx = fnSrc.lastIndexOf('renderWordPreview()');
+    const metricsIdx = fnSrc.lastIndexOf('updateScrollingGridMetrics(visibleItems.length)');
+    assert.ok(syncIdx !== -1 && previewIdx !== -1 && metricsIdx !== -1, 'Expected all three calls in renderTiles');
+    assert.ok(syncIdx < metricsIdx, 'syncInlineFilterUI must run before updateScrollingGridMetrics');
+    assert.ok(previewIdx < metricsIdx, 'renderWordPreview must run before updateScrollingGridMetrics');
+  });
+});
+
+describe('scripts/audit-chains.mjs scroll_fit viewport exports and thresholds', () => {
+  it('exports SCROLL_FIT_VIEWPORTS and keeps VISUAL_VIEWPORTS unchanged', () => {
+    assert.deepEqual(
+      VISUAL_VIEWPORTS.map((v) => [v.width, v.height]),
+      [[1104, 840], [390, 690]]
+    );
+    assert.deepEqual(
+      SCROLL_FIT_VIEWPORTS.map((v) => [v.width, v.height]),
+      [
+        [1366, 768],
+        [1440, 900],
+        [1180, 820],
+        [768, 820],
+        [390, 690],
+      ]
+    );
+    assert.equal(typeof runScrollFitAudit, 'function');
+  });
+
+  it('exports bottom-gap (<= 8px) and laptop row-height (>= 110px) thresholds', () => {
+    assert.ok(
+      Number.isFinite(SCROLL_FIT_MAX_BOTTOM_GAP_PX) && SCROLL_FIT_MAX_BOTTOM_GAP_PX > 0 && SCROLL_FIT_MAX_BOTTOM_GAP_PX <= 8,
+      `Expected SCROLL_FIT_MAX_BOTTOM_GAP_PX <= 8, got ${SCROLL_FIT_MAX_BOTTOM_GAP_PX}`
+    );
+    assert.ok(
+      Number.isFinite(SCROLL_FIT_MIN_ROW_HEIGHT_PX) && SCROLL_FIT_MIN_ROW_HEIGHT_PX >= 110,
+      `Expected SCROLL_FIT_MIN_ROW_HEIGHT_PX >= 110, got ${SCROLL_FIT_MIN_ROW_HEIGHT_PX}`
+    );
+  });
+
+  it('wires runScrollFitAudit into runV12FeatureAudit using #word-search-input and non-urgent preview taps', () => {
+    const auditSrc = fs.readFileSync(path.join(rootDir, 'scripts', 'audit-chains.mjs'), 'utf8');
+    assert.match(auditSrc, /runScrollFitAudit\(\{\s*cdp,\s*viewports:\s*scrollFitViewports\s*\}\)/);
+    assert.match(auditSrc, /kind:\s*'scroll_fit'/);
+    assert.match(auditSrc, /getElementById\('word-search-input'\)/);
+    assert.doesNotMatch(auditSrc, /getElementById\('search-input'\)/);
+    assert.match(auditSrc, /#tile-grid \.word-tile:not\(\[data-role="urgent"\]\)/);
   });
 });
