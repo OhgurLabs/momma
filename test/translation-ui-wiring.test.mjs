@@ -3,7 +3,14 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SUPPORTED_LANGUAGES, translateTokens } from '../predictions.js';
+import vm from 'node:vm';
+import {
+  SUPPORTED_LANGUAGES,
+  formatLocalizedSentence,
+  getLocalizedBoards,
+  normalizeKey,
+  translateTokens,
+} from '../predictions.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
@@ -211,6 +218,107 @@ describe('app.js Two-Way Translation wiring & speech routing', () => {
     const customWord = translateTokens([{ text: 'tamales', isCustom: true }], 'en');
     assert.equal(customWord.translatedSentence, 'Tamales');
     assert.equal(customWord.hasUntranslated, true);
+  });
+});
+
+describe('app.js instantSpeak off-mode regression (behavioral)', () => {
+  function loadTileTapHarness(prefsOverride = {}) {
+    const getTokenTextsSrc = extractSection(appJs, 'function getTokenTexts()', 'function getEffectiveSpeakLang()');
+    const handleTileTapSrc = extractSection(appJs, 'function handleTileTap(', 'function handleSpeakSentence(');
+
+    const spokenCalls = [];
+    let speakSentenceCalls = 0;
+    let now = 1000;
+
+    const sandbox = {
+      prefs: { lang: 'en', speakLang: 'same', speakOnTap: true, ...prefsOverride },
+      tokenObjects: [],
+      activeTab: 'starters',
+      lastTapKey: '',
+      lastTapAt: 0,
+      Date: { now: () => now },
+      normalizeKey,
+      resetToFirstPage: () => {},
+      renderAll: () => {},
+      handleSpeakSentence: () => { speakSentenceCalls += 1; },
+      speakText: (text, opts) => { spokenCalls.push({ text, opts }); },
+    };
+
+    vm.createContext(sandbox);
+    vm.runInContext(`${getTokenTextsSrc}\n${handleTileTapSrc}`, sandbox);
+
+    return {
+      tap(item, opts) {
+        now += 500;
+        sandbox.handleTileTap(item, opts);
+      },
+      getTokenTexts: () => Array.from(vm.runInContext('getTokenTexts()', sandbox)),
+      getTokenObjects: () => JSON.parse(JSON.stringify(vm.runInContext('tokenObjects', sandbox))),
+      reset() {
+        sandbox.tokenObjects = [];
+        sandbox.activeTab = 'starters';
+        sandbox.lastTapKey = '';
+        sandbox.lastTapAt = 0;
+        spokenCalls.length = 0;
+        speakSentenceCalls = 0;
+      },
+      spokenCalls,
+      getSpeakSentenceCalls: () => speakSentenceCalls,
+    };
+  }
+
+  it('uses item.text (not speakText) when an instantSpeak urgent tile is tapped as a later token with Translation Mode OFF', () => {
+    const boards = getLocalizedBoards('en');
+    const iTile = boards.starters.items.find(item => item.text === 'I');
+    const restroomTile = boards.urgent.items.find(item => item.conceptId === 'urgent.restroom');
+    assert.ok(iTile, 'Expected starter tile "I"');
+    assert.ok(restroomTile, 'Expected urgent tile "urgent.restroom"');
+    assert.equal(restroomTile.instantSpeak, true);
+    assert.equal(restroomTile.text, 'Restroom');
+
+    const harness = loadTileTapHarness({ lang: 'en', speakLang: 'same', speakOnTap: true });
+    harness.tap(iTile);
+    harness.tap(restroomTile);
+
+    assert.deepEqual(harness.getTokenTexts(), ['I', 'Restroom']);
+    assert.equal(formatLocalizedSentence(harness.getTokenTexts(), 'en'), 'I Restroom');
+    assert.equal(harness.getSpeakSentenceCalls(), 0);
+    assert.deepEqual(
+      harness.spokenCalls.map(c => c.text),
+      ['I', 'Restroom']
+    );
+  });
+
+  it('still uses speakText and preserves conceptId when an instantSpeak urgent tile is tapped first', () => {
+    const boards = getLocalizedBoards('en');
+    const restroomTile = boards.urgent.items.find(item => item.conceptId === 'urgent.restroom');
+    const harness = loadTileTapHarness({ lang: 'en', speakLang: 'same', speakOnTap: true });
+
+    harness.tap(restroomTile);
+
+    assert.deepEqual(harness.getTokenTexts(), [restroomTile.speakText]);
+    assert.equal(formatLocalizedSentence(harness.getTokenTexts(), 'en'), 'I need to use the restroom');
+    assert.equal(harness.getSpeakSentenceCalls(), 1);
+    assert.deepEqual(
+      translateTokens(harness.getTokenObjects(), 'es'),
+      { translatedSentence: 'Necesito ir al baño', hasUntranslated: false, targetLangCode: 'es' }
+    );
+  });
+
+  it('applies the same first-token vs later-token rule to custom instantSpeak words without a conceptId', () => {
+    const customTile = { text: 'Snack', speakText: 'I want a snack', instantSpeak: true };
+    const harness = loadTileTapHarness({ lang: 'en', speakLang: 'same', speakOnTap: true });
+
+    harness.tap(customTile);
+    assert.deepEqual(harness.getTokenTexts(), ['I want a snack']);
+    assert.equal(harness.getSpeakSentenceCalls(), 1);
+
+    harness.reset();
+    harness.tap({ text: 'I', conceptId: 'starter.i' });
+    harness.tap(customTile);
+    assert.deepEqual(harness.getTokenTexts(), ['I', 'Snack']);
+    assert.equal(formatLocalizedSentence(harness.getTokenTexts(), 'en'), 'I Snack');
+    assert.equal(harness.getSpeakSentenceCalls(), 0);
   });
 });
 

@@ -140,7 +140,7 @@ function clampVolume(v) {
 
 function getTokenTexts() {
   return tokenObjects
-    .map(t => (t.instantSpeak && t.speakText ? t.speakText : t.text))
+    .map(t => t.text)
     .filter(Boolean);
 }
 
@@ -696,7 +696,7 @@ function handleTileTap(item, opts = {}) {
   lastTapAt = now;
 
   if (item.instantSpeak && tokenObjects.length === 0) {
-    tokenObjects = [buildTokenObject(item, opts)];
+    tokenObjects = [buildTokenObject({ ...item, text: displayOrSpoken }, opts)];
     activeTab = 'next';
     resetToFirstPage();
     renderAll();
