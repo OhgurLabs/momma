@@ -1110,10 +1110,22 @@ function applySupportLevel() {
 
   if (!searchAllowed && typeof searchOpen !== 'undefined' && searchOpen) {
     searchOpen = false;
-    if (typeof searchQuery !== 'undefined') searchQuery = '';
+    // Full → Standard closes the A–Z chooser. clearSearchQueryAndInputs() also
+    // wipes #inline-letter-input, the ✕ button, and body.is-filtering. Harnesses
+    // that extract applySupportLevel() alone do not have that helper.
+    if (typeof clearSearchQueryAndInputs === 'function') {
+      clearSearchQueryAndInputs();
+    } else {
+      if (typeof searchQuery !== 'undefined') searchQuery = '';
+      if (hasDoc && document.body?.classList) document.body.classList.remove('is-filtering');
+      const searchInputEl = typeof elSearchInput !== 'undefined' ? elSearchInput : getEl('word-search-input');
+      if (searchInputEl) searchInputEl.value = '';
+      const inlineInputEl = typeof elInlineLetterInput !== 'undefined' ? elInlineLetterInput : getEl('inline-letter-input');
+      if (inlineInputEl) inlineInputEl.value = '';
+      const inlineClearEl = typeof elBtnInlineFilterClear !== 'undefined' ? elBtnInlineFilterClear : getEl('btn-inline-filter-clear');
+      if (inlineClearEl) inlineClearEl.hidden = true;
+    }
     if (hasDoc && document.body?.classList) document.body.classList.remove('is-searching');
-    const searchInputEl = typeof elSearchInput !== 'undefined' ? elSearchInput : getEl('word-search-input');
-    if (searchInputEl) searchInputEl.value = '';
   }
 
   if (!inlineFilterAllowed) {

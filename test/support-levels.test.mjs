@@ -139,6 +139,9 @@ function loadSupportLevelHarness({
   const elBtnSearch = register('btn-search');
   const elSearchBar = register('search-bar', 'section');
   const elSearchInput = register('word-search-input', 'input');
+  const elInlineLetterInput = register('inline-letter-input', 'input');
+  const elBtnInlineFilterClear = register('btn-inline-filter-clear', 'button');
+  elBtnInlineFilterClear.hidden = true;
   const elBtnHistory = register('btn-history');
   const elBtnKeyboard = register('btn-keyboard');
   const elBtnPreviewMode = register('btn-preview-mode');
@@ -830,6 +833,36 @@ describe('Downgrade active state cleanup', () => {
     assert.deepEqual(h.getTabIds(), [...DEFAULT_TAB_IDS, 'sports', 'topics']);
   });
 
+  it('Full → Standard with the A–Z chooser open clears inline filter UI even when applySupportLevel() is extracted alone', () => {
+    const h = loadSupportLevelHarness({ initialPrefs: { supportLevel: 'full' } });
+    // This harness extracts applySupportLevel() only, so clearSearchQueryAndInputs is absent
+    // and the DOM fallback must clear #inline-letter-input / ✕ / body.is-filtering.
+    assert.equal(typeof h.sandbox.clearSearchQueryAndInputs, 'undefined');
+
+    h.sandbox.searchOpen = true;
+    h.sandbox.searchQuery = 'ma';
+    h.body.classList.add('is-searching');
+    h.body.classList.add('is-filtering');
+    h.els.get('search-bar').hidden = false;
+    h.els.get('word-search-input').value = 'ma';
+    h.els.get('inline-letter-input').value = 'ma';
+    h.els.get('btn-inline-filter-clear').hidden = false;
+    h.els.get('btn-search').setAttribute('aria-expanded', 'true');
+
+    h.setLevel('standard');
+
+    assert.equal(h.sandbox.searchOpen, false);
+    assert.equal(h.sandbox.searchQuery, '');
+    assert.equal(h.body.classList.contains('is-searching'), false);
+    assert.equal(h.body.classList.contains('is-filtering'), false);
+    assert.equal(h.els.get('search-bar').hidden, true);
+    assert.equal(h.els.get('word-search-input').value, '');
+    assert.equal(h.els.get('inline-letter-input').value, '');
+    assert.equal(h.els.get('btn-inline-filter-clear').hidden, true);
+    assert.equal(h.els.get('btn-search').getAttribute('aria-expanded'), 'false');
+    assert.equal(h.els.get('btn-search').hidden, true);
+  });
+
   it('keeps unpinned topic boards accessible in Full mode', () => {
     const h = loadSupportLevelHarness({
       initialPrefs: { supportLevel: 'full', pinnedTopics: [] },
@@ -1477,6 +1510,50 @@ describe('Progressive-disclosure translation & inline-filter state transitions',
     assert.equal(h.sandbox.isFilterActive(), true);
     assert.equal(h.body.classList.contains('is-filtering'), true);
     assert.deepEqual(h.getRenderedTileLabels(), standardLabels);
+  });
+
+  it('Full → Standard with search open calls clearSearchQueryAndInputs() so the inline letter filter does not stick', () => {
+    const h = loadTransitionHarness({
+      initialPrefs: { supportLevel: 'full', lang: 'en' },
+    });
+    assert.equal(typeof h.sandbox.clearSearchQueryAndInputs, 'function');
+
+    h.sandbox.searchOpen = true;
+    h.sandbox.elSearchBar.hidden = false;
+    h.body.classList.add('is-searching');
+    h.sandbox.onSearchQueryInput('e');
+    assert.equal(h.sandbox.searchQuery, 'e');
+    assert.equal(h.sandbox.elSearchInput.value, 'e');
+    assert.equal(h.elInlineLetterInput.value, 'e');
+    assert.equal(h.elBtnInlineFilterClear.hidden, false);
+    assert.equal(h.body.classList.contains('is-filtering'), true);
+    assert.ok(h.getRenderedTileLabels().length > 0);
+
+    h.sandbox.setSupportLevel('standard');
+
+    assert.equal(h.sandbox.prefs.supportLevel, 'standard');
+    assert.equal(h.sandbox.searchOpen, false);
+    assert.equal(h.sandbox.searchQuery, '');
+    assert.equal(h.sandbox.elSearchInput.value, '');
+    assert.equal(h.elInlineLetterInput.value, '');
+    assert.equal(h.elBtnInlineFilterClear.hidden, true);
+    assert.equal(h.body.classList.contains('is-filtering'), false);
+    assert.equal(h.body.classList.contains('is-searching'), false);
+    assert.equal(h.sandbox.elSearchBar.hidden, true);
+    assert.equal(h.elInlineFilterWrap.hidden, false, 'Standard still shows the inline letter filter');
+    assert.equal(h.sandbox.isFilterActive(), false);
+
+    // Live filtering still works after the downgrade, and is not stuck on the old query.
+    h.sandbox.onSearchQueryInput('re');
+    assert.equal(h.elInlineLetterInput.value, 're');
+    assert.equal(h.elBtnInlineFilterClear.hidden, false);
+    assert.equal(h.body.classList.contains('is-filtering'), true);
+    const labels = h.getRenderedTileLabels();
+    assert.ok(labels.length > 0);
+    assert.ok(
+      labels.some(label => normalizeKey(label).startsWith('re')),
+      `Expected tiles starting with "re", got: ${labels.slice(0, 8).join(', ')}`
+    );
   });
 
   it('prevents modal header squishing, tall translation skyscraper controls, and Fold title truncation', () => {
