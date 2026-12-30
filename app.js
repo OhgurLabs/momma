@@ -253,6 +253,9 @@ const elBtnUndo = document.getElementById('btn-undo');
 const elBtnClear = document.getElementById('btn-clear');
 const elBtnTheme = document.getElementById('btn-theme');
 const elThemeIcon = document.getElementById('theme-icon');
+const elBtnFullscreen = document.getElementById('btn-fullscreen');
+const elFullscreenIcon = document.getElementById('fullscreen-icon');
+const elLblFullscreen = document.getElementById('lbl-fullscreen');
 const elPaginationBar = document.getElementById('pagination-bar');
 const elBtnPrevPage = document.getElementById('btn-prev-page');
 const elBtnNextPage = document.getElementById('btn-next-page');
@@ -285,11 +288,135 @@ function resetToFirstPage() {
 }
 
 let toastTimer = null;
-function showToast(msg) {
+function showToast(msg, durationMs = 2400) {
   elToast.textContent = msg;
   elToast.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { elToast.hidden = true; }, 2400);
+  toastTimer = setTimeout(() => { elToast.hidden = true; }, durationMs);
+}
+
+// ── Fullscreen Capability & Toggle ─────────────────────
+const FULLSCREEN_IPHONE_TIP = 'For Fullscreen on iPhone: tap Share → Add to Home Screen';
+const FULLSCREEN_EXPAND_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>';
+const FULLSCREEN_COMPRESS_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>';
+
+const standaloneMediaQuery = typeof window.matchMedia === 'function'
+  ? window.matchMedia('(display-mode: standalone)')
+  : null;
+
+function isStandaloneMode(win = (typeof window !== 'undefined' ? window : null), nav = (typeof navigator !== 'undefined' ? navigator : null)) {
+  let displayModeStandalone = false;
+  try {
+    displayModeStandalone = Boolean(
+      win && typeof win.matchMedia === 'function' && win.matchMedia('(display-mode: standalone)')?.matches
+    );
+  } catch {
+    displayModeStandalone = false;
+  }
+  const iosStandalone = Boolean(nav && nav.standalone === true);
+  return displayModeStandalone || iosStandalone;
+}
+
+function isIPhoneDevice(nav = (typeof navigator !== 'undefined' ? navigator : null)) {
+  if (!nav) return false;
+  return /iPhone|iPod/i.test(String(nav.userAgent || ''));
+}
+
+function getFullscreenElement(doc = (typeof document !== 'undefined' ? document : null)) {
+  if (!doc) return null;
+  return doc.fullscreenElement || doc.webkitFullscreenElement || null;
+}
+
+function getFullscreenCapability({ doc, win, nav } = {}) {
+  const d = doc !== undefined ? doc : (typeof document !== 'undefined' ? document : null);
+  const w = win !== undefined ? win : (typeof window !== 'undefined' ? window : null);
+  const n = nav !== undefined ? nav : (typeof navigator !== 'undefined' ? navigator : null);
+
+  if (isStandaloneMode(w, n)) {
+    return { mode: 'hidden', visible: false, supported: false, isFullscreen: false, tip: '' };
+  }
+
+  const el = d ? d.documentElement : null;
+  const isFullscreen = Boolean(getFullscreenElement(d));
+  const canStandard = Boolean(
+    el && typeof el.requestFullscreen === 'function'
+    && d && typeof d.exitFullscreen === 'function'
+    && d.fullscreenEnabled !== false
+  );
+  const canWebkit = Boolean(
+    el && typeof el.webkitRequestFullscreen === 'function'
+    && d && typeof d.webkitExitFullscreen === 'function'
+    && d.webkitFullscreenEnabled !== false
+  );
+
+  if (canStandard || canWebkit || isFullscreen) {
+    return { mode: 'api', visible: true, supported: true, isFullscreen, tip: '' };
+  }
+
+  if (isIPhoneDevice(n)) {
+    return {
+      mode: 'tip',
+      visible: true,
+      supported: false,
+      isFullscreen: false,
+      tip: FULLSCREEN_IPHONE_TIP,
+    };
+  }
+
+  return { mode: 'hidden', visible: false, supported: false, isFullscreen: false, tip: '' };
+}
+
+function updateFullscreenUI() {
+  if (!elBtnFullscreen) return;
+  const cap = getFullscreenCapability();
+  elBtnFullscreen.hidden = !cap.visible;
+  elBtnFullscreen.classList.toggle('is-active', cap.isFullscreen);
+  elBtnFullscreen.setAttribute('aria-pressed', cap.isFullscreen ? 'true' : 'false');
+  const label = cap.isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen';
+  elBtnFullscreen.setAttribute('aria-label', label);
+  elBtnFullscreen.title = cap.mode === 'tip' ? cap.tip : label;
+  if (elFullscreenIcon) {
+    elFullscreenIcon.innerHTML = cap.isFullscreen ? FULLSCREEN_COMPRESS_SVG : FULLSCREEN_EXPAND_SVG;
+  }
+  if (elLblFullscreen) {
+    elLblFullscreen.textContent = cap.isFullscreen ? 'Exit' : 'Fullscreen';
+  }
+}
+
+async function toggleFullscreen({ doc = document, win = window, nav = navigator, onTip = showToast } = {}) {
+  const cap = getFullscreenCapability({ doc, win, nav });
+  if (cap.mode === 'hidden') return cap.mode;
+  if (cap.mode === 'tip') {
+    if (typeof onTip === 'function') onTip(cap.tip, 5000);
+    return 'tip';
+  }
+  try {
+    if (getFullscreenElement(doc)) {
+      if (doc.fullscreenElement && typeof doc.exitFullscreen === 'function') {
+        await doc.exitFullscreen();
+      } else if (doc.webkitFullscreenElement && typeof doc.webkitExitFullscreen === 'function') {
+        await doc.webkitExitFullscreen();
+      } else if (typeof doc.exitFullscreen === 'function') {
+        await doc.exitFullscreen();
+      } else if (typeof doc.webkitExitFullscreen === 'function') {
+        await doc.webkitExitFullscreen();
+      }
+      return 'exit';
+    }
+    const root = doc.documentElement;
+    if (root && typeof root.requestFullscreen === 'function' && doc.fullscreenEnabled !== false) {
+      await root.requestFullscreen();
+    } else if (root && typeof root.webkitRequestFullscreen === 'function' && doc.webkitFullscreenEnabled !== false) {
+      await root.webkitRequestFullscreen();
+    }
+    return 'enter';
+  } catch {
+    if (isIPhoneDevice(nav) && typeof onTip === 'function') {
+      onTip(FULLSCREEN_IPHONE_TIP, 5000);
+      return 'tip';
+    }
+    return 'error';
+  }
 }
 
 // ── Voices & Language-Aware Speech Synthesis ───────────
@@ -1547,6 +1674,30 @@ elBtnTheme.addEventListener('click', () => {
   applyLanguageAndTheme();
 });
 
+if (elBtnFullscreen) {
+  elBtnFullscreen.addEventListener('click', () => {
+    toggleFullscreen();
+  });
+}
+
+document.addEventListener('fullscreenchange', updateFullscreenUI);
+document.addEventListener('webkitfullscreenchange', updateFullscreenUI);
+
+if (standaloneMediaQuery) {
+  if (typeof standaloneMediaQuery.addEventListener === 'function') {
+    standaloneMediaQuery.addEventListener('change', updateFullscreenUI);
+  } else if (typeof standaloneMediaQuery.addListener === 'function') {
+    standaloneMediaQuery.addListener(updateFullscreenUI);
+  }
+}
+
+if (elToast) {
+  elToast.addEventListener('click', () => {
+    clearTimeout(toastTimer);
+    elToast.hidden = true;
+  });
+}
+
 document.getElementById('btn-history').addEventListener('click', () => {
   renderHistoryModal();
   openModal('modal-history');
@@ -1923,5 +2074,6 @@ if ('speechSynthesis' in window) {
   window.speechSynthesis.addEventListener?.('voiceschanged', loadVoices);
 }
 
+updateFullscreenUI();
 renderAll();
 maybePrecacheUrgentPhrases();
