@@ -109,3 +109,29 @@ describe('Momma Voice v1.1.4 Responsive 1-to-10 Columns (Phone, Fold & Tablet)',
     assert.ok(css.includes('data-cols-tier="dense"'));
   });
 });
+
+describe('Momma Voice v1.1.5 Core Spoken English Dictionary Coverage', () => {
+  it('finds make/makes/making when searching Mak and covers core everyday English verbs', () => {
+    const mak = searchVocabulary('Mak', { peopleList: ['Dad', 'Brett'], limit: 24 });
+    const texts = mak.map(r => r.text.toLowerCase());
+    assert.ok(texts.includes('make'), 'Expected "make" when searching "Mak"');
+    assert.ok(texts.includes('making'), 'Expected "making" when searching "Mak"');
+    assert.ok(texts.includes('makes'), 'Expected "makes" when searching "Mak"');
+    assert.ok(COMMON_WORDS.length >= 2000, `Expected >= 2000 everyday words, got ${COMMON_WORDS.length}`);
+    for (const [q, expected] of [
+      ['Mak', 'make'],
+      ['Tak', 'take'],
+      ['Giv', 'give'],
+      ['Sen', 'send'],
+      ['Buy', 'buy'],
+      ['Wri', 'write'],
+      ['Thi', 'think'],
+      ['Kno', 'know'],
+      ['Bri', 'bring'],
+      ['Re', 'Rebecca'],
+    ]) {
+      const res = searchVocabulary(q, { peopleList: ['Dad', 'Brett'], limit: 48 }).map(r => r.text);
+      assert.ok(res.includes(expected), `Expected "${expected}" when searching "${q}"`);
+    }
+  });
+});

@@ -1,5 +1,13 @@
 # Release Notes — Momma’s Voice
 
+## v1.1.5 (2026-12-30)
+
+### Fixed & Expanded
+- **Expanded Everyday English Dictionary (4,700+ Words + All Verb Forms):** Fixed missing common English words in Search (such as **`make`**, **`makes`**, **`making`**, **`made`**, plus 4,200+ everyday spoken verbs, nouns, adjectives, time words, and conjugated forms), and indexed all built-in prediction vocabulary into Search so everyday words are always found offline.
+- **Natural `make` Prediction Chains:** Added natural continuations after **`make`**, **`makes`**, **`making`**, **`made`**, **`You make`**, and **`make me`** (e.g., `You → make → me happy`, `I → want → to → make → sure`).
+
+---
+
 ## v1.1.4 (2026-12-30)
 
 ### What’s New

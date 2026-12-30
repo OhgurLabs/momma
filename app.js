@@ -9,6 +9,7 @@ import {
   translateTokens,
   recordLearnedSentence,
   normalizeKey,
+  PREDICTION_RULES,
   paginateItems,
   resolvePeopleList,
   addPerson,
@@ -27,6 +28,22 @@ import {
 import { searchVocabulary } from './search-vocab.js';
 
 const STORAGE_KEY = 'momma-voice-state-v2';
+const PREDICTION_SEARCH_WORDS = (() => {
+  const set = new Set();
+  if (PREDICTION_RULES && typeof PREDICTION_RULES === 'object') {
+    for (const [k, arr] of Object.entries(PREDICTION_RULES)) {
+      for (const w of k.split(/s+/)) if (w.length >= 2) set.add(w);
+      if (Array.isArray(arr)) {
+        for (const phrase of arr) {
+          if (typeof phrase !== 'string') continue;
+          set.add(phrase);
+          for (const w of phrase.split(/s+/)) if (w.length >= 2) set.add(w);
+        }
+      }
+    }
+  }
+  return [...set];
+})();
 
 const defaultPrefs = {
   lang: 'en',
@@ -844,7 +861,8 @@ function getCurrentTiles() {
       peopleList: prefs.peopleList,
       customBoardWords: prefs.customBoardWords,
       boards,
-      limit: 48,
+      extraWords: PREDICTION_SEARCH_WORDS,
+      limit: 72,
     });
   }
   const boards = getLocalizedBoards(prefs.lang, {

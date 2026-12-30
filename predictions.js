@@ -1149,6 +1149,37 @@ export const PREDICTION_RULES = {
     'the number', 'the nurse', 'the doctor', 'the bill',
     'the remote', 'my shoes', 'it', 'that',
   ],
+  'make': [
+    'sure', 'me', 'a call', 'coffee',
+    'tea', 'breakfast', 'lunch', 'dinner',
+    'an appointment', 'it', 'sense', 'time',
+    'some', 'that', 'one', 'please',
+  ],
+  'makes': [
+    'me', 'sense', 'it', 'me happy',
+    'me smile', 'me feel', 'a difference', 'me tired',
+    'me nervous', 'everything better', 'sure', 'time',
+  ],
+  'making': [
+    'sure', 'coffee', 'tea', 'breakfast',
+    'lunch', 'dinner', 'a call', 'plans',
+    'sense', 'progress', 'it', 'me',
+  ],
+  'made': [
+    'sure', 'me', 'it', 'coffee',
+    'tea', 'dinner', 'a call', 'an appointment',
+    'sense', 'plans', 'that', 'me happy',
+  ],
+  'you make': [
+    'me', 'me happy', 'me smile', 'me proud',
+    'sense', 'it', 'sure', 'coffee',
+    'tea', 'dinner', 'everything better', 'great',
+  ],
+  'make me': [
+    'happy', 'smile', 'proud', 'laugh',
+    'feel better', 'coffee', 'tea', 'some food',
+    'an appointment', 'comfortable', 'so happy', 'worry',
+  ],
   'look up': [
     'a name', 'an email', 'the number', 'the address',
     'the score', 'the game', 'the weather', 'the doctor',
