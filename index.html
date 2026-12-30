@@ -149,15 +149,26 @@
           <div class="chip-list" id="custom-rules-list"></div>
         </div>
 
-        <div class="inline-row" style="justify-content:space-between;padding-top:8px;border-top:1px solid var(--border);">
-          <div class="inline-row">
-            <button type="button" class="icon-btn" id="btn-export-json">Export Backup</button>
-            <label class="icon-btn" style="cursor:pointer;">
-              Import Backup
-              <input type="file" id="import-json-input" accept="application/json" hidden />
-            </label>
+        <div class="field-group" style="padding-top:10px;border-top:1px solid var(--border);">
+          <button type="button" class="action-btn btn-speak" id="btn-test-speech" style="width:100%;min-height:56px;">Test Voice</button>
+        </div>
+
+        <div class="field-group" id="volume-control-group">
+          <label for="volume-slider">Speech Volume: <strong id="volume-value">100%</strong></label>
+          <div class="inline-row" style="flex-wrap:nowrap;">
+            <button type="button" class="icon-btn" id="btn-volume-down" aria-label="Decrease volume" style="min-width:52px;">−</button>
+            <input type="range" id="volume-slider" class="range-input" min="0" max="1" step="0.05" value="1" style="flex:1;" />
+            <button type="button" class="icon-btn" id="btn-volume-up" aria-label="Increase volume" style="min-width:52px;">+</button>
           </div>
-          <button type="button" class="icon-btn is-active" id="btn-test-speech">Test Voice</button>
+          <div style="font-size:13px;color:var(--text-muted)">Sets app voice loudness (also turn up your phone’s Media Volume).</div>
+        </div>
+
+        <div class="inline-row" style="padding-top:8px;border-top:1px solid var(--border);">
+          <button type="button" class="icon-btn" id="btn-export-json">Export Backup</button>
+          <label class="icon-btn" style="cursor:pointer;">
+            Import Backup
+            <input type="file" id="import-json-input" accept="application/json" hidden />
+          </label>
         </div>
       </div>
     </div>

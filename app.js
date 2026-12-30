@@ -11,6 +11,7 @@ const STORAGE_KEY = 'momma-voice-state-v2';
 const defaultPrefs = {
   speakOnTap: true,
   rate: 0.92,
+  volume: 1.0,
   voiceName: '',
   theme: 'classic',
   cols: 4, // Extra-large buttons by default for dexterity
@@ -106,7 +107,7 @@ function speakText(text, { isFullSentence = false } = {}) {
 
   if (window.MommaNativeTTS && typeof window.MommaNativeTTS.speak === 'function') {
     if (isFullSentence) pulseSpeakButton(true);
-    window.MommaNativeTTS.speak(clean, Number(prefs.rate) || 0.92);
+    window.MommaNativeTTS.speak(clean, Number(prefs.rate) || 0.92, clampVolume(prefs.volume));
     if (isFullSentence) setTimeout(() => pulseSpeakButton(false), 1200);
     return;
   }
@@ -127,7 +128,7 @@ function speakText(text, { isFullSentence = false } = {}) {
     utter.lang = 'en-US';
     utter.rate = Number(prefs.rate) || 0.92;
     utter.pitch = 1.0;
-    utter.volume = 1.0;
+    utter.volume = clampVolume(prefs.volume);
     const chosen = pickBestLocalVoice();
     if (chosen) utter.voice = chosen;
 
@@ -435,9 +436,24 @@ function renderCaregiverLists() {
   }
 }
 
+function clampVolume(v) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return 1.0;
+  return Math.max(0, Math.min(1, Math.round(n * 100) / 100));
+}
+
+function updateVolumeUI(vol) {
+  const v = clampVolume(vol);
+  const slider = document.getElementById('volume-slider');
+  const label = document.getElementById('volume-value');
+  if (slider) slider.value = String(v);
+  if (label) label.textContent = `${Math.round(v * 100)}%`;
+}
+
 function openSettingsModal() {
   document.getElementById('rate-slider').value = String(prefs.rate);
   document.getElementById('rate-value').textContent = `${Number(prefs.rate).toFixed(2)}×`;
+  updateVolumeUI(prefs.volume);
   document.getElementById('toggle-speak-tap').checked = Boolean(prefs.speakOnTap);
   document.getElementById('grid-cols-select').value = String(prefs.cols === 5 ? 5 : 4);
   renderVoiceSelect();
@@ -529,6 +545,24 @@ document.getElementById('btn-add-rule').addEventListener('click', () => {
 
 document.getElementById('btn-test-speech').addEventListener('click', () => {
   speakText('Hello Momma, this voice is ready.', { isFullSentence: true });
+});
+
+document.getElementById('volume-slider').addEventListener('input', (e) => {
+  prefs.volume = clampVolume(e.target.value);
+  updateVolumeUI(prefs.volume);
+  savePrefs();
+});
+
+document.getElementById('btn-volume-down').addEventListener('click', () => {
+  prefs.volume = clampVolume(prefs.volume - 0.1);
+  updateVolumeUI(prefs.volume);
+  savePrefs();
+});
+
+document.getElementById('btn-volume-up').addEventListener('click', () => {
+  prefs.volume = clampVolume(prefs.volume + 0.1);
+  updateVolumeUI(prefs.volume);
+  savePrefs();
 });
 
 document.getElementById('btn-export-json').addEventListener('click', () => {

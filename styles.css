@@ -619,3 +619,10 @@ body.theme-night .word-tile[data-role="urgent"] { background: #452406; border-co
     font-size: clamp(16px, 4.1vw, 19px);
   }
 }
+
+input[type="range"],
+.range-input {
+  height: 36px;
+  accent-color: #22c55e;
+  cursor: pointer;
+}
