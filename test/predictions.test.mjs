@@ -2433,12 +2433,12 @@ describe('Declarative vs Interrogative Rules, Object-Pronoun Guards, Duplicates 
   });
 });
 
-describe('Deterministic 7-Board Chain Audit Gate & Adult 4-to-5 Word Target Chains', () => {
+describe('Deterministic 8-Board Chain Audit Gate & Adult 4-to-5 Word Target Chains', () => {
   it('passes the full deterministic 4-to-5 word chain anomaly gate with zero anomalies', () => {
     const auditResult = generateAuditChains();
     assert.ok(auditResult.stats.uniqueStarters >= 90, `Expected >= 90 unique starters, got ${auditResult.stats.uniqueStarters}`);
     assert.ok(auditResult.stats.totalChains >= 800, `Expected >= 800 generated chains, got ${auditResult.stats.totalChains}`);
-    assert.equal(auditResult.boards.length, 7);
+    assert.equal(auditResult.boards.length, 8);
 
     const anomalies = auditChainAnomalies(auditResult);
     assert.deepEqual(
@@ -2471,6 +2471,13 @@ describe('Deterministic 7-Board Chain Audit Gate & Adult 4-to-5 Word Target Chai
       { steps: ['Are', 'you', 'coming', 'back', 'tomorrow'], expected: 'Are you coming back tomorrow?' },
       { steps: ['Is', 'your', 'family', 'okay'], expected: 'Is your family okay?' },
       { steps: ['Do', 'you', 'know', 'when', 'the doctor'], expected: 'Do you know when the doctor' },
+      { steps: ['Not', 'right', 'now'], expected: 'Not right now' },
+      { steps: ['Not', 'right now', 'maybe', 'later'], expected: 'Not right now maybe later' },
+      { steps: ['Maybe', 'later'], expected: 'Maybe later' },
+      { steps: ['What', 'are', 'our', 'options'], expected: 'What are our options?' },
+      { steps: ['Which', 'one'], expected: 'Which one?' },
+      { steps: ['That', 'sounds', 'good'], expected: 'That sounds good' },
+      { steps: ['I', 'would', 'like to', 'call', 'Dad'], expected: 'I would like to call Dad' },
     ];
 
     for (const req of requiredTargets) {

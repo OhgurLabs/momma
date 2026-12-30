@@ -272,16 +272,27 @@ describe('predictions.js Wiring & Precedence Preservation', () => {
   });
 
   it('wires Layer 1 phrases and Layer 2 custom words into getPredictions() and getPredictionContextLabel()', () => {
-    // Layer 1 phrase surfaced through predictions.js
+    // PREDICTION_RULES takes precedence over Layer 1 matrix phrase for shared answer starters
     const thatSounds = getPredictions(['That', 'sounds']);
     assert.equal(thatSounds[0].text, 'good');
-    assert.equal(thatSounds[0].source, 'matrix_phrase');
+    assert.equal(thatSounds[0].source, 'rule');
     assert.equal(getPredictionContextLabel(['That', 'sounds']), 'That sounds');
 
     const notRight = getPredictions(['Not', 'right']);
     assert.equal(notRight[0].text, 'now');
-    assert.equal(notRight[0].source, 'matrix_phrase');
+    assert.equal(notRight[0].source, 'rule');
     assert.equal(getPredictionContextLabel(['Not', 'right']), 'Not right');
+
+    // Layer 1 matrix-only phrases surface directly through predictions.js
+    const letMe = getPredictions(['Let', 'me']);
+    assert.equal(letMe[0].text, 'think');
+    assert.equal(letMe[0].source, 'matrix_phrase');
+    assert.equal(getPredictionContextLabel(['Let', 'me']), 'Let me');
+
+    const waitA = getPredictions(['Wait', 'a']);
+    assert.equal(waitA[0].text, 'minute');
+    assert.equal(waitA[0].source, 'matrix_phrase');
+    assert.equal(getPredictionContextLabel(['Wait', 'a']), 'Wait a');
 
     // Layer 2 custom tagged word surfaced through predictions.js
     const vocab = [{ text: 'pickleball', pos: 'noun', semanticClass: 'sport', number: 'sg' }];

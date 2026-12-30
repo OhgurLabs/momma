@@ -76,6 +76,14 @@ export const VISUAL_AUDIT_CHAINS = [
   { id: 'urgent_i_need_water', category: 'board_urgent', board: 'urgent', steps: ['I need water', 'with ice', 'please'], captureSteps: [], label: 'I need water → with ice → please' },
   { id: 'people_dad_is_coming_back', category: 'board_people', board: 'people', steps: ['Dad', 'is coming', 'back', 'soon'], captureSteps: [], label: 'Dad → is coming → back → soon' },
   { id: 'tv_watch_the_game_tonight', category: 'board_tv', board: 'tv', steps: ['Watch', 'the game', 'tonight', 'now'], captureSteps: [], label: 'Watch → the game → tonight → now' },
+  // Conversational answer starters & natural question-response chains
+  { id: 'not_right_now', category: 'answer_starter', board: 'replies', steps: ['Not', 'right', 'now'], captureSteps: [1, 2], label: 'Not → right → now' },
+  { id: 'not_right_now_maybe_later', category: 'answer_starter', board: 'replies', steps: ['Not', 'right now', 'maybe', 'later'], captureSteps: [2], label: 'Not → right now → maybe → later' },
+  { id: 'maybe_later', category: 'answer_starter', board: 'replies', steps: ['Maybe', 'later'], captureSteps: [], label: 'Maybe → later' },
+  { id: 'what_are_our_options', category: 'answer_starter', board: 'questions', steps: ['What', 'are', 'our', 'options'], captureSteps: [2, 3], label: 'What → are → our → options?' },
+  { id: 'which_one', category: 'answer_starter', board: 'questions', steps: ['Which', 'one'], captureSteps: [], label: 'Which → one?' },
+  { id: 'that_sounds_good', category: 'answer_starter', board: 'statements', steps: ['That', 'sounds', 'good'], captureSteps: [2], label: 'That → sounds → good' },
+  { id: 'i_would_like_to_call_dad', category: 'answer_starter', board: 'statements', steps: ['I', 'would', 'like to', 'call', 'Dad'], captureSteps: [3], label: 'I → would → like to → call → Dad' },
 ];
 
 export const MULTILINGUAL_VISUAL_AUDIT_CHAINS = [
@@ -369,6 +377,7 @@ export const ENGLISH_AUDIT_BOARDS = [
   'urgent',
   'people',
   'tv',
+  'replies',
 ];
 
 export const DECLARATIVE_SUBJECT_AUX_PAIRS = [
@@ -469,6 +478,13 @@ export const TARGET_ADULT_CHAINS = [
   { steps: ['Are', 'you', 'coming', 'back', 'tomorrow'], expected: 'Are you coming back tomorrow?', board: 'questions' },
   { steps: ['Is', 'your', 'family', 'okay'], expected: 'Is your family okay?', board: 'starters' },
   { steps: ['Do', 'you', 'know', 'when', 'the doctor'], expected: 'Do you know when the doctor', board: 'starters' },
+  { steps: ['Not', 'right', 'now'], expected: 'Not right now', board: 'replies' },
+  { steps: ['Not', 'right now', 'maybe', 'later'], expected: 'Not right now maybe later', board: 'replies' },
+  { steps: ['Maybe', 'later'], expected: 'Maybe later', board: 'replies' },
+  { steps: ['What', 'are', 'our', 'options'], expected: 'What are our options?', board: 'questions' },
+  { steps: ['Which', 'one'], expected: 'Which one?', board: 'questions' },
+  { steps: ['That', 'sounds', 'good'], expected: 'That sounds good', board: 'statements' },
+  { steps: ['I', 'would', 'like to', 'call', 'Dad'], expected: 'I would like to call Dad', board: 'statements' },
 ];
 
 const AUX_WORDS = new Set([
@@ -643,7 +659,7 @@ export function generateAuditChains(options = {}) {
     walk(seedTokens, seedTokens.length);
   };
 
-  // 1. All starters from all 7 English boards walked to depth 4-5
+  // 1. All starters from all 8 English boards walked to depth 4-5
   for (const s of starters) {
     const targetDepth = s.instantSpeak ? 4 : maxDepth;
     walkFromSeed([s.text], { board: s.board, category: 'board_starter' }, targetDepth, 3, 2);
