@@ -826,6 +826,7 @@ import {
   getLocalizedBoards,
   getLocalizedPredictions,
   formatLocalizedSentence,
+  normalizeKey,
 } from '../predictions.js';
 
 describe('World Languages (12) & Per-Device Custom Words', () => {
@@ -3864,5 +3865,119 @@ describe('Expanded 24-Tile Replies Board & 12-Language Parity', () => {
       getLocalizedPredictions(['那', '听起来'], { lang: 'zh' }).slice(0, 4).every(p => p.source === 'rule'),
       'zh ["那", "听起来"] should join without spaces and match rule',
     );
+  });
+
+  it('provides 24 unique valid localized tiles on all 6 Unlockable Topic boards across all 12 languages with contextual Next Words', () => {
+    assert.deepEqual(TOPIC_BOARD_IDS, ['sports', 'food', 'comfort', 'entertainment', 'feelings', 'places']);
+
+    const enBoards = getLocalizedBoards('en');
+    const canonicalByTopic = {};
+    for (const topicId of TOPIC_BOARD_IDS) {
+      const items = enBoards[topicId].items;
+      assert.equal(items.length, 24, `Expected 24 English tiles on topic "${topicId}"`);
+      assert.equal(paginateItems(items, 1, 12).totalPages, 2, `Expected 2 pages for en.${topicId}`);
+      canonicalByTopic[topicId] = items.map(item => item.conceptId);
+      assert.ok(canonicalByTopic[topicId].every(Boolean), `Every en.${topicId} tile must have a conceptId`);
+      assert.equal(new Set(canonicalByTopic[topicId]).size, 24, `Duplicate conceptId on en.${topicId}`);
+      assert.equal(new Set(items.map(i => normalizeKey(i.text))).size, 24, `Duplicate text on en.${topicId}`);
+    }
+
+    const nativeScript = {
+      zh: /\p{Script=Han}/u,
+      ja: /\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}/u,
+      ko: /\p{Script=Hangul}/u,
+      ar: /\p{Script=Arabic}/u,
+      hi: /\p{Script=Devanagari}/u,
+      hy: /\p{Script=Armenian}/u,
+    };
+
+    for (const { code } of SUPPORTED_LANGUAGES) {
+      const boards = getLocalizedBoards(code);
+      for (const topicId of TOPIC_BOARD_IDS) {
+        const board = boards[topicId];
+        assert.ok(board, `Missing topic board "${topicId}" in ${code}`);
+        assert.equal(board.items.length, 24, `Expected 24 tiles on ${code}.${topicId}`);
+
+        const p1 = paginateItems(board.items, 1, 12);
+        const p2 = paginateItems(board.items, 2, 12);
+        assert.equal(p1.totalPages, 2, `Expected 2 pages for ${code}.${topicId}`);
+        assert.equal(p1.items.length, 12);
+        assert.equal(p2.items.length, 12);
+
+        const normTexts = board.items.map(item => normalizeKey(item.text));
+        assert.equal(new Set(normTexts).size, 24, `Duplicate tile text in ${code}.${topicId}`);
+        assert.ok(normTexts.every(t => t.length > 0), `Empty tile text in ${code}.${topicId}`);
+
+        const cids = board.items.map(item => item.conceptId);
+        assert.ok(cids.every(Boolean), `Missing conceptId in ${code}.${topicId}`);
+        assert.equal(new Set(cids).size, 24, `Duplicate conceptId in ${code}.${topicId}`);
+        assert.deepEqual(
+          [...cids].sort(),
+          [...canonicalByTopic[topicId]].sort(),
+          `ConceptId parity mismatch for ${code}.${topicId}`,
+        );
+
+        for (const item of board.items) {
+          if (code !== 'en') {
+            if (nativeScript[code] && item.conceptId !== 'tv.tv') {
+              assert.match(item.text, nativeScript[code], `${code}.${topicId}:${item.conceptId} missing native script: "${item.text}"`);
+              const stripped = item.text.replace(/\b(TV|DVD|Wi-Fi|WiFi|AC)\b/g, '');
+              assert.equal(/[A-Za-z]/.test(stripped), false, `${code}.${topicId}:${item.conceptId} leaked Latin letters: "${item.text}"`);
+            }
+            const toEn = translateTokens([item], 'en');
+            assert.equal(toEn.hasUntranslated, false, `Untranslated ${code}.${topicId}:${item.conceptId} -> en`);
+            assert.ok(toEn.translatedSentence.length > 0);
+            const enItem = enBoards[topicId].items.find(t => t.conceptId === item.conceptId);
+            const fromEn = translateTokens([enItem], code);
+            assert.equal(fromEn.hasUntranslated, false, `Untranslated en.${topicId}:${item.conceptId} -> ${code}`);
+            assert.ok(fromEn.translatedSentence.length > 0);
+          }
+
+          // Step 1 contextual Next Words expansion
+          const preds1 = getLocalizedPredictions([item.text], { lang: code });
+          assert.equal(preds1.length, 24, `Expected 24 step-1 predictions for ${code}.${topicId} "${item.text}"`);
+          const norms1 = preds1.map(p => normalizeKey(p.text));
+          assert.equal(new Set(norms1).size, 24, `Duplicate step-1 predictions for ${code}.${topicId} "${item.text}"`);
+          assert.ok(norms1.every(Boolean), `Empty step-1 prediction for ${code}.${topicId} "${item.text}"`);
+          assert.ok(!norms1.includes(normalizeKey(item.text)), `Echoed tile "${item.text}" in ${code}.${topicId}`);
+
+          if (code === 'en') {
+            assert.ok(
+              preds1.slice(0, 12).every(p => p.source === 'rule'),
+              `Expected rule-backed top-12 for en.${topicId} "${item.text}": ${JSON.stringify(preds1.slice(0, 12))}`,
+            );
+          }
+
+          // Step 2 continuation stays clean and non-empty
+          const step2Token = preds1[0].text;
+          const preds2 = getLocalizedPredictions([item.text, step2Token], { lang: code });
+          assert.equal(preds2.length, 24, `Expected 24 step-2 predictions for ${code}.${topicId} "${item.text}" -> "${step2Token}"`);
+          assert.equal(new Set(preds2.map(p => normalizeKey(p.text))).size, 24, `Duplicate step-2 predictions for ${code}.${topicId} "${item.text}" -> "${step2Token}"`);
+          const composed = formatLocalizedSentence([item.text, step2Token], code);
+          assert.ok(composed.length > 0 && !composed.includes('…'), `Malformed sentence "${composed}" for ${code}.${topicId}`);
+        }
+      }
+    }
+
+    // Representative contextual Next Words assertions across all 6 English topic boards
+    const expectedTopicNext = [
+      ['sports', 'tv.basketball', ['game', 'tonight', 'who won', 'score']],
+      ['food', 'topic.food.coffee', ['please', 'hot', 'iced', 'not now']],
+      ['comfort', 'topic.comfort.blanket', ['another one', 'warmer', 'please']],
+      ['entertainment', 'tv.music', ['please', 'turn it on', 'volume up', 'volume down']],
+      ['feelings', 'topic.feelings.happy', ['today', 'so much', 'with you']],
+      ['places', 'topic.places.home', ['go home', 'soon', 'today', 'tomorrow']],
+    ];
+    for (const [topicId, cid, expectedTerms] of expectedTopicNext) {
+      const tile = enBoards[topicId].items.find(i => i.conceptId === cid);
+      assert.ok(tile, `Missing en.${topicId}:${cid}`);
+      const nextTexts = getLocalizedPredictions([tile.text], { lang: 'en' }).map(p => normalizeKey(p.text));
+      for (const term of expectedTerms) {
+        assert.ok(
+          nextTexts.some(t => t === term || t.includes(term)),
+          `Expected contextual continuation "${term}" after en.${topicId} "${tile.text}", got: ${nextTexts.slice(0, 12).join(', ')}`,
+        );
+      }
+    }
   });
 });

@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import {
+  DEFAULT_TAB_IDS,
   SUPPORTED_LANGUAGES,
   TOPIC_BOARD_IDS,
   formatLocalizedSentence,
@@ -12,6 +13,7 @@ import {
   getLocalizedBoards,
   getUiStrings,
   normalizeKey,
+  paginateItems,
   recordLearnedSentence,
   resolvePeopleList,
   translateTokens,
@@ -706,6 +708,478 @@ describe('v1.2 topic hub, pin labels, and fullscreen chrome', () => {
     assert.doesNotMatch(appJs, /ui\.pinToTabbar\s*\|\|/);
     assert.doesNotMatch(appJs, /ui\.tabs\.topics\s*\|\|/);
     assert.doesNotMatch(appJs, /\$\{pinnedSet\.size\} pinned/);
+  });
+
+  it('persists caregiver pin-to-tabbar toggles across normalizePrefs, localStorage, JSON Export/Import, and tab-bar rendering', async () => {
+    const storage = new Map();
+    const listenersByEl = new Map();
+    const makeEl = (tag = 'div', id = '') => {
+      const attrs = new Map();
+      const classes = new Set();
+      const listeners = new Map();
+      const el = {
+        tagName: tag.toUpperCase(),
+        id,
+        type: '',
+        value: '',
+        hidden: false,
+        disabled: false,
+        checked: false,
+        scrollTop: 0,
+        title: '',
+        textContent: '',
+        dataset: {},
+        style: {},
+        children: [],
+        files: [],
+        _innerHTML: '',
+        set innerHTML(val) {
+          this._innerHTML = String(val);
+          if (val === '') this.children = [];
+        },
+        get innerHTML() { return this._innerHTML; },
+        classList: {
+          add(...names) { for (const n of names) if (n) classes.add(n); },
+          remove(...names) { for (const n of names) classes.delete(n); },
+          toggle(name, force) {
+            const on = force === undefined ? !classes.has(name) : Boolean(force);
+            if (on) classes.add(name);
+            else classes.delete(name);
+          },
+          contains(name) { return classes.has(name); },
+        },
+        set className(val) {
+          classes.clear();
+          for (const n of String(val || '').split(/\s+/).filter(Boolean)) classes.add(n);
+        },
+        get className() { return [...classes].join(' '); },
+        setAttribute(k, v) { attrs.set(k, String(v)); },
+        getAttribute(k) { return attrs.get(k) ?? null; },
+        append(...nodes) { this.children.push(...nodes); },
+        appendChild(node) { this.children.push(node); return node; },
+        addEventListener(type, fn) {
+          const list = listeners.get(type) || [];
+          list.push(fn);
+          listeners.set(type, list);
+        },
+        click() {
+          for (const fn of (listeners.get('click') || [])) fn({ target: el });
+        },
+        async dispatchAsync(type, event = {}) {
+          for (const fn of (listeners.get(type) || [])) await fn({ target: el, ...event });
+        },
+      };
+      if (id) listenersByEl.set(id, el);
+      return el;
+    };
+
+    const elTabs = makeEl('div', 'category-tabs');
+    const elGrid = makeEl('main', 'tile-grid');
+    const elModeBadge = makeEl('span', 'mode-badge');
+    const elBtnQuickEditPeople = makeEl('button', 'btn-quick-edit-people');
+    const elBtnBackTopics = makeEl('button', 'btn-back-topics');
+    const elPaginationBar = makeEl('nav', 'pagination-bar');
+    const elPinnedCount = makeEl('span', 'pinned-topics-count');
+    const elBtnExport = makeEl('button', 'btn-export-json');
+    const elImportInput = makeEl('input', 'import-json-input');
+    const elCustomWords = makeEl('div', 'custom-board-words-list');
+    const elCustomPeople = makeEl('div', 'custom-people-list');
+    const elPeopleCount = makeEl('span', 'settings-people-count');
+    const elCustomRules = makeEl('div', 'custom-rules-list');
+
+    const pinCheckboxes = new Map();
+    const pinLabels = new Map();
+    for (const topicId of TOPIC_BOARD_IDS) {
+      const cb = makeEl('input', `pin-topic-${topicId}`);
+      cb.type = 'checkbox';
+      cb.dataset.topicId = topicId;
+      pinCheckboxes.set(`pin-topic-${topicId}`, cb);
+      pinLabels.set(topicId, makeEl('span'));
+    }
+
+    let exportedBlob = null;
+    const toasts = [];
+    const anchorEl = { href: '', download: '', click() {} };
+    const normalizeSpeakLangSrc = extractSection(appJs, 'function normalizeSpeakLang(', 'function normalizePrefs(');
+    const normalizePrefsSrc = extractSection(appJs, 'function normalizePrefs(', 'function loadPrefs(');
+    const loadPrefsSrc = extractSection(appJs, 'function loadPrefs(', 'let prefs = loadPrefs();');
+    const topicHelpersSrc = extractSection(appJs, 'const TOPIC_CARD_ICONS =', 'function renderAll()');
+    const renderPinnedSrc = extractSection(appJs, 'function renderPinnedTopicsSettings()', 'function openSettingsModal()');
+    const exportSrc = extractSection(appJs, "document.getElementById('btn-export-json').addEventListener('click'", "document.querySelectorAll('[data-close-modal]')");
+    const pinWireSrc = extractSection(
+      appJs,
+      'for (const topicId of TOPIC_BOARD_IDS) {\n  const pinCheckbox',
+      "document.getElementById('btn-settings-quick-people')"
+    );
+
+    const sandbox = {
+      STORAGE_KEY: 'momma-voice-state-v2',
+      DEFAULT_VOICE_ENGINE: 'os',
+      DEFAULT_TAB_IDS,
+      TOPIC_BOARD_IDS,
+      SUPPORTED_LANGUAGES,
+      Blob: class FakeBlob {
+        constructor(parts, opts) { this.text = parts.join(''); this.type = opts?.type || ''; }
+      },
+      URL: {
+        createObjectURL(blob) { exportedBlob = blob; return 'blob:fake-export'; },
+        revokeObjectURL() {},
+      },
+      localStorage: {
+        getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+        setItem: (k, v) => { storage.set(k, String(v)); },
+      },
+      defaultPrefs: {
+        lang: 'en',
+        speakLang: 'same',
+        speakOnTap: true,
+        rate: 0.92,
+        volume: 1.0,
+        voiceName: '',
+        voiceEngine: 'os',
+        kokoroVoiceId: 'af_heart',
+        piperVoiceId: 'en_US-hfc_female-medium',
+        cachedNeuralVoices: { kokoro: [], piper: [] },
+        theme: 'classic',
+        cols: 4,
+        navigationMode: 'paging',
+        peopleList: resolvePeopleList({}),
+        customPeople: [],
+        customBoardWords: {},
+        pinnedTopics: [],
+        customRules: {},
+        learnedTransitions: {},
+        history: [],
+      },
+      prefs: null,
+      tokenObjects: [],
+      activeTab: 'starters',
+      currentPage: 1,
+      lastDownloadError: '',
+      elTabs,
+      elGrid,
+      elModeBadge,
+      elBtnQuickEditPeople,
+      elBtnBackTopics,
+      elPaginationBar,
+      elLblPrevPage: makeEl('span'),
+      elLblNextPage: makeEl('span'),
+      elPageIndicator: makeEl('div'),
+      elBtnPrevPage: makeEl('button'),
+      elBtnNextPage: makeEl('button'),
+      getUiStrings,
+      getLocalizedBoards,
+      getLocalizedPredictions: () => [],
+      getPredictionContextLabel: () => '',
+      getTokenTexts: () => [],
+      getPageSize: () => 12,
+      normalizeKey,
+      paginateItems,
+      resolvePeopleList,
+      normalizeCachedNeuralVoices: (raw) => ({
+        kokoro: Array.isArray(raw?.kokoro) ? raw.kokoro : [],
+        piper: Array.isArray(raw?.piper) ? raw.piper : [],
+      }),
+      normalizeEngine: (e) => (e === 'kokoro' || e === 'piper' ? e : 'os'),
+      resetToFirstPage() { sandbox.currentPage = 1; },
+      savePrefs() { sandbox.localStorage.setItem(sandbox.STORAGE_KEY, JSON.stringify(sandbox.prefs)); },
+      renderLanguageSelect() {},
+      renderSpeakLanguageSelect() {},
+      renderVoiceSelect() {},
+      renderNeuralVoiceUI() {},
+      renderQuickPeopleModal() {},
+      maybePrecacheUrgentPhrases() {},
+      showToast(msg) { toasts.push(msg); },
+      renderAll() { sandbox.renderTabs(); sandbox.renderTiles(); },
+      document: {
+        createElement: (tag) => (tag === 'a' ? anchorEl : makeEl(tag)),
+        getElementById: (id) => {
+          const fixed = {
+            'pinned-topics-count': elPinnedCount,
+            'btn-export-json': elBtnExport,
+            'import-json-input': elImportInput,
+            'custom-board-words-list': elCustomWords,
+            'custom-people-list': elCustomPeople,
+            'settings-people-count': elPeopleCount,
+            'custom-rules-list': elCustomRules,
+          };
+          return fixed[id] || pinCheckboxes.get(id) || null;
+        },
+        querySelector: (selector) => {
+          const m = selector.match(/^\[data-topic-label="([^"]+)"\]$/);
+          return m ? (pinLabels.get(m[1]) || null) : null;
+        },
+      },
+    };
+
+    vm.createContext(sandbox);
+    vm.runInContext(
+      `${normalizeSpeakLangSrc}\n${normalizePrefsSrc}\n${loadPrefsSrc}\n${topicHelpersSrc}\n${renderPinnedSrc}\n${pinWireSrc}\n${exportSrc}`,
+      sandbox
+    );
+    sandbox.prefs = sandbox.loadPrefs();
+    sandbox.renderCaregiverLists();
+    sandbox.renderAll();
+
+    // 1. normalizePrefs sanitizes duplicates, invalid IDs, non-arrays, and enforces canonical order
+    assert.deepEqual(Array.from(sandbox.normalizePrefs({ pinnedTopics: null }).pinnedTopics), []);
+    assert.deepEqual(Array.from(sandbox.normalizePrefs({ pinnedTopics: 'sports' }).pinnedTopics), []);
+    assert.deepEqual(
+      Array.from(sandbox.normalizePrefs({ pinnedTopics: ['places', 'bogus', 'food', 'places', 'sports'] }).pinnedTopics),
+      ['sports', 'food', 'places']
+    );
+
+    // 2. Toggle pin checkboxes -> persists to localStorage and updates tab bar
+    const cbSports = pinCheckboxes.get('pin-topic-sports');
+    const cbPlaces = pinCheckboxes.get('pin-topic-places');
+    cbSports.checked = true;
+    await cbSports.dispatchAsync('change', { target: cbSports });
+    cbPlaces.checked = true;
+    await cbPlaces.dispatchAsync('change', { target: cbPlaces });
+
+    assert.deepEqual(
+      elTabs.children.map(btn => btn.dataset.tabId),
+      [...DEFAULT_TAB_IDS, 'sports', 'places', 'topics']
+    );
+    assert.equal(elPinnedCount.textContent, '2 pinned');
+    assert.deepEqual(JSON.parse(storage.get('momma-voice-state-v2')).pinnedTopics, ['sports', 'places']);
+
+    // 3. Reload from localStorage keeps pinned tabs and checkboxes synced
+    sandbox.prefs = sandbox.loadPrefs();
+    assert.deepEqual(Array.from(sandbox.prefs.pinnedTopics), ['sports', 'places']);
+
+    // 4. JSON Export includes pinnedTopics
+    elBtnExport.click();
+    assert.ok(exportedBlob, 'Expected JSON export blob');
+    const exportedJson = JSON.parse(exportedBlob.text);
+    assert.deepEqual(exportedJson.pinnedTopics, ['sports', 'places']);
+    assert.equal(anchorEl.download, 'mommas-voice-backup.json');
+
+    // 5. JSON Import restores pinnedTopics (normalized, deduplicated, canonical order), persists, and re-renders tabs/checkboxes/count
+    const backupPayload = JSON.stringify({
+      ...exportedJson,
+      lang: 'es',
+      pinnedTopics: ['feelings', 'not-a-topic', 'comfort', 'feelings'],
+    });
+    await elImportInput.dispatchAsync('change', {
+      target: { files: [{ text: async () => backupPayload }] },
+    });
+
+    assert.deepEqual(Array.from(sandbox.prefs.pinnedTopics), ['comfort', 'feelings']);
+    assert.deepEqual(JSON.parse(storage.get('momma-voice-state-v2')).pinnedTopics, ['comfort', 'feelings']);
+    assert.equal(pinCheckboxes.get('pin-topic-sports').checked, false);
+    assert.equal(pinCheckboxes.get('pin-topic-places').checked, false);
+    assert.equal(pinCheckboxes.get('pin-topic-comfort').checked, true);
+    assert.equal(pinCheckboxes.get('pin-topic-feelings').checked, true);
+    assert.equal(elPinnedCount.textContent, getUiStrings('es').pinnedCount.replace('{count}', '2'));
+    assert.equal(pinLabels.get('comfort').textContent, getUiStrings('es').tabs.comfort);
+    assert.deepEqual(
+      elTabs.children.map(btn => btn.dataset.tabId),
+      [...DEFAULT_TAB_IDS, 'comfort', 'feelings', 'topics']
+    );
+    assert.equal(toasts.at(-1), 'Backup restored');
+
+    // Viewing an unpinned topic shows #btn-back-topics and highlights parent Topics tab
+    sandbox.activeTab = 'sports';
+    sandbox.renderAll();
+    assert.equal(elBtnBackTopics.hidden, false);
+    assert.deepEqual(
+      elTabs.children.filter(btn => btn.classList.contains('is-active')).map(btn => btn.dataset.tabId),
+      ['topics']
+    );
+  });
+
+  it('wires #btn-fullscreen DOM events, syncs fullscreenchange/webkitfullscreenchange state, and falls back gracefully on iOS and unsupported browsers', async () => {
+    const docListeners = new Map();
+    const mqListeners = [];
+    const classes = new Set();
+    const attrs = new Map();
+    const btnListeners = new Map();
+    const toasts = [];
+    let reqBehavior = 'enter';
+    let exitCount = 0;
+    let useWebkit = false;
+
+    const btnEl = {
+      hidden: false,
+      title: '',
+      setAttribute(k, v) { attrs.set(k, String(v)); },
+      getAttribute(k) { return attrs.get(k) ?? null; },
+      classList: {
+        toggle(name, force) {
+          const on = force === undefined ? !classes.has(name) : Boolean(force);
+          if (on) classes.add(name);
+          else classes.delete(name);
+        },
+        contains(name) { return classes.has(name); },
+      },
+      addEventListener(type, fn) {
+        const list = btnListeners.get(type) || [];
+        list.push(fn);
+        btnListeners.set(type, list);
+      },
+      async click() {
+        for (const fn of (btnListeners.get('click') || [])) await fn();
+      },
+    };
+    const iconEl = { innerHTML: '' };
+    const labelEl = { textContent: '' };
+    const toastEl = {
+      hidden: true,
+      addEventListener() {},
+    };
+
+    const doc = {
+      fullscreenEnabled: true,
+      webkitFullscreenEnabled: false,
+      fullscreenElement: null,
+      webkitFullscreenElement: null,
+      documentElement: {
+        async requestFullscreen() {
+          if (reqBehavior === 'reject') throw new Error('Fullscreen blocked');
+          doc.fullscreenElement = doc.documentElement;
+        },
+        async webkitRequestFullscreen() {
+          if (reqBehavior === 'reject') throw new Error('Webkit fullscreen blocked');
+          doc.webkitFullscreenElement = doc.documentElement;
+        },
+      },
+      async exitFullscreen() {
+        exitCount += 1;
+        doc.fullscreenElement = null;
+      },
+      async webkitExitFullscreen() {
+        exitCount += 1;
+        doc.webkitFullscreenElement = null;
+      },
+      addEventListener(type, fn) {
+        const list = docListeners.get(type) || [];
+        list.push(fn);
+        docListeners.set(type, list);
+      },
+      emit(type) {
+        for (const fn of (docListeners.get(type) || [])) fn();
+      },
+    };
+
+    const win = {
+      _standalone: false,
+      matchMedia(query) {
+        return {
+          matches: query === '(display-mode: standalone)' ? win._standalone : false,
+          addEventListener(type, fn) { if (type === 'change') mqListeners.push(fn); },
+        };
+      },
+    };
+    const nav = { userAgent: 'Mozilla/5.0 (Linux; Android 14) Chrome/124.0', standalone: false };
+
+    const fsSrc = extractSection(
+      appJs,
+      '// ── Fullscreen Capability & Toggle ─────────────────────',
+      '// ── Voices & Language-Aware Speech Synthesis ───────────'
+    );
+    const fsWireSrc = extractSection(
+      appJs,
+      'if (elBtnFullscreen) {',
+      "document.getElementById('btn-history')"
+    );
+
+    const sandbox = {
+      document: doc,
+      window: win,
+      navigator: nav,
+      elBtnFullscreen: btnEl,
+      elFullscreenIcon: iconEl,
+      elLblFullscreen: labelEl,
+      elToast: toastEl,
+      toastTimer: null,
+      clearTimeout,
+      prefs: { lang: 'en' },
+      getUiStrings,
+      showToast(msg, durationMs) { toasts.push({ msg, durationMs }); },
+    };
+
+    vm.createContext(sandbox);
+    vm.runInContext(`${fsSrc}\n${fsWireSrc}\nupdateFullscreenUI();`, sandbox);
+
+    // Confirm both fullscreenchange and webkitfullscreenchange listeners were wired
+    assert.ok(docListeners.has('fullscreenchange'), 'Must listen for fullscreenchange');
+    assert.ok(docListeners.has('webkitfullscreenchange'), 'Must listen for webkitfullscreenchange');
+    assert.equal(mqListeners.length, 1, 'Must listen for standalone display-mode changes');
+
+    // Initial state
+    assert.equal(btnEl.hidden, false);
+    assert.equal(btnEl.getAttribute('aria-pressed'), 'false');
+    assert.equal(btnEl.getAttribute('aria-label'), getUiStrings('en').fullscreenEnter);
+    assert.equal(labelEl.textContent, getUiStrings('en').fullscreenEnter);
+
+    // Enter fullscreen and fire fullscreenchange -> UI syncs to exit state
+    await btnEl.click();
+    assert.equal(doc.fullscreenElement, doc.documentElement);
+    doc.emit('fullscreenchange');
+    assert.equal(btnEl.getAttribute('aria-pressed'), 'true');
+    assert.equal(btnEl.getAttribute('aria-label'), getUiStrings('en').fullscreenExit);
+    assert.equal(btnEl.classList.contains('is-active'), true);
+    assert.equal(labelEl.textContent, getUiStrings('en').fullscreenExit);
+
+    // Exit fullscreen and fire fullscreenchange -> UI syncs back to enter state
+    await btnEl.click();
+    assert.equal(exitCount, 1);
+    assert.equal(doc.fullscreenElement, null);
+    doc.emit('fullscreenchange');
+    assert.equal(btnEl.getAttribute('aria-pressed'), 'false');
+    assert.equal(btnEl.classList.contains('is-active'), false);
+    assert.equal(labelEl.textContent, getUiStrings('en').fullscreenEnter);
+
+    // Webkit fullscreenchange syncing
+    useWebkit = true;
+    doc.fullscreenEnabled = false;
+    doc.webkitFullscreenEnabled = true;
+    await btnEl.click();
+    assert.equal(useWebkit && Boolean(doc.webkitFullscreenElement), true);
+    doc.emit('webkitfullscreenchange');
+    assert.equal(btnEl.getAttribute('aria-pressed'), 'true');
+    assert.equal(labelEl.textContent, getUiStrings('en').fullscreenExit);
+    await btnEl.click();
+    doc.emit('webkitfullscreenchange');
+    assert.equal(btnEl.getAttribute('aria-pressed'), 'false');
+
+    // iOS Safari missing requestFullscreen -> shows localized fallback tip toast
+    sandbox.prefs.lang = 'fr';
+    doc.fullscreenEnabled = false;
+    doc.webkitFullscreenEnabled = false;
+    doc.documentElement = {};
+    nav.userAgent = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) Safari/604.1';
+    sandbox.updateFullscreenUI();
+    assert.equal(btnEl.hidden, false);
+    assert.equal(btnEl.title, getUiStrings('fr').fullscreenIosFallback);
+    await btnEl.click();
+    assert.equal(toasts.at(-1).msg, getUiStrings('fr').fullscreenIosFallback);
+
+    // iOS Safari where requestFullscreen exists but rejects -> gracefully shows tip toast
+    doc.fullscreenEnabled = true;
+    reqBehavior = 'reject';
+    doc.documentElement = {
+      async requestFullscreen() { throw new Error('Rejected by iOS'); },
+    };
+    const rejectResult = await sandbox.toggleFullscreen({ doc, win, nav });
+    assert.equal(rejectResult, 'tip');
+    assert.equal(toasts.at(-1).msg, getUiStrings('fr').fullscreenIosFallback);
+
+    // Unsupported non-iPhone browser hides the button
+    doc.fullscreenEnabled = false;
+    doc.webkitFullscreenEnabled = false;
+    doc.documentElement = {};
+    nav.userAgent = 'Mozilla/5.0 (X11; Linux x86_64) UnknownBrowser/1.0';
+    sandbox.updateFullscreenUI();
+    assert.equal(btnEl.hidden, true);
+
+    // Standalone PWA display-mode change hides the button dynamically
+    doc.fullscreenEnabled = true;
+    doc.documentElement = { async requestFullscreen() {} };
+    win._standalone = true;
+    mqListeners[0]();
+    assert.equal(btnEl.hidden, true);
   });
 });
 
