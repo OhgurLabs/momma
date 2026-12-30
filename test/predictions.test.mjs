@@ -677,6 +677,7 @@ import {
   LANGUAGE_PACKS,
   PAIN_LOCATION_CONCEPTS,
   COMMON_CONCEPTS,
+  FRAGMENT_CONCEPTS,
   REQUIRED_CONCEPT_IDS,
   CONCEPT_TRANSLATIONS,
   getConceptTranslation,
@@ -1417,5 +1418,164 @@ describe('Offline Canonical Two-Way Translation (10 x 10 pairs)', () => {
     const customPreds = getPredictions(['I'], { customRules: { i: ['water'] } });
     assert.equal(customPreds[0].source, 'custom');
     assert.equal(customPreds[0].conceptId, undefined);
+  });
+
+  it('keeps FRAGMENT_CONCEPTS unique and non-empty across all 10 languages', () => {
+    const fragmentIds = Object.keys(FRAGMENT_CONCEPTS);
+    assert.ok(fragmentIds.length >= 9);
+    for (const { code } of SUPPORTED_LANGUAGES) {
+      const seen = new Set();
+      for (const cid of fragmentIds) {
+        const val = String(FRAGMENT_CONCEPTS[cid][code] || '').trim();
+        assert.ok(val.length > 0, `Empty fragment translation for ${code}:${cid}`);
+        const norm = val.toLowerCase();
+        assert.ok(!seen.has(norm), `Duplicate fragment text "${val}" in ${code}`);
+        seen.add(norm);
+        const entry = getConceptTranslation(cid, code);
+        assert.deepEqual(entry, { text: val, speakText: val });
+      }
+    }
+  });
+
+  it('never tags prediction fragments with standalone urgent.* or full-sentence concepts across all 10 languages', () => {
+    const bannedPredictionConcepts = new Set([
+      'reply.wait',
+      'reply.say_again',
+      'reply.not_now',
+      'reply.okay',
+      'reply.frustrated',
+      'reply.understand',
+      'reply.what_up_doc',
+      'tv.quiet',
+    ]);
+    for (const { code } of SUPPORTED_LANGUAGES) {
+      const boards = getLocalizedBoards(code);
+      const seen = new Set();
+      for (const bid of ['starters', 'statements', 'questions', 'urgent', 'people', 'tv', 'replies']) {
+        for (const starter of boards[bid].items) {
+          if (seen.has(starter.text)) continue;
+          seen.add(starter.text);
+          const preds = getLocalizedPredictions([starter.text], { lang: code });
+          for (const pred of preds) {
+            if (!pred.conceptId) continue;
+            assert.ok(
+              !pred.conceptId.startsWith('urgent.'),
+              `Prediction "${pred.text}" after "${starter.text}" (${code}) leaked urgent concept "${pred.conceptId}"`,
+            );
+            assert.ok(
+              !bannedPredictionConcepts.has(pred.conceptId),
+              `Prediction "${pred.text}" after "${starter.text}" (${code}) leaked standalone concept "${pred.conceptId}"`,
+            );
+          }
+        }
+      }
+    }
+
+    // Standalone urgent board buttons still keep their urgent.* conceptId and full-sentence translation
+    const esRestroom = getLocalizedBoards('es').urgent.items.find(u => u.conceptId === 'urgent.restroom');
+    assert.deepEqual(translateTokens([esRestroom], 'en'), {
+      translatedSentence: 'I need to use the restroom',
+      hasUntranslated: false,
+      targetLangCode: 'en',
+    });
+    const dePillow = getLocalizedBoards('de').urgent.items.find(u => u.conceptId === 'urgent.pillow');
+    assert.deepEqual(translateTokens([dePillow], 'en'), {
+      translatedSentence: 'Please adjust my pillow',
+      hasUntranslated: false,
+      targetLangCode: 'en',
+    });
+  });
+
+  it('translates multi-tap predictions from getLocalizedPredictions after core.i_need and core.i_want accurately in all 10 languages', () => {
+    const cases = [
+      // en -> es
+      { lang: 'en', target: 'es', starterCid: 'core.i_need', predText: 'water',       expected: 'Necesito agua',        hasUntranslated: false },
+      { lang: 'en', target: 'es', starterCid: 'core.i_need', predText: 'medicine',    expected: 'Necesito medicina',    hasUntranslated: false },
+      { lang: 'en', target: 'es', starterCid: 'core.i_need', predText: 'help',        expected: 'Necesito ayuda',       hasUntranslated: false },
+      { lang: 'en', target: 'es', starterCid: 'core.i_need', predText: 'to sit up',   expected: 'Necesito sentarme',    hasUntranslated: false },
+      { lang: 'en', target: 'es', starterCid: 'core.i_need', predText: 'to lie down', expected: 'Necesito acostarme',   hasUntranslated: false },
+      { lang: 'en', target: 'es', starterCid: 'core.i_want', predText: 'water',       expected: 'Quiero agua',          hasUntranslated: false },
+      // es -> en
+      { lang: 'es', target: 'en', starterCid: 'core.i_need', predText: 'agua',        expected: 'I need water',         hasUntranslated: false },
+      { lang: 'es', target: 'en', starterCid: 'core.i_need', predText: 'medicina',    expected: 'I need medicine',      hasUntranslated: false },
+      { lang: 'es', target: 'en', starterCid: 'core.i_need', predText: 'ayuda',       expected: 'I need help',          hasUntranslated: false },
+      { lang: 'es', target: 'en', starterCid: 'core.i_need', predText: 'sentarme',    expected: 'I need to sit up',     hasUntranslated: false },
+      { lang: 'es', target: 'en', starterCid: 'core.i_need', predText: 'acostarme',   expected: 'I need to lie down',   hasUntranslated: false },
+      { lang: 'es', target: 'en', starterCid: 'core.i_want', predText: 'agua',        expected: 'I want water',         hasUntranslated: false },
+      // zh -> en
+      { lang: 'zh', target: 'en', starterCid: 'core.i_need', predText: '喝水',        expected: 'I need to drink water', hasUntranslated: false },
+      { lang: 'zh', target: 'en', starterCid: 'core.i_need', predText: '帮助',        expected: 'I need help',           hasUntranslated: false },
+      { lang: 'zh', target: 'en', starterCid: 'core.i_need', predText: '坐起来',      expected: 'I need to sit up',      hasUntranslated: false },
+      { lang: 'zh', target: 'en', starterCid: 'core.i_need', predText: '躺下',        expected: 'I need to lie down',    hasUntranslated: false },
+      { lang: 'zh', target: 'en', starterCid: 'core.i_want', predText: '喝水',        expected: 'I want to drink water', hasUntranslated: false },
+      // hi -> en
+      { lang: 'hi', target: 'en', starterCid: 'core.i_need', predText: 'पानी',        expected: 'I need water',          hasUntranslated: false },
+      { lang: 'hi', target: 'en', starterCid: 'core.i_need', predText: 'बाथरूम',      expected: 'I need restroom',       hasUntranslated: false },
+      { lang: 'hi', target: 'en', starterCid: 'core.i_need', predText: 'दवाई',        expected: 'I need medicine',       hasUntranslated: false },
+      { lang: 'hi', target: 'en', starterCid: 'core.i_need', predText: 'मदद',         expected: 'I need help',           hasUntranslated: false },
+      { lang: 'hi', target: 'en', starterCid: 'core.i_need', predText: 'तकिया',       expected: 'I need pillow',         hasUntranslated: false },
+      { lang: 'hi', target: 'en', starterCid: 'core.i_want', predText: 'पानी पीना',   expected: 'I want to drink water', hasUntranslated: false },
+      { lang: 'hi', target: 'en', starterCid: 'core.i_want', predText: 'बैठना',       expected: 'I want to sit up',      hasUntranslated: false },
+      { lang: 'hi', target: 'en', starterCid: 'core.i_want', predText: 'लेटना',       expected: 'I want to lie down',    hasUntranslated: false },
+      // ar -> en
+      { lang: 'ar', target: 'en', starterCid: 'core.i_need', predText: 'ماء',         expected: 'I need water',          hasUntranslated: false },
+      { lang: 'ar', target: 'en', starterCid: 'core.i_need', predText: 'الحمّام',     expected: 'I need restroom',       hasUntranslated: false },
+      { lang: 'ar', target: 'en', starterCid: 'core.i_need', predText: 'دواء',        expected: 'I need medicine',       hasUntranslated: false },
+      { lang: 'ar', target: 'en', starterCid: 'core.i_need', predText: 'مساعدة',      expected: 'I need help',           hasUntranslated: false },
+      { lang: 'ar', target: 'en', starterCid: 'core.i_need', predText: 'الجلوس',      expected: 'I need to sit up',      hasUntranslated: false },
+      { lang: 'ar', target: 'en', starterCid: 'core.i_need', predText: 'الاستلقاء',   expected: 'I need to lie down',    hasUntranslated: false },
+      { lang: 'ar', target: 'en', starterCid: 'core.i_want', predText: 'ماء',         expected: 'I want water',          hasUntranslated: false },
+      // fr -> en (unverified prepositional fragments pass through honestly with hasUntranslated: true)
+      { lang: 'fr', target: 'en', starterCid: 'core.i_need', predText: 'd’eau',       expected: 'I need d’eau',          hasUntranslated: true },
+      { lang: 'fr', target: 'en', starterCid: 'core.i_want', predText: "de l'eau",    expected: "I want de l'eau",       hasUntranslated: true },
+      // pt -> en
+      { lang: 'pt', target: 'en', starterCid: 'core.i_need', predText: 'sentar',      expected: 'I need to sit up',      hasUntranslated: false },
+      { lang: 'pt', target: 'en', starterCid: 'core.i_need', predText: 'deitar',      expected: 'I need to lie down',    hasUntranslated: false },
+      { lang: 'pt', target: 'en', starterCid: 'core.i_want', predText: 'água',        expected: 'I want water',          hasUntranslated: false },
+      // de -> en
+      { lang: 'de', target: 'en', starterCid: 'core.i_need', predText: 'Wasser',      expected: 'I need water',          hasUntranslated: false },
+      { lang: 'de', target: 'en', starterCid: 'core.i_need', predText: 'Medikamente', expected: 'I need medicine',       hasUntranslated: false },
+      { lang: 'de', target: 'en', starterCid: 'core.i_need', predText: 'Kissen',      expected: 'I need pillow',         hasUntranslated: false },
+      { lang: 'de', target: 'en', starterCid: 'core.i_need', predText: 'Hilfe',       expected: 'I need help',           hasUntranslated: false },
+      { lang: 'de', target: 'en', starterCid: 'core.i_want', predText: 'Wasser',      expected: 'I want water',          hasUntranslated: false },
+      { lang: 'de', target: 'en', starterCid: 'core.i_want', predText: 'aufsetzen',   expected: 'I want to sit up',      hasUntranslated: false },
+      { lang: 'de', target: 'en', starterCid: 'core.i_want', predText: 'hinlegen',    expected: 'I want to lie down',    hasUntranslated: false },
+      // ja -> en (including untagged whole-phrase candidates)
+      { lang: 'ja', target: 'en', starterCid: 'core.i_need', predText: 'もう一度',    expected: 'I need もう一度',       hasUntranslated: true },
+      { lang: 'ja', target: 'en', starterCid: 'core.i_need', predText: '待って',      expected: 'I need 待って',         hasUntranslated: true },
+      { lang: 'ja', target: 'en', starterCid: 'core.i_need', predText: '大丈夫',      expected: 'I need 大丈夫',         hasUntranslated: true },
+      { lang: 'ja', target: 'en', starterCid: 'core.i_want', predText: 'お水',        expected: 'I want water',          hasUntranslated: false },
+      { lang: 'ja', target: 'en', starterCid: 'core.i_want', predText: 'お薬',        expected: 'I want medicine',       hasUntranslated: false },
+      { lang: 'ja', target: 'en', starterCid: 'core.i_want', predText: '枕',          expected: 'I want pillow',         hasUntranslated: false },
+      { lang: 'ja', target: 'en', starterCid: 'core.i_want', predText: '助け',        expected: 'I want help',           hasUntranslated: false },
+      // ko -> en
+      { lang: 'ko', target: 'en', starterCid: 'core.i_need', predText: '화장실',      expected: 'I need restroom',       hasUntranslated: false },
+      { lang: 'ko', target: 'en', starterCid: 'core.i_need', predText: '물',          expected: 'I need water',          hasUntranslated: false },
+      { lang: 'ko', target: 'en', starterCid: 'core.i_need', predText: '약',          expected: 'I need medicine',       hasUntranslated: false },
+      { lang: 'ko', target: 'en', starterCid: 'core.i_need', predText: '도움',        expected: 'I need help',           hasUntranslated: false },
+      { lang: 'ko', target: 'en', starterCid: 'core.i_need', predText: '베개',        expected: 'I need pillow',         hasUntranslated: false },
+      { lang: 'ko', target: 'en', starterCid: 'core.i_want', predText: '물',          expected: 'I want water',          hasUntranslated: false },
+    ];
+
+    // Confirm all 10 languages are covered by both starter assertions
+    const coveredLangs = new Set(cases.map(c => c.lang));
+    assert.equal(coveredLangs.size, 10);
+    for (const { code } of SUPPORTED_LANGUAGES) {
+      assert.ok(cases.some(c => c.lang === code && c.starterCid === 'core.i_need'), `Missing core.i_need test for ${code}`);
+      assert.ok(cases.some(c => c.lang === code && c.starterCid === 'core.i_want'), `Missing core.i_want test for ${code}`);
+    }
+
+    for (const { lang, target, starterCid, predText, expected, hasUntranslated } of cases) {
+      const starter = getLocalizedBoards(lang).statements.items.find(i => i.conceptId === starterCid);
+      assert.ok(starter, `Missing ${starterCid} in ${lang}`);
+      const pred = getLocalizedPredictions([starter.text], { lang }).find(p => p.text === predText);
+      assert.ok(pred, `Missing prediction "${predText}" after "${starter.text}" in ${lang}`);
+      const result = translateTokens([starter, pred], target);
+      assert.deepEqual(
+        result,
+        { translatedSentence: expected, hasUntranslated, targetLangCode: target },
+        `Wrong multi-tap translation for ${lang}->${target}: "${starter.text}" + "${predText}"`,
+      );
+    }
   });
 });

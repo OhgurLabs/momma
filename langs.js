@@ -1627,6 +1627,19 @@ export const COMMON_CONCEPTS = {
   'people.friend': { en: 'Friend', es: 'Amigo',  zh: '朋友', hi: 'दोस्त',   ar: 'صديق',  fr: 'Ami',    pt: 'Amigo',  de: 'Freund',  ja: '友達',   ko: '친구' },
 };
 
+// 10-language canonical fragment concept table for multi-tap sentence building (never whole urgent phrases)
+export const FRAGMENT_CONCEPTS = {
+  'noun.water':       { en: 'water',          es: 'agua',       zh: '水',      hi: 'पानी',      ar: 'ماء',       fr: 'eau',           pt: 'água',       de: 'Wasser',         ja: 'お水',       ko: '물' },
+  'noun.restroom':    { en: 'restroom',       es: 'baño',       zh: '洗手间',  hi: 'बाथरूम',   ar: 'الحمّام',   fr: 'toilettes',     pt: 'banheiro',   de: 'Toilette',       ja: 'トイレ',     ko: '화장실' },
+  'noun.medicine':    { en: 'medicine',       es: 'medicina',   zh: '药',      hi: 'दवाई',     ar: 'دواء',      fr: 'médicament',    pt: 'remédio',    de: 'Medikamente',    ja: 'お薬',       ko: '약' },
+  'noun.help':        { en: 'help',           es: 'ayuda',      zh: '帮助',    hi: 'मदद',      ar: 'مساعدة',    fr: 'aide',          pt: 'ajuda',      de: 'Hilfe',          ja: '助け',       ko: '도움' },
+  'noun.pillow':      { en: 'pillow',         es: 'almohada',   zh: '枕头',    hi: 'तकिया',     ar: 'وسادة',     fr: 'oreiller',      pt: 'travesseiro', de: 'Kissen',        ja: '枕',         ko: '베개' },
+  'noun.pain':        { en: 'pain',           es: 'dolor',      zh: '疼',      hi: 'दर्द',      ar: 'ألم',       fr: 'douleur',       pt: 'dor',        de: 'Schmerzen',      ja: '痛み',       ko: '통증' },
+  'verb.drink_water': { en: 'to drink water', es: 'tomar agua', zh: '喝水',    hi: 'पानी पीना', ar: 'شرب الماء', fr: "boire de l'eau", pt: 'beber água', de: 'Wasser trinken', ja: 'お水を飲む', ko: '물 마시기' },
+  'verb.sit_up':      { en: 'to sit up',      es: 'sentarme',   zh: '坐起来',  hi: 'बैठना',     ar: 'الجلوس',    fr: "m'asseoir",     pt: 'sentar',     de: 'aufsetzen',      ja: '起き上がる', ko: '일어나 앉기' },
+  'verb.lie_down':    { en: 'to lie down',    es: 'acostarme',  zh: '躺下',    hi: 'लेटना',     ar: 'الاستلقاء', fr: "m'allonger",    pt: 'deitar',     de: 'hinlegen',       ja: '横になる',   ko: '눕기' },
+};
+
 // Canonical concept IDs guaranteed to exist with unique, non-empty native text across all 10 languages.
 export const REQUIRED_CONCEPT_IDS = [
   // Urgent quick-needs (12)

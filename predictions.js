@@ -3,6 +3,7 @@ import {
   LANGUAGE_PACKS,
   PAIN_LOCATION_CONCEPTS,
   COMMON_CONCEPTS,
+  FRAGMENT_CONCEPTS,
   REQUIRED_CONCEPT_IDS,
   getLanguageMeta,
 } from './langs.js';
@@ -11,6 +12,7 @@ export {
   LANGUAGE_PACKS,
   PAIN_LOCATION_CONCEPTS,
   COMMON_CONCEPTS,
+  FRAGMENT_CONCEPTS,
   REQUIRED_CONCEPT_IDS,
   getLanguageMeta,
 };
@@ -2584,6 +2586,37 @@ function getRawBoardItemsForLang(langCode, boardId) {
   return Array.isArray(pack[boardId]) ? pack[boardId] : [];
 }
 
+const STANDALONE_ONLY_CONCEPT_IDS = new Set([
+  'reply.wait',
+  'reply.say_again',
+  'reply.not_now',
+  'reply.okay',
+  'reply.frustrated',
+  'reply.understand',
+  'reply.what_up_doc',
+  'tv.quiet',
+]);
+
+function buildWholePhraseConceptIds() {
+  const excluded = new Set(STANDALONE_ONLY_CONCEPT_IDS);
+  for (const { code } of SUPPORTED_LANGUAGES) {
+    for (const boardId of FORWARD_BOARD_ORDER) {
+      for (const item of getRawBoardItemsForLang(code, boardId)) {
+        const cid = item?.conceptId;
+        if (!cid) continue;
+        if (cid.startsWith('urgent.')) {
+          excluded.add(cid);
+          continue;
+        }
+        if (cid !== 'core.the' && item.speakText && normalizeKey(item.speakText) !== normalizeKey(item.text)) {
+          excluded.add(cid);
+        }
+      }
+    }
+  }
+  return excluded;
+}
+
 function buildConceptTranslations() {
   const table = {};
   for (const { code } of SUPPORTED_LANGUAGES) {
@@ -2609,15 +2642,23 @@ function buildConceptTranslations() {
         map[cid] = { text: phrase, speakText: phrase };
       }
     }
+    for (const [cid, translations] of Object.entries(FRAGMENT_CONCEPTS)) {
+      const phrase = String(translations[code] || '').trim();
+      if (phrase && !map[cid]) {
+        map[cid] = { text: phrase, speakText: phrase };
+      }
+    }
     table[code] = map;
   }
   return table;
 }
 
 function buildConceptReverseLookups() {
+  const wholePhraseIds = buildWholePhraseConceptIds();
   const tables = {};
   for (const { code } of SUPPORTED_LANGUAGES) {
     const boardMap = new Map();
+    const fragmentMap = new Map();
     const painMap = new Map();
     const painTriggers = new Set();
 
@@ -2626,12 +2667,20 @@ function buildConceptReverseLookups() {
         if (!item?.conceptId) continue;
         const textKey = normalizeKey(item.text);
         const speakKey = normalizeKey(item.speakText);
-        if (textKey && !boardMap.has(textKey)) boardMap.set(textKey, item.conceptId);
-        if (speakKey && !boardMap.has(speakKey)) boardMap.set(speakKey, item.conceptId);
         if (item.conceptId === 'urgent.pain') {
           if (textKey) painTriggers.add(textKey);
           if (speakKey) painTriggers.add(speakKey);
         }
+        // Never tag prediction fragments with standalone urgent or full-sentence speakText concepts.
+        if (wholePhraseIds.has(item.conceptId)) continue;
+        if (textKey && !boardMap.has(textKey)) boardMap.set(textKey, item.conceptId);
+        if (speakKey && !boardMap.has(speakKey)) boardMap.set(speakKey, item.conceptId);
+      }
+    }
+    for (const [cid, translations] of Object.entries(FRAGMENT_CONCEPTS)) {
+      const phraseKey = normalizeKey(translations[code]);
+      if (phraseKey && !fragmentMap.has(phraseKey)) {
+        fragmentMap.set(phraseKey, cid);
       }
     }
     for (const [cid, translations] of Object.entries(PAIN_LOCATION_CONCEPTS)) {
@@ -2646,7 +2695,7 @@ function buildConceptReverseLookups() {
         boardMap.set(phraseKey, cid);
       }
     }
-    tables[code] = { boardMap, painMap, painTriggers };
+    tables[code] = { boardMap, fragmentMap, painMap, painTriggers };
   }
   return tables;
 }
@@ -2666,9 +2715,9 @@ export function lookupConceptIdForText(text, langCode = 'en', { preferPain = fal
   const lookup = CONCEPT_REVERSE_LOOKUPS[meta.code];
   if (!lookup) return null;
   if (preferPain) {
-    return lookup.painMap.get(norm) || lookup.boardMap.get(norm) || null;
+    return lookup.painMap.get(norm) || lookup.fragmentMap.get(norm) || lookup.boardMap.get(norm) || null;
   }
-  return lookup.boardMap.get(norm) || lookup.painMap.get(norm) || null;
+  return lookup.fragmentMap.get(norm) || lookup.boardMap.get(norm) || lookup.painMap.get(norm) || null;
 }
 
 export function getConceptTranslation(conceptId, targetLangCode = 'en') {
