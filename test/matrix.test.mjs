@@ -351,6 +351,17 @@ describe('Offline Packaging & 0ms Execution Guarantee', () => {
     assert.match(buildScript, /matrix\.js/);
   });
 
+  it('copies matrix.js in GitHub Pages copy_app() so deploy does not 404 the module', () => {
+    const workflow = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'pages.yml'), 'utf8');
+    const copyApp = workflow.match(/copy_app\(\)\s*\{[\s\S]*?\n\s*\}/);
+    assert.ok(copyApp, 'copy_app() function must exist in pages.yml');
+    assert.match(
+      copyApp[0],
+      /\bmatrix\.js\b/,
+      'copy_app() must copy matrix.js (predictions.js imports it; sw.js precaches it)'
+    );
+  });
+
   it('executes offline in sub-millisecond average time (0ms class) with no network/DOM calls', () => {
     const vocab = [
       { text: 'pickleball', pos: 'noun', semanticClass: 'sport', number: 'sg' },
