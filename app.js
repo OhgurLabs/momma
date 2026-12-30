@@ -1792,6 +1792,7 @@ function onSearchQueryInput(nextValue) {
   if (typeof selectedPreviewItem !== 'undefined') selectedPreviewItem = null;
   syncSearchInputs();
   resetToFirstPage();
+  if (typeof renderTabs === 'function') renderTabs();
   renderTiles();
 }
 

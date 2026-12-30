@@ -115,7 +115,7 @@ function createFakeEl(tag = 'div', id = '') {
   };
 }
 
-function loadInlineFilterHarness({ peopleList = ['Dad', 'Mom', 'Brett'], activeTab = 'starters' } = {}) {
+function loadInlineFilterHarness({ peopleList = ['Dad', 'Mom', 'Brett'], activeTab = 'starters', supportLevel = 'standard' } = {}) {
   const bodyClassList = createClassList();
   const elGrid = createFakeEl('main', 'tile-grid');
   const elTabs = createFakeEl('div', 'category-tabs');
@@ -184,6 +184,7 @@ function loadInlineFilterHarness({ peopleList = ['Dad', 'Mom', 'Brett'], activeT
       speakOnTap: false,
       cols: 'auto',
       navigationMode: 'scrolling',
+      supportLevel,
       peopleList,
       customBoardWords: {},
       customRules: {},
@@ -259,6 +260,8 @@ function loadInlineFilterHarness({ peopleList = ['Dad', 'Mom', 'Brett'], activeT
     elSearchInput,
     elInlineLetterInput,
     elBtnInlineFilterClear,
+    elBtnQuickEditPeople,
+    elBtnBackTopics,
     bodyClassList,
     spokenCalls,
     type(val) {
@@ -499,5 +502,56 @@ describe('app.js inline letter filter behavioral tests', () => {
     assert.equal(h.elInlineLetterInput.value, '');
     assert.equal(h.elBtnInlineFilterClear.hidden, true);
     assert.deepEqual(h.getTokenTexts(), []);
+  });
+
+  it('clears active tab highlight and hides/restores #btn-quick-edit-people on input and Backspace-to-empty', () => {
+    const h = loadInlineFilterHarness({ activeTab: 'people' });
+
+    // Initial state on People tab
+    assert.equal(h.elBtnQuickEditPeople.hidden, false);
+    const activeBefore = h.elTabs.children.filter(b => b.classList.contains('is-active'));
+    assert.equal(activeBefore.length, 1);
+    assert.equal(activeBefore[0].dataset.tabId, 'people');
+    assert.equal(activeBefore[0].getAttribute('aria-selected'), 'true');
+
+    // Typing a letter hides Quick Edit People and clears active tab highlight
+    h.type('e');
+    assert.equal(h.elBtnQuickEditPeople.hidden, true);
+    assert.equal(h.elTabs.children.filter(b => b.classList.contains('is-active')).length, 0);
+    assert.equal(h.elTabs.children.filter(b => b.getAttribute('aria-selected') === 'true').length, 0);
+
+    // Backspace back to empty restores Quick Edit People and People tab highlight
+    h.type('');
+    assert.equal(h.elBtnQuickEditPeople.hidden, false);
+    const activeAfter = h.elTabs.children.filter(b => b.classList.contains('is-active'));
+    assert.equal(activeAfter.length, 1);
+    assert.equal(activeAfter[0].dataset.tabId, 'people');
+    assert.equal(activeAfter[0].getAttribute('aria-selected'), 'true');
+  });
+
+  it('clears active tab highlight and hides/restores #btn-back-topics on a Topic board across input and Backspace-to-empty', () => {
+    const topicId = TOPIC_BOARD_IDS[0];
+    const h = loadInlineFilterHarness({ activeTab: topicId, supportLevel: 'full' });
+
+    // Initial state on Topic board (unpinned -> Topics tab active)
+    assert.equal(h.elBtnBackTopics.hidden, false);
+    const activeBefore = h.elTabs.children.filter(b => b.classList.contains('is-active'));
+    assert.equal(activeBefore.length, 1);
+    assert.equal(activeBefore[0].dataset.tabId, 'topics');
+    assert.equal(activeBefore[0].getAttribute('aria-selected'), 'true');
+
+    // Typing a letter hides Back to Topics and clears active tab highlight
+    h.type('e');
+    assert.equal(h.elBtnBackTopics.hidden, true);
+    assert.equal(h.elTabs.children.filter(b => b.classList.contains('is-active')).length, 0);
+    assert.equal(h.elTabs.children.filter(b => b.getAttribute('aria-selected') === 'true').length, 0);
+
+    // Backspace back to empty restores Back to Topics and Topics tab highlight
+    h.type('');
+    assert.equal(h.elBtnBackTopics.hidden, false);
+    const activeAfter = h.elTabs.children.filter(b => b.classList.contains('is-active'));
+    assert.equal(activeAfter.length, 1);
+    assert.equal(activeAfter[0].dataset.tabId, 'topics');
+    assert.equal(activeAfter[0].getAttribute('aria-selected'), 'true');
   });
 });
