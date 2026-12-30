@@ -5348,6 +5348,9 @@ export function getLocalizedPredictions(tokens, options = {}) {
   const isPersonTrigger = matchesPersonTrigger(lastTileKey, suffixKeys, packTriggers);
   const isActivePerson = activePeopleSet.has(lastTileKey);
   const isPainTrigger = isPainContextKey(lastTileKey, langCode);
+  const firstPersonSubjectKey = normalizeKey(getConceptTranslation('core.i', langCode)?.text);
+  const isDeclarativeFirstPersonSubject =
+    cleanTokens.length === 1 && Boolean(firstPersonSubjectKey) && lastTileKey === firstPersonSubjectKey;
 
   const seen = new Set();
   const results = [];
@@ -5369,7 +5372,12 @@ export function getLocalizedPredictions(tokens, options = {}) {
       if (activePeopleSet.has(norm)) {
         entry.isPerson = true;
       } else {
-        const cid = lookupConceptIdForText(cleaned, langCode, { preferPain: isPainTrigger });
+        let cid = lookupConceptIdForText(cleaned, langCode, { preferPain: isPainTrigger });
+        // core.have carries 1st-person singular declarative forms (e.g., es "tengo", de "habe", pt "tenho", fr "ai"),
+        // so only attach it directly after that language's standalone declarative 1st-person subject (core.i).
+        if (cid === 'core.have' && !isDeclarativeFirstPersonSubject) {
+          cid = null;
+        }
         if (cid) entry.conceptId = cid;
       }
     } else if (source === 'people' && activePeopleSet.has(norm)) {
