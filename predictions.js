@@ -569,6 +569,7 @@ export const PREDICTION_RULES = {
     'watch', 'call', 'go', 'listen',
     'check on', 'pay', 'use restroom', 'eat',
     'drink', 'rest', 'sit up', 'talk',
+    'tell', 'search', 'check my email', 'find',
   ],
   'i need to': [
     'use restroom', 'go', 'sit up', 'lie down',
@@ -887,6 +888,7 @@ export const PREDICTION_RULES = {
     'turn on', 'turn off', 'bring me', 'adjust',
     'hand me', 'repeat that', 'pay', 'stay',
     'please', 'fix my pillow', 'close the door', 'open the door',
+    'have', 'search', 'check my email', 'find',
   ],
   'can you please': [
     'help me', 'get the nurse', 'bring water', 'call',
@@ -943,6 +945,7 @@ export const PREDICTION_RULES = {
     'turn on TV', 'put on basketball', 'adjust bed', 'wait',
     'call', 'check on', 'tell', 'ask',
     'my phone', 'speak slower',
+    'search', 'check my email', 'find',
   ],
   'turn on': ['TV', 'basketball', 'the game', 'the light', 'music', 'the fan', 'the AC', 'the heat', 'captions', 'my phone', 'please', 'now'],
   'turn off': ['TV', 'the light', 'the noise', 'the fan', 'the AC', 'the alarm', 'it', 'please', 'now', 'thank you', 'completely', 'for now'],
@@ -1317,6 +1320,98 @@ export const PREDICTION_RULES = {
     'they coming', 'they okay', 'we ready', 'we leaving',
     'my glasses here', 'there visitors', 'you hungry', 'you tired',
     'you sure', 'the results back', 'we done', 'they here',
+  ],
+  'search': [
+    'my email', 'for', 'a name', 'messages',
+    'texts', 'my phone', 'contacts', 'photos',
+    'online', 'the list', 'inbox', 'my notes',
+    'please', 'now', 'for the bill', 'for the doctor',
+  ],
+  'search my': [
+    'email', 'messages', 'texts', 'phone',
+    'contacts', 'photos', 'notes', 'inbox',
+    'calendar', 'purse', 'bag', 'list',
+  ],
+  'search my email': [
+    'for', 'from', 'about', 'please',
+    'for a name', 'now', 'on my phone', 'for the bill',
+    'for the doctor', 'for results', 'for the receipt', 'today',
+  ],
+  'search my email for': [
+    'a name', 'the bill', 'the doctor', 'the results',
+    'the receipt', 'the number', 'the address', 'the password',
+    'Dad', 'Brett', 'Cindy', 'Michael',
+  ],
+  'search for': [
+    'a name', 'an email', 'the number', 'the address',
+    'my glasses', 'the bill', 'the doctor', 'the message',
+    'Dad', 'Brett', 'Cindy', 'Michael',
+  ],
+  'check my email': [
+    'for', 'from', 'about', 'please',
+    'for a name', 'now', 'on my phone', 'for the bill',
+    'for the doctor', 'for results', 'today', 'later',
+  ],
+  'check my email for': [
+    'a name', 'the bill', 'the doctor', 'the results',
+    'the receipt', 'the number', 'the address', 'the password',
+    'Dad', 'Brett', 'Cindy', 'Michael',
+  ],
+  'email': [
+    'for', 'from', 'about', 'please',
+    'for a name', 'to', 'on my phone', 'now',
+    'the doctor', 'Dad', 'Brett', 'Cindy',
+  ],
+  'email for': [
+    'a name', 'the bill', 'the doctor', 'the results',
+    'the receipt', 'the number', 'the address', 'Dad',
+    'Brett', 'Cindy', 'Michael', 'Mom',
+  ],
+  'for a name': [
+    'please', 'in my email', 'on my phone', 'in messages',
+    'in contacts', 'now', 'from', 'for me',
+    'right now', 'thank you', 'Brett', 'Dad',
+  ],
+  'find': [
+    'a name', 'an email', 'my glasses', 'my phone',
+    'the number', 'the nurse', 'the doctor', 'the bill',
+    'the remote', 'my shoes', 'it', 'that',
+  ],
+  'make': [
+    'sure', 'me', 'a call', 'coffee',
+    'tea', 'breakfast', 'lunch', 'dinner',
+    'an appointment', 'it', 'sense', 'time',
+    'some', 'that', 'one', 'please',
+  ],
+  'makes': [
+    'me', 'sense', 'it', 'me happy',
+    'me smile', 'me feel', 'a difference', 'me tired',
+    'me nervous', 'everything better', 'sure', 'time',
+  ],
+  'making': [
+    'sure', 'coffee', 'tea', 'breakfast',
+    'lunch', 'dinner', 'a call', 'plans',
+    'sense', 'progress', 'it', 'me',
+  ],
+  'made': [
+    'sure', 'me', 'it', 'coffee',
+    'tea', 'dinner', 'a call', 'an appointment',
+    'sense', 'plans', 'that', 'me happy',
+  ],
+  'you make': [
+    'me', 'me happy', 'me smile', 'me proud',
+    'sense', 'it', 'sure', 'coffee',
+    'tea', 'dinner', 'everything better', 'great',
+  ],
+  'make me': [
+    'happy', 'smile', 'proud', 'laugh',
+    'feel better', 'coffee', 'tea', 'some food',
+    'an appointment', 'comfortable', 'so happy', 'worry',
+  ],
+  'look up': [
+    'a name', 'an email', 'the number', 'the address',
+    'the score', 'the game', 'the weather', 'the doctor',
+    'that', 'it', 'please', 'on my phone',
   ],
   'are you': [
     'doing', 'feeling', 'okay', 'coming',

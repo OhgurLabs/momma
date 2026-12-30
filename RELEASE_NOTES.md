@@ -1,5 +1,49 @@
 # Release Notes — Momma’s Voice
 
+## v1.1.6 (2026-12-30)
+
+### Changed
+- **Scrolling is Now the Default Navigation Mode:** Smooth vertical scrolling across all big tiles is now enabled by default (upgrading existing devices that hadn't manually picked Paging). **Paging (Next / Previous)** remains available anytime in **Settings → Navigation**.
+- **More Breathing Room in Search on Desktop/Laptop:** Automatically hides the category tab row while Search is open on shorter viewports so matching tiles and Word Preview stay roomy and easy to tap.
+
+---
+
+## v1.1.5 (2026-12-30)
+
+### Fixed & Expanded
+- **Expanded Everyday English Dictionary (4,700+ Words + All Verb Forms):** Fixed missing common English words in Search (such as **`make`**, **`makes`**, **`making`**, **`made`**, plus 4,200+ everyday spoken verbs, nouns, adjectives, time words, and conjugated forms), and indexed all built-in prediction vocabulary into Search so everyday words are always found offline.
+- **Natural `make` Prediction Chains:** Added natural continuations after **`make`**, **`makes`**, **`making`**, **`made`**, **`You make`**, and **`make me`** (e.g., `You → make → me happy`, `I → want → to → make → sure`).
+
+---
+
+## v1.1.4 (2026-12-30)
+
+### What’s New
+- **Adjustable Button Columns (Auto + 1 to 10 Columns):** Expanded **Settings → Button columns** from 4/5 to **Auto** plus every option from **1 col (Giant)** up to **10 cols (Max Density)** so users with any dexterity level can pick their ideal button size.
+- **Phone, Foldable & iPad/Tablet Optimization:** Automatically adapts column safety limits and row density across compact phones / Fold cover screens (up to 4 cols), large phones (up to 5 cols), unfolded Foldables like Galaxy Z Fold / Pixel Fold (up to 8 cols), and iPads/tablets (up to 10 cols), updating live when you unfold or rotate your device.
+- **Smart Density Typography & Live Readout:** Automatically scales font size, padding, and spacing across XL (1–2), Large (3–5), Medium (6–7), and Dense (8–10) column layouts, with a clear Settings readout showing active columns on the current screen.
+
+---
+
+## v1.1.3 (2026-12-30)
+
+### What’s New
+- **Iris Flower Emblem & Watermark (for Iris):** Added a handcrafted purple-and-gold **Iris flower** icon beside **Momma’s Voice**, a delicate low-opacity Iris watermark in the background, and an Iris flower PWA app icon.
+- **Large Dexterous Letter Scroller & Option Controls:** Replaced compact letter keys with large **56×54px** scrollable A–Z buttons flanked by big **◀ / ▶** step buttons and 3 large alphabet jump buttons (**A – I**, **J – R**, **S – Z**), plus larger search option tiles (**6 per page on phones**) with big **Previous / More Choices** navigation.
+- **Select (Highlight) & Deselect Word Preview + Letter Honing:** Tap any word in Search — or toggle **Preview** on the main board — to highlight it in gold and preview the next choices it unlocks before adding. Tap the highlighted word again (or **✕**) to deselect, tap **✓ Add** or any previewed next word to add immediately, or keep tapping letters to hone your search. Urgent buttons (**Restroom**, **Get nurse**, **Pain**, **Water**) always stay 1-tap instant speak.
+
+---
+
+## v1.1.2 (2026-12-30)
+
+### What’s New
+- **Inline Word & Name Finder (`🔍` in Top Bar):** Tap `🔍` at any point mid-sentence to find a word or specific name without losing the sentence you are building.
+- **Big Touch-Friendly A–Z Quick-Letter Grid:** All 26 letters are immediately visible in a zero-scroll tactile grid (or tap the search box to type with the phone keyboard). Tapping `R` narrows to `Rachel / Rebecca / Randy…`; tapping `E` refines `Re` straight to `Rebecca`.
+- **400+ First Names & 600+ Everyday Words Built In (100% Offline):** Includes common A–Z first names, family/caregiver contacts, hospital/home/email/sports words, plus a 1-tap `Use "<typed>"` tile for any custom or hyper-specific name.
+- **Search & Email Chains:** Added natural multi-step prediction chains for `I → want → to → search → my email → for`, `Can → you → check my email → for`, `find`, and `look up`.
+
+---
+
 ## v1.1.1 (2026-12-30)
 
 ### Fixed (All v1.1.0 Multilingual Known Issues Resolved)

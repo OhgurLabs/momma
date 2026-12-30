@@ -1,4 +1,4 @@
-const CACHE_NAME = 'momma-voice-v20';
+const CACHE_NAME = 'momma-voice-v25';
 const ASSETS = [
   './',
   './index.html',
@@ -6,6 +6,7 @@ const ASSETS = [
   './langs.js',
   './matrix.js',
   './predictions.js',
+  './search-vocab.js',
   './tts-neural.js',
   './app.js',
   './manifest.webmanifest',
