@@ -2,22 +2,36 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   DEFAULT_STARTERS,
+  STATEMENTS_BOARD,
+  QUESTIONS_BOARD,
   URGENT_BOARD,
   MOMMA_BOARD,
   CATEGORY_BOARDS,
+  EN_UI,
   getPredictions,
   formatSentence,
   recordLearnedSentence,
+  paginateItems,
 } from '../predictions.js';
 
 describe('Momma Voice Large-Button Predictive Engine', () => {
-  it('places Restroom, Get nurse, Pain, Water and core starters on the 12-tile Home screen', () => {
+  it('places Restroom, Get nurse, Pain, Water and core starters on Page 1 and 12 expanded starters on Page 2 of Home (24 tiles)', () => {
     const preds = getPredictions([]);
-    assert.equal(preds.length, 12);
+    assert.equal(preds.length, 24);
+    assert.equal(DEFAULT_STARTERS.length, 24);
     const texts = preds.map(p => p.text);
-    for (const must of ['Restroom', 'Get nurse', 'Pain', 'Water', 'I', 'The', 'When', 'What', 'Call', 'Check on']) {
-      assert.ok(texts.includes(must), `Missing home starter: ${must}`);
+    const norms = texts.map(t => t.toLowerCase());
+    assert.equal(new Set(norms).size, 24, 'Home starters must have zero duplicates');
+
+    const page1 = texts.slice(0, 12);
+    for (const must of ['Restroom', 'Get nurse', 'Pain', 'Water', 'I', 'You', 'When', 'What', 'The', 'Can', 'Call', 'Check on']) {
+      assert.ok(page1.includes(must), `Missing Page 1 home starter: ${must}`);
     }
+    const page2 = texts.slice(12, 24);
+    for (const must of ['Please', 'My', 'It', 'This', 'That', 'He', 'She', 'They', 'Want', 'Need', 'Where', 'Who']) {
+      assert.ok(page2.includes(must), `Missing Page 2 home starter: ${must}`);
+    }
+
     const restroom = preds.find(p => p.text === 'Restroom');
     assert.equal(restroom.instantSpeak, true);
     assert.equal(restroom.speakText, 'I need to use the restroom');
@@ -26,29 +40,111 @@ describe('Momma Voice Large-Button Predictive Engine', () => {
     assert.equal(nurse.speakText, 'Please get the nurse');
   });
 
-  it('expands I -> need / want / have / feel / am', () => {
+  it('exposes 24 unique tiles on Statements and Questions boards plus EN_UI tabs and pagination labels', () => {
+    const expectedStatements = [
+      'I', "I'm", 'I need', 'I want', 'I have', 'I feel',
+      'You', 'We', 'The', 'My', 'Please', 'It',
+      'This', 'That', 'He', 'She', 'They', "Don't",
+      'Call', 'Check on', 'Tell', 'Ask', "Let's", 'Thank you',
+    ];
+    const expectedQuestions = [
+      'When', 'What', 'Where', 'Who', 'Why', 'How',
+      'Can', 'Can you', 'Can I', 'Could', 'Will', 'Is',
+      'Are', 'Do', 'Did', 'Does', 'Have you', 'Did the doctor',
+      'What time', 'When is', 'Where is', 'How long', 'How much', 'Would you',
+    ];
+
+    assert.equal(STATEMENTS_BOARD.length, 24);
+    assert.deepEqual(STATEMENTS_BOARD.map(x => x.text), expectedStatements);
+    assert.equal(new Set(STATEMENTS_BOARD.map(x => x.text.toLowerCase())).size, 24);
+
+    assert.equal(QUESTIONS_BOARD.length, 24);
+    assert.deepEqual(QUESTIONS_BOARD.map(x => x.text), expectedQuestions);
+    assert.equal(new Set(QUESTIONS_BOARD.map(x => x.text.toLowerCase())).size, 24);
+
+    assert.equal(CATEGORY_BOARDS.statements.label, 'Statements');
+    assert.equal(CATEGORY_BOARDS.questions.label, 'Questions');
+    assert.equal(CATEGORY_BOARDS.statements.items, STATEMENTS_BOARD);
+    assert.equal(CATEGORY_BOARDS.questions.items, QUESTIONS_BOARD);
+
+    assert.equal(EN_UI.tabs.statements, 'Statements');
+    assert.equal(EN_UI.tabs.questions, 'Questions');
+    assert.ok(EN_UI.prevPage && EN_UI.nextPage && EN_UI.pageLabel);
+
+    const boards = getLocalizedBoards('en');
+    assert.equal(boards.statements.items.length, 24);
+    assert.equal(boards.questions.items.length, 24);
+  });
+
+  it('expands I -> need / want / have / feel / am with 24 unique predictions', () => {
     const preds = getPredictions(['I']).map(p => p.text);
-    assert.equal(preds.length, 12);
+    assert.equal(preds.length, 24);
     assert.equal(preds[0], 'need');
     assert.equal(preds[1], 'want');
     assert.equal(preds[2], 'have');
     assert.ok(preds.includes('feel'));
     assert.ok(preds.includes('am'));
+    const norms = preds.map(p => p.toLowerCase());
+    assert.equal(new Set(norms).size, 24);
+  });
+
+  it('expands all new statement and question starters to 24 unique predictions with contextual leads', () => {
+    const newStarters = [
+      ['it', 'is'],
+      ['this', 'is'],
+      ['that', 'is'],
+      ['he', 'is'],
+      ['she', 'is'],
+      ['they', 'are'],
+      ['who', 'is'],
+      ['why', 'is'],
+      ['how', 'are you'],
+      ['is', 'it'],
+      ['are', 'you'],
+      ['do', 'you'],
+      ['did', 'you'],
+      ['does', 'it'],
+      ['have you', 'seen the nurse'],
+      ["let's", 'go'],
+      ["don't", 'know'],
+      ['could', 'you'],
+      ['will', 'you'],
+      ['my', 'phone'],
+      ["i'm", 'okay'],
+      ['need', 'the restroom'],
+      ['would you', 'help me'],
+      ['did the doctor', 'say anything'],
+      ['what time', 'is it'],
+      ['how long', 'until the nurse'],
+      ['how much', 'longer'],
+      ['thank you', 'so much'],
+    ];
+
+    for (const [starter, expectedLead] of newStarters) {
+      const next = getPredictions([starter]);
+      assert.equal(next.length, 24, `Expected 24 predictions after "${starter}"`);
+      assert.equal(next[0].text, expectedLead, `Expected "${expectedLead}" first after "${starter}", got "${next[0].text}"`);
+      const norms = next.map(n => n.text.toLowerCase());
+      assert.equal(new Set(norms).size, 24, `Duplicate predictions found after "${starter}"`);
+      assert.ok(!norms.includes(starter.toLowerCase()), `Should not echo last tile "${starter}"`);
+    }
   });
 
   it('expands multi-step chains I -> want -> to -> call -> all 10 family names', () => {
     const family = ['Dad', 'Mom', 'Cindy', 'Brett', 'Michael', 'Mason', 'Ellie', 'Logan', 'Caydence', 'Friend'];
     const afterCall = getPredictions(['I', 'want', 'to', 'call']).map(p => p.text);
+    assert.equal(afterCall.length, 24);
     for (const name of family) {
       assert.ok(afterCall.includes(name), `Missing family name after Call: ${name}`);
     }
     const afterCheck = getPredictions(['Check on']).map(p => p.text);
+    assert.equal(afterCheck.length, 24);
     for (const name of family) {
       assert.ok(afterCheck.includes(name), `Missing family name after Check on: ${name}`);
     }
   });
 
-  it('preserves every tile from Momma current board and expands cleanly', () => {
+  it('preserves every tile from Momma current board and expands cleanly to 24 unique items', () => {
     const required = [
       'Want', 'Go', 'Call', 'I', 'You',
       'Basketball', 'Girl', 'Friend', 'Pay', 'Check on',
@@ -58,7 +154,7 @@ describe('Momma Voice Large-Button Predictive Engine', () => {
     for (const w of required) {
       assert.ok(mommaTexts.includes(w), `Missing Momma tile: ${w}`);
       const next = getPredictions([w]);
-      assert.equal(next.length, 12);
+      assert.equal(next.length, 24);
       const norms = next.map(n => n.text.toLowerCase());
       assert.equal(new Set(norms).size, norms.length);
     }
@@ -74,16 +170,79 @@ describe('Momma Voice Large-Button Predictive Engine', () => {
     assert.equal(withCustom[0], 'want my Lakers');
   });
 
-  it('formats sentences with proper capitalization and question marks', () => {
+  it('formats sentences with proper capitalization and auto-adds ? for all 24 Questions starters', () => {
     assert.equal(formatSentence(['i', 'want', 'to', 'call', 'caydence']), 'I want to call Caydence');
     assert.equal(formatSentence(['when', 'is', 'the doctor coming']), 'When is the doctor coming?');
     assert.equal(formatSentence(['what', 'is', 'on', 'tv']), 'What is on TV?');
     assert.equal(formatSentence(['What up doc']), 'What up doc');
+    assert.equal(formatSentence(['have you', 'seen the nurse']), 'Have you seen the nurse?');
+    assert.equal(formatSentence(['Have', 'a', 'good', 'day']), 'Have a good day');
+    assert.equal(formatSentence(['I', 'have', 'a', 'question']), 'I have a question');
+
+    for (const item of QUESTIONS_BOARD) {
+      const formatted = formatSentence([item.text, 'that']);
+      assert.ok(formatted.endsWith('?'), `Expected "?" for question starter "${item.text}" -> "${formatted}"`);
+    }
+    for (const item of QUESTIONS_BOARD.filter(q => q.text.includes(' '))) {
+      const formatted = formatSentence([item.text]);
+      assert.ok(formatted.endsWith('?'), `Expected "?" for multi-word question starter "${item.text}" -> "${formatted}"`);
+    }
+  });
+
+  it('paginates 24-item lists cleanly and clamps out-of-range pages', () => {
+    const p1 = paginateItems(DEFAULT_STARTERS, 1, 12);
+    assert.equal(p1.items.length, 12);
+    assert.equal(p1.page, 1);
+    assert.equal(p1.pageSize, 12);
+    assert.equal(p1.totalPages, 2);
+    assert.equal(p1.totalItems, 24);
+    assert.equal(p1.hasPrev, false);
+    assert.equal(p1.hasNext, true);
+    assert.equal(p1.items[0].text, 'Restroom');
+
+    const p2 = paginateItems(DEFAULT_STARTERS, 2, 12);
+    assert.equal(p2.items.length, 12);
+    assert.equal(p2.page, 2);
+    assert.equal(p2.hasPrev, true);
+    assert.equal(p2.hasNext, false);
+    assert.equal(p2.items[0].text, 'Please');
+
+    const p1Five = paginateItems(DEFAULT_STARTERS, 1, 15);
+    assert.equal(p1Five.items.length, 15);
+    assert.equal(p1Five.totalPages, 2);
+    assert.equal(p1Five.hasNext, true);
+
+    const p2Five = paginateItems(DEFAULT_STARTERS, 2, 15);
+    assert.equal(p2Five.items.length, 9);
+    assert.equal(p2Five.hasPrev, true);
+    assert.equal(p2Five.hasNext, false);
+
+    assert.equal(paginateItems(DEFAULT_STARTERS, 0, 12).page, 1);
+    assert.equal(paginateItems(DEFAULT_STARTERS, -5, 12).page, 1);
+    assert.equal(paginateItems(DEFAULT_STARTERS, 99, 12).page, 2);
+    assert.equal(paginateItems(DEFAULT_STARTERS, NaN, 12).page, 1);
+
+    const empty = paginateItems([], 2, 12);
+    assert.deepEqual(empty, {
+      items: [],
+      page: 1,
+      pageSize: 12,
+      totalPages: 1,
+      totalItems: 0,
+      hasPrev: false,
+      hasNext: false,
+    });
+
+    const single = paginateItems(URGENT_BOARD, 1, 12);
+    assert.equal(single.items.length, 12);
+    assert.equal(single.totalPages, 1);
+    assert.equal(single.hasPrev, false);
+    assert.equal(single.hasNext, false);
   });
 
   it('has complete Urgent and category boards', () => {
     assert.equal(URGENT_BOARD.length, 12);
-    assert.equal(DEFAULT_STARTERS.length, 12);
+    assert.equal(DEFAULT_STARTERS.length, 24);
     for (const [id, board] of Object.entries(CATEGORY_BOARDS)) {
       assert.ok(board.items.length >= 12, `Category ${id} should have >=12 tiles`);
     }
@@ -113,10 +272,12 @@ describe('Top 10 World Languages & Per-Device Custom Words', () => {
       for (const bid of ['starters', 'urgent', 'people', 'momma', 'tv', 'replies']) {
         assert.ok(boards[bid].items.length >= 12, `${c}.${bid} must have >=12 items`);
       }
-      // First non-urgent starter expands cleanly to 12 unique predictions
+      // First non-urgent starter expands cleanly with unique predictions
+      // (English defaults to 24; non-English packs are expanded to 24 in the localization subtask)
       const starterWord = boards.starters.items[4].text;
-      const next = getLocalizedPredictions([starterWord], { lang: c });
-      assert.equal(next.length, 12, `Expected 12 predictions in ${c} after ${starterWord}`);
+      const expectedCount = c === 'en' ? 24 : 12;
+      const next = getLocalizedPredictions([starterWord], c === 'en' ? { lang: c } : { lang: c, limit: 12 });
+      assert.equal(next.length, expectedCount, `Expected ${expectedCount} predictions in ${c} after ${starterWord}`);
       const norms = next.map(n => n.text.toLowerCase());
       assert.equal(new Set(norms).size, norms.length, `Duplicate prediction in ${c}`);
     }

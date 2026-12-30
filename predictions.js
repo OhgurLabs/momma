@@ -9,8 +9,9 @@ export const DEFAULT_PEOPLE = [
   'Mason', 'Ellie', 'Logan', 'Caydence', 'Friend',
 ];
 
-// Home screen: 12 extra-large buttons (4 urgent 1-tap needs + 8 core sentence starters)
+// Home screen: 24 extra-large buttons across 2 pages (Page 1: 4 urgent 1-tap needs + 8 core starters; Page 2: 12 more high-frequency starters)
 export const DEFAULT_STARTERS = [
+  // Page 1 (12 tiles)
   { text: 'Restroom', speakText: 'I need to use the restroom', instantSpeak: true, role: 'urgent' },
   { text: 'Get nurse', speakText: 'Please get the nurse', instantSpeak: true, role: 'urgent' },
   { text: 'Pain', speakText: 'I am in pain', instantSpeak: true, role: 'urgent' },
@@ -23,6 +24,75 @@ export const DEFAULT_STARTERS = [
   { text: 'Can', role: 'question' },
   { text: 'Call', role: 'action' },
   { text: 'Check on', role: 'action' },
+  // Page 2 (12 tiles)
+  { text: 'Please', role: 'polite' },
+  { text: 'My', role: 'starter' },
+  { text: 'It', role: 'starter' },
+  { text: 'This', role: 'starter' },
+  { text: 'That', role: 'starter' },
+  { text: 'He', role: 'starter' },
+  { text: 'She', role: 'starter' },
+  { text: 'They', role: 'starter' },
+  { text: 'Want', role: 'action' },
+  { text: 'Need', role: 'action' },
+  { text: 'Where', role: 'question' },
+  { text: 'Who', role: 'question' },
+];
+
+// Statements tab: 24 large sentence-building starters across 2 pages
+export const STATEMENTS_BOARD = [
+  { text: 'I', role: 'starter' },
+  { text: "I'm", role: 'starter' },
+  { text: 'I need', role: 'starter' },
+  { text: 'I want', role: 'starter' },
+  { text: 'I have', role: 'starter' },
+  { text: 'I feel', role: 'starter' },
+  { text: 'You', role: 'starter' },
+  { text: 'We', role: 'starter' },
+  { text: 'The', role: 'starter' },
+  { text: 'My', role: 'starter' },
+  { text: 'Please', role: 'polite' },
+  { text: 'It', role: 'starter' },
+  { text: 'This', role: 'starter' },
+  { text: 'That', role: 'starter' },
+  { text: 'He', role: 'starter' },
+  { text: 'She', role: 'starter' },
+  { text: 'They', role: 'starter' },
+  { text: "Don't", role: 'action' },
+  { text: 'Call', role: 'action' },
+  { text: 'Check on', role: 'action' },
+  { text: 'Tell', role: 'action' },
+  { text: 'Ask', role: 'action' },
+  { text: "Let's", role: 'action' },
+  { text: 'Thank you', role: 'polite' },
+];
+
+// Questions tab: 24 large question starters across 2 pages (auto-formatted with '?' for TTS intonation)
+export const QUESTIONS_BOARD = [
+  { text: 'When', role: 'question' },
+  { text: 'What', role: 'question' },
+  { text: 'Where', role: 'question' },
+  { text: 'Who', role: 'question' },
+  { text: 'Why', role: 'question' },
+  { text: 'How', role: 'question' },
+  { text: 'Can', role: 'question' },
+  { text: 'Can you', role: 'question' },
+  { text: 'Can I', role: 'question' },
+  { text: 'Could', role: 'question' },
+  { text: 'Will', role: 'question' },
+  { text: 'Is', role: 'question' },
+  { text: 'Are', role: 'question' },
+  { text: 'Do', role: 'question' },
+  { text: 'Did', role: 'question' },
+  { text: 'Does', role: 'question' },
+  { text: 'Have you', role: 'question' },
+  { text: 'Did the doctor', role: 'question' },
+  { text: 'What time', role: 'question' },
+  { text: 'When is', role: 'question' },
+  { text: 'Where is', role: 'question' },
+  { text: 'How long', role: 'question' },
+  { text: 'How much', role: 'question' },
+  { text: 'Would you', role: 'question' },
 ];
 
 export const URGENT_BOARD = [
@@ -60,6 +130,8 @@ export const MOMMA_BOARD = [
 
 export const CATEGORY_BOARDS = {
   starters: { label: 'Home', items: DEFAULT_STARTERS },
+  statements: { label: 'Statements', items: STATEMENTS_BOARD },
+  questions: { label: 'Questions', items: QUESTIONS_BOARD },
   urgent: { label: 'Urgent', items: URGENT_BOARD },
   people: {
     label: 'People',
@@ -402,6 +474,172 @@ export const PREDICTION_RULES = {
   'turn on': ['TV', 'basketball', 'the game', 'the light', 'music', 'the fan', 'the AC', 'the heat', 'captions', 'my phone', 'please', 'now'],
   'turn off': ['TV', 'the light', 'the noise', 'the fan', 'the AC', 'the alarm', 'it', 'please', 'now', 'thank you', 'completely', 'for now'],
   'bring me': ['water', 'ice', 'a blanket', 'a pillow', 'my phone', 'my glasses', 'tissues', 'food', 'the remote', 'coffee', 'please', 'now'],
+
+  // === Expanded Statement & Starter follow-ups ===
+  "i'm": [
+    'okay', 'tired', 'cold', 'hot',
+    'hungry', 'thirsty', 'in pain', 'ready',
+    'frustrated', 'waiting', 'awake', 'done',
+    'sorry', 'fine', 'dizzy', 'comfortable',
+  ],
+  'need': [
+    'the restroom', 'the nurse', 'water', 'medicine',
+    'help', 'a blanket', 'my glasses', 'my phone',
+    'rest', 'to sit up', 'to lie down', 'to call',
+  ],
+  'my': [
+    'phone', 'glasses', 'pillow', 'blanket',
+    'water', 'medicine', 'head', 'back',
+    'leg', 'arm', 'stomach', 'chest',
+    'family', 'IV', 'bed', 'remote',
+  ],
+  'it': [
+    'is', 'hurts', 'feels good', 'feels bad',
+    'is cold', 'is hot', 'is too loud', 'is bright',
+    'is broken', 'is fine', 'was', 'stopped',
+    'needs', 'works', 'is ready', 'is time',
+  ],
+  'this': [
+    'is', 'hurts', 'is good', 'is bad',
+    'one', 'blanket', 'pillow', 'medicine',
+    'food', 'drink', 'chair', 'bed',
+    'light', 'noise', 'is too cold', 'is too hot',
+  ],
+  'that': [
+    'is', 'hurts', 'is good', 'is fine',
+    'is enough', 'one', 'helps', 'is too loud',
+    'is too bright', 'is too cold', 'is too hot', 'sounds good',
+    'was', 'is right', 'is wrong', 'please',
+  ],
+  'he': [
+    'is', 'was', 'said', 'called',
+    'is coming', 'left', 'knows', 'has',
+    'can', 'will', 'needs to', 'helped me',
+    'is here', 'is late', 'did', 'told me',
+  ],
+  'she': [
+    'is', 'was', 'said', 'called',
+    'is coming', 'left', 'knows', 'has',
+    'can', 'will', 'needs to', 'helped me',
+    'is here', 'is late', 'did', 'told me',
+  ],
+  'they': [
+    'are', 'were', 'said', 'called',
+    'are coming', 'left', 'know', 'have',
+    'can', 'will', 'need to', 'helped me',
+    'are here', 'are late', 'did', 'told me',
+  ],
+  "don't": [
+    'know', 'want', 'worry', 'leave',
+    'forget', 'touch that', 'turn it off', 'turn it on',
+    'rush', 'stop', 'call yet', 'go',
+    'need that', 'feel good', 'like that', 'wait',
+  ],
+  "let's": [
+    'go', 'watch', 'call', 'check on',
+    'eat', 'rest', 'talk', 'wait',
+    'try', 'sit up', 'turn on TV', 'listen',
+    'do it', 'ask the nurse', 'ask the doctor', 'go home',
+  ],
+  'thank you': [
+    'so much', 'for helping', 'for coming', 'for calling',
+    'for checking', 'for waiting', 'for the water', 'for listening',
+    'I appreciate it', 'very much', 'nurse', 'doctor',
+  ],
+
+  // === Expanded Question starter follow-ups ===
+  'who': [
+    'is', 'is coming', 'called', 'was that',
+    'is that', 'is winning', 'is playing', 'is the nurse',
+    'is the doctor', 'told you', 'has it', 'can help',
+    'are you', 'are they', 'won', 'is here',
+  ],
+  'why': [
+    'is', 'are', 'did', 'does',
+    'not', 'is it so cold', 'is it so hot', 'is it hurting',
+    'are we waiting', 'did they leave', 'can\'t I', 'do I have to',
+    'is the alarm on', 'is that beeping', 'now', 'so long',
+  ],
+  'how': [
+    'are you', 'is', 'am I doing', 'long',
+    'much', 'many', 'do I', 'does it work',
+    'did it go', 'soon', 'is Dad', 'is Cindy',
+    'is Brett', 'is Michael', 'is the weather', 'late',
+  ],
+  'could': [
+    'you', 'I', 'we', 'you help me',
+    'you get the nurse', 'you bring water', 'you call', 'you check on',
+    'I have', 'I go', 'you adjust', 'you turn on',
+    'you turn off', 'you wait', 'you repeat that', 'we talk',
+  ],
+  'will': [
+    'you', 'I', 'they', 'the doctor',
+    'the nurse', 'it hurt', 'it take long', 'we go home',
+    'you stay', 'you call', 'you check on', 'I feel better',
+    'there be', 'they come', 'he come', 'she come',
+  ],
+  'is': [
+    'it', 'that', 'he', 'she',
+    'the doctor here', 'the nurse coming', 'it time', 'anyone here',
+    'everything okay', 'the game on', 'Dad coming', 'Cindy coming',
+    'dinner ready', 'my phone here', 'that okay', 'it ready',
+  ],
+  'are': [
+    'you', 'they', 'we', 'you okay',
+    'you coming', 'you staying', 'you leaving', 'they coming',
+    'they okay', 'we ready', 'we leaving', 'my glasses here',
+    'there visitors', 'you hungry', 'you tired', 'you sure',
+  ],
+  'do': [
+    'you', 'I', 'we', 'they',
+    'you know', 'you have', 'you want', 'I need',
+    'I have to', 'we need', 'we have', 'you hear that',
+    'you see it', 'you think so', 'you mind', 'they know',
+  ],
+  'did': [
+    'you', 'the doctor', 'the nurse', 'they',
+    'he', 'she', 'Dad', 'Cindy',
+    'you call', 'you check on', 'you pay', 'you eat',
+    'it work', 'they call', 'anyone call', 'the game start',
+  ],
+  'does': [
+    'it', 'he', 'she', 'that',
+    'the doctor', 'the nurse', 'it hurt', 'it help',
+    'it work', 'it matter', 'he know', 'she know',
+    'anyone know', 'this go here', 'the game start', 'that mean yes',
+  ],
+  'have you': [
+    'seen the nurse', 'seen the doctor', 'called', 'checked on',
+    'eaten', 'had water', 'heard from them', 'talked to Dad',
+    'talked to Cindy', 'seen my phone', 'seen my glasses', 'paid the bill',
+    'been waiting long', 'told them', 'asked yet', 'slept',
+  ],
+  'did the doctor': [
+    'say anything', 'come by', 'call', 'order medicine',
+    'check the results', 'say when I leave', 'talk to you', 'change anything',
+    'leave notes', 'give a plan', 'look at my chart', 'schedule a test',
+  ],
+  'what time': [
+    'is it', 'is dinner', 'is lunch', 'is breakfast',
+    'is the game', 'is therapy', 'is my medicine', 'is the doctor coming',
+    'is the nurse coming', 'are they coming', 'is discharge', 'do you leave',
+  ],
+  'how long': [
+    'until the nurse', 'until the doctor', 'will it take', 'am I staying',
+    'until medicine', 'until dinner', 'until lunch', 'until therapy',
+    'until I go home', 'are you staying', 'have I waited', 'is the game',
+  ],
+  'how much': [
+    'longer', 'medicine', 'does it cost', 'water',
+    'time is left', 'pain', 'is left', 'did it cost',
+    'more', 'is the bill', 'time', 'do I owe',
+  ],
+  'would you': [
+    'help me', 'get the nurse', 'bring water', 'call',
+    'check on', 'turn on TV', 'turn off the light', 'adjust my pillow',
+    'stay with me', 'repeat that', 'hand me my phone', 'hand me my glasses',
+    'close the door', 'open the door', 'speak slower', 'wait a minute',
+  ],
 };
 
 for (const personName of DEFAULT_PEOPLE) {
@@ -419,10 +657,18 @@ const NATURAL_ENDINGS = [
   'please', 'now', 'right now', 'later',
   'today', 'tonight', 'with you', 'and',
   'but', 'thank you', 'soon', 'again',
+  'tomorrow', 'this morning', 'this afternoon', 'yes',
+  'no', 'maybe', 'help me', 'wait',
+  'or', 'too', 'for me', 'with me',
+  'here', 'there', 'in a minute', 'okay',
 ];
 
 const QUESTION_STARTERS = new Set([
   'when', 'what', 'where', 'who', 'why', 'how', 'can', 'could', 'will', 'would', 'is', 'are', 'do', 'did', 'does',
+]);
+
+const QUESTION_STARTER_PHRASES = new Set([
+  'have you',
 ]);
 
 const KEEP_UPPER_WORDS = new Set(['i', "i'm", "i'll", "i've", "i'd", 'tv', 'ac', 'youtube', 'iv']);
@@ -452,8 +698,27 @@ function classifyRole(text) {
   return 'next';
 }
 
+export function paginateItems(items, page = 1, pageSize = 12) {
+  const list = Array.isArray(items) ? items : [];
+  const size = Number.isFinite(pageSize) && pageSize >= 1 ? Math.floor(pageSize) : 12;
+  const totalItems = list.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / size));
+  const rawPage = Number.isFinite(page) ? Math.floor(page) : 1;
+  const safePage = Math.min(Math.max(1, rawPage), totalPages);
+  const startIndex = (safePage - 1) * size;
+  return {
+    items: list.slice(startIndex, startIndex + size),
+    page: safePage,
+    pageSize: size,
+    totalPages,
+    totalItems,
+    hasPrev: safePage > 1,
+    hasNext: safePage < totalPages,
+  };
+}
+
 export function getPredictions(tokens, options = {}) {
-  const limit = Number.isInteger(options.limit) && options.limit > 0 ? options.limit : 12;
+  const limit = Number.isInteger(options.limit) && options.limit > 0 ? options.limit : 24;
   const customRules = options.customRules || {};
   const learnedTransitions = options.learnedTransitions || {};
   const customPeople = Array.isArray(options.customPeople) ? options.customPeople : [];
@@ -550,7 +815,9 @@ export function formatSentence(tokens) {
 
   let sentence = formattedWords.join(' ').replace(/\s+([?.!,])/g, '$1').trim();
   const firstWord = rawWords[0].toLowerCase();
-  if (!/[?.!]$/.test(sentence) && rawWords.length >= 2 && QUESTION_STARTERS.has(firstWord)) {
+  const firstTwoWords = rawWords.length >= 2 ? `${firstWord} ${rawWords[1].toLowerCase()}` : '';
+  const isQuestion = QUESTION_STARTERS.has(firstWord) || QUESTION_STARTER_PHRASES.has(firstTwoWords);
+  if (!/[?.!]$/.test(sentence) && rawWords.length >= 2 && isQuestion) {
     if (normalizeKey(sentence) !== 'what up doc') {
       sentence += '?';
     }
@@ -578,9 +845,14 @@ export const EN_UI = {
   speak: 'Speak', undo: 'Undo', clear: 'Clear',
   recent: 'Recent', type: 'Type', night: 'Night', edit: 'Edit',
   nextWords: 'Next Words', afterPrefix: 'After',
+  prevPage: 'Previous',
+  nextPage: 'More Choices',
+  pageLabel: 'Page {page} / {total}',
   testPhrase: 'Hello Momma, this voice is ready.',
   tabs: {
     starters: 'Home',
+    statements: 'Statements',
+    questions: 'Questions',
     urgent: 'Urgent',
     people: 'People',
     momma: 'Momma',
@@ -606,12 +878,14 @@ export function getLocalizedBoards(langCode = 'en', { customBoardWords = {}, cus
   const pack = langCode !== 'en' ? LANGUAGE_PACKS[langCode] : null;
 
   const baseBoards = {
-    starters: { label: ui.tabs.starters, items: pack ? pack.starters : CATEGORY_BOARDS.starters.items },
-    urgent:   { label: ui.tabs.urgent,   items: pack ? pack.urgent   : CATEGORY_BOARDS.urgent.items },
-    people:   { label: ui.tabs.people,   items: CATEGORY_BOARDS.people.items },
-    momma:    { label: ui.tabs.momma,    items: CATEGORY_BOARDS.momma.items },
-    tv:       { label: ui.tabs.tv,       items: pack ? pack.tv       : CATEGORY_BOARDS.tv.items },
-    replies:  { label: ui.tabs.replies,  items: pack ? pack.replies  : CATEGORY_BOARDS.replies.items },
+    starters:   { label: ui.tabs.starters,   items: pack ? pack.starters : CATEGORY_BOARDS.starters.items },
+    statements: { label: ui.tabs.statements, items: pack?.statements     || CATEGORY_BOARDS.statements.items },
+    questions:  { label: ui.tabs.questions,  items: pack?.questions      || CATEGORY_BOARDS.questions.items },
+    urgent:     { label: ui.tabs.urgent,     items: pack ? pack.urgent   : CATEGORY_BOARDS.urgent.items },
+    people:     { label: ui.tabs.people,     items: CATEGORY_BOARDS.people.items },
+    momma:      { label: ui.tabs.momma,      items: CATEGORY_BOARDS.momma.items },
+    tv:         { label: ui.tabs.tv,         items: pack ? pack.tv       : CATEGORY_BOARDS.tv.items },
+    replies:    { label: ui.tabs.replies,    items: pack ? pack.replies  : CATEGORY_BOARDS.replies.items },
   };
 
   const merged = {};
@@ -658,7 +932,7 @@ export function getLocalizedBoards(langCode = 'en', { customBoardWords = {}, cus
 export function getLocalizedPredictions(tokens, options = {}) {
   const langCode = options.lang || 'en';
   if (!langCode || langCode === 'en' || !LANGUAGE_PACKS[langCode]) {
-    const limit = Number.isInteger(options.limit) && options.limit > 0 ? options.limit : 12;
+    const limit = Number.isInteger(options.limit) && options.limit > 0 ? options.limit : 24;
     const cleanTokens = (Array.isArray(tokens) ? tokens : []).map(t => String(t || '').trim()).filter(Boolean);
     if (cleanTokens.length === 0) {
       const boards = getLocalizedBoards('en', options);
@@ -668,7 +942,7 @@ export function getLocalizedPredictions(tokens, options = {}) {
   }
 
   const pack = LANGUAGE_PACKS[langCode];
-  const limit = Number.isInteger(options.limit) && options.limit > 0 ? options.limit : 12;
+  const limit = Number.isInteger(options.limit) && options.limit > 0 ? options.limit : 24;
   const customRules = options.customRules || {};
   const learnedTransitions = options.learnedTransitions || {};
   const customPeople = Array.isArray(options.customPeople) ? options.customPeople : [];
