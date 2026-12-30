@@ -869,6 +869,117 @@ body.theme-night .topic-card-icon {
   display: none;
 }
 
+/* ── Caregiver Interface Level Selector (Settings Modal) ── */
+.support-level-group {
+  margin: 0;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.support-level-group legend {
+  padding: 0 6px;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.support-level-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 2px;
+  min-width: 0;
+}
+
+.support-level-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: 56px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1.5px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  cursor: pointer;
+  min-width: 0;
+  max-width: 100%;
+  transition: border-color 0.08s ease, background-color 0.08s ease, box-shadow 0.08s ease;
+}
+
+.support-level-option:hover {
+  border-color: var(--select-bg);
+}
+
+.support-level-option.is-selected,
+.support-level-option:has(input:checked) {
+  border-color: var(--select-border);
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--select-border);
+}
+
+.support-level-option:focus-within {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.support-level-option input[type="radio"] {
+  width: 22px;
+  height: 22px;
+  margin: 2px 0 0;
+  flex-shrink: 0;
+  accent-color: var(--select-bg);
+  cursor: pointer;
+}
+
+.support-level-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.support-level-title {
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--text);
+  overflow-wrap: break-word;
+}
+
+.support-level-desc {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--text-muted);
+  overflow-wrap: break-word;
+}
+
+.grid-cols-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.grid-cols-lock-pill {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1.5px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
 /* ── Caregiver Pin Favorite Topics (Settings Modal) ──── */
 .pinned-topics-group {
   padding: 12px;
@@ -2922,6 +3033,9 @@ body[data-support-level="essential"] #btn-inline-filter-clear,
 body[data-support-level="essential"] [data-inline-filter],
 body[data-support-level="essential"] .inline-filter-row,
 body[data-support-level="essential"] #sentence-filter-input,
+body[data-support-level="essential"] #speak-language-group,
+body[data-support-level="essential"] #pinned-topics-group,
+body[data-support-level="essential"] #grid-cols-select,
 body[data-support-level="standard"] #btn-search,
 body[data-support-level="standard"] #search-bar,
 body[data-support-level="standard"] #btn-history,
@@ -2929,7 +3043,10 @@ body[data-support-level="standard"] #btn-keyboard,
 body[data-support-level="standard"] #btn-preview-mode,
 body[data-support-level="standard"] #word-preview-bar,
 body[data-support-level="standard"] #btn-fullscreen,
-body[data-support-level="standard"] #btn-flip-langs {
+body[data-support-level="standard"] #btn-flip-langs,
+body[data-support-level="standard"] #speak-language-group,
+body[data-support-level="standard"] #pinned-topics-group,
+body[data-support-level="standard"] #grid-cols-row {
   display: none !important;
 }
 
@@ -2944,7 +3061,12 @@ body[data-support-level="standard"] #btn-flip-langs {
 #btn-keyboard[hidden],
 #btn-preview-mode[hidden],
 #btn-fullscreen[hidden],
-#btn-flip-langs[hidden] {
+#btn-flip-langs[hidden],
+#speak-language-group[hidden],
+#pinned-topics-group[hidden],
+#grid-cols-row[hidden],
+#grid-cols-select[hidden],
+#grid-cols-lock-pill[hidden] {
   display: none !important;
 }
 

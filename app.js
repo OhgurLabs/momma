@@ -483,7 +483,7 @@ function updateGridColsNote() {
     : 'full';
   const effective = getActiveCols();
   if (level === 'essential') {
-    note.textContent = `Essential level uses giant 1–2 column buttons (showing ${effective} ${effective === 1 ? 'column' : 'columns'})`;
+    note.textContent = `Essential level locks buttons to giant 1–2 columns (showing ${effective} ${effective === 1 ? 'column' : 'columns'}). Switch to Full for 1–10 columns.`;
   } else if (level === 'standard') {
     note.textContent = `Standard level uses smart auto sizing (showing ${effective} columns on this screen; switch to Full for 1–10 custom columns)`;
   } else if (pref === 'auto') {
@@ -1175,7 +1175,77 @@ function applySupportLevel() {
     if (typeof resetToFirstPage === 'function') resetToFirstPage();
   }
 
+  renderSupportLevelSettings(level);
   return level;
+}
+
+const SUPPORT_LEVEL_IDS = ['essential', 'standard', 'full'];
+
+function renderSupportLevelSettings(level = normalizeSupportLevel(prefs.supportLevel)) {
+  const normalized = normalizeSupportLevel(level);
+  const hasDoc = typeof document !== 'undefined';
+  const getEl = (id) => (hasDoc && typeof document.getElementById === 'function' ? document.getElementById(id) : null);
+
+  for (const id of SUPPORT_LEVEL_IDS) {
+    const radio = getEl(`support-level-${id}`);
+    if (radio) {
+      radio.checked = id === normalized;
+      const card = typeof radio.closest === 'function' ? radio.closest('.support-level-option') : null;
+      if (card?.classList) card.classList.toggle('is-selected', id === normalized);
+    }
+  }
+  if (hasDoc && typeof document.querySelectorAll === 'function') {
+    document.querySelectorAll('.support-level-option').forEach((card) => {
+      const input = typeof card.querySelector === 'function' ? card.querySelector('input[name="support-level"]') : null;
+      if (input && card.classList) {
+        card.classList.toggle('is-selected', input.value === normalized);
+      }
+    });
+  }
+
+  const isFull = normalized === 'full';
+  const isEssential = normalized === 'essential';
+
+  const speakLangGroup = getEl('speak-language-group');
+  if (speakLangGroup) speakLangGroup.hidden = !isFull;
+
+  const pinnedTopicsGroup = getEl('pinned-topics-group');
+  if (pinnedTopicsGroup) pinnedTopicsGroup.hidden = !isFull;
+
+  const gridColsRow = getEl('grid-cols-row');
+  if (gridColsRow) gridColsRow.hidden = normalized === 'standard';
+
+  const gridColsTitle = getEl('grid-cols-title');
+  if (gridColsTitle) {
+    gridColsTitle.textContent = isEssential
+      ? 'Button columns'
+      : 'Button columns (1–10, adapts to phone, Fold & tablet)';
+  }
+
+  const gridColsLockPill = getEl('grid-cols-lock-pill');
+  if (gridColsLockPill) {
+    gridColsLockPill.hidden = !isEssential;
+    gridColsLockPill.textContent = '1–2 cols';
+  }
+
+  const gridColsSelect = getEl('grid-cols-select');
+  if (gridColsSelect) {
+    gridColsSelect.hidden = !isFull;
+    gridColsSelect.disabled = !isFull;
+  }
+
+  if (typeof updateGridColsNote === 'function') {
+    updateGridColsNote();
+  }
+}
+
+function setSupportLevel(nextLevel) {
+  prefs.supportLevel = normalizeSupportLevel(nextLevel);
+  if (typeof resetToFirstPage === 'function') resetToFirstPage();
+  savePrefs();
+  applySupportLevel();
+  renderAll();
+  renderSupportLevelSettings(prefs.supportLevel);
 }
 
 // ── Rendering ──────────────────────────────────────────
@@ -2402,6 +2472,7 @@ function renderCaregiverLists() {
 }
 
 function openSettingsModal() {
+  renderSupportLevelSettings();
   renderLanguageSelect();
   renderSpeakLanguageSelect();
   document.getElementById('rate-slider').value = String(prefs.rate);
@@ -3082,7 +3153,17 @@ document.getElementById('nav-mode-select').addEventListener('change', (e) => {
   savePrefs();
   renderAll();
 });
+for (const levelId of SUPPORT_LEVEL_IDS) {
+  const levelRadio = document.getElementById(`support-level-${levelId}`);
+  if (levelRadio) {
+    levelRadio.addEventListener('change', (e) => {
+      if (e.target.checked) setSupportLevel(e.target.value);
+    });
+  }
+}
+
 document.getElementById('grid-cols-select').addEventListener('change', (e) => {
+  if (!isSupportFeatureEnabled('customCols')) return;
   prefs.cols = normalizeColsPref(e.target.value);
   resetToFirstPage();
   savePrefs();
@@ -3219,6 +3300,11 @@ document.getElementById('import-json-input').addEventListener('change', async (e
     renderCaregiverLists();
     renderQuickPeopleModal();
     renderAll();
+    if (typeof renderSupportLevelSettings === 'function') {
+      renderSupportLevelSettings();
+    }
+    const colsSelect = document.getElementById('grid-cols-select');
+    if (colsSelect) colsSelect.value = String(normalizeColsPref(prefs.cols));
     maybePrecacheUrgentPhrases();
     showToast('Backup restored');
   } catch {

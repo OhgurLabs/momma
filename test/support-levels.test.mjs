@@ -82,12 +82,23 @@ function createFakeElement(tag = 'div', id = '') {
     setAttribute(k, v) { attrs.set(k, String(v)); },
     getAttribute(k) { return attrs.get(k) ?? null; },
     removeAttribute(k) { attrs.delete(k); },
+    closest(selector) {
+      if (selector === '.support-level-option' && this._parentCard) return this._parentCard;
+      return null;
+    },
+    querySelector(selector) {
+      if (selector === 'input[name="support-level"]' && this._radioInput) return this._radioInput;
+      return null;
+    },
     append(...nodes) { this.children.push(...nodes); },
     appendChild(node) { this.children.push(node); return node; },
     addEventListener(type, fn) {
       const list = listeners.get(type) || [];
       list.push(fn);
       listeners.set(type, list);
+    },
+    dispatchEvent(type, extra = {}) {
+      for (const fn of (listeners.get(type) || [])) fn({ target: el, ...extra });
     },
     click() {
       for (const fn of (listeners.get('click') || [])) fn({ target: el });
@@ -140,6 +151,37 @@ function loadSupportLevelHarness({
   const elLblNextPage = register('lbl-next-page', 'span');
   const elPageIndicator = register('page-indicator', 'div');
   const elGridColsNote = register('grid-cols-note', 'div');
+  const elGridColsRow = register('grid-cols-row', 'div');
+  const elGridColsTitle = register('grid-cols-title', 'strong');
+  const elGridColsLockPill = register('grid-cols-lock-pill', 'span');
+  const elGridColsSelect = register('grid-cols-select', 'select');
+  const elSpeakLanguageGroup = register('speak-language-group', 'div');
+  const elPinnedTopicsGroup = register('pinned-topics-group', 'div');
+  const elRateSlider = register('rate-slider', 'input');
+  const elRateValue = register('rate-value', 'strong');
+  const elToggleSpeakTap = register('toggle-speak-tap', 'input');
+  const elNavModeSelect = register('nav-mode-select', 'select');
+  const elBtnExportJson = register('btn-export-json', 'button');
+  const elImportJsonInput = register('import-json-input', 'input');
+
+  const supportLevelRadios = {};
+  const supportLevelCards = [];
+  for (const levelId of ['essential', 'standard', 'full']) {
+    const card = createFakeElement('label');
+    card.className = 'support-level-option';
+    const radio = register(`support-level-${levelId}`, 'input');
+    radio.type = 'radio';
+    radio.name = 'support-level';
+    radio.value = levelId;
+    radio._parentCard = card;
+    card._radioInput = radio;
+    supportLevelRadios[levelId] = radio;
+    supportLevelCards.push(card);
+  }
+
+  let exportedBlob = null;
+  const toasts = [];
+  const anchorEl = { href: '', download: '', click() {} };
 
   const body = createFakeElement('body');
   const docEl = createFakeElement('html');
@@ -155,6 +197,17 @@ function loadSupportLevelHarness({
   );
   const applySupportSrc = extractSection(appJs, 'function applySupportLevel()', 'function renderSentenceBar()');
   const topicHelpersSrc = extractSection(appJs, 'const TOPIC_CARD_ICONS =', 'function renderAll()');
+  const openSettingsSrc = extractSection(appJs, 'function openSettingsModal()', '// ── Event Wiring');
+  const supportWireSrc = extractSection(
+    appJs,
+    'for (const levelId of SUPPORT_LEVEL_IDS)',
+    "document.getElementById('btn-add-person')"
+  );
+  const exportImportSrc = extractSection(
+    appJs,
+    "document.getElementById('btn-export-json').addEventListener('click'",
+    "document.querySelectorAll('[data-close-modal]')"
+  );
   const handleTileTapSrc = extractSection(appJs, 'function handleTileTap(', 'function handleSpeakSentence(');
   const handleUndoSrc = extractSection(appJs, 'function handleUndo()', 'function handleClear()');
   const shouldHighlightSrc = extractSection(appJs, 'function shouldHighlightBeforeAdd(', 'function handleTilePress(');
@@ -178,6 +231,13 @@ function loadSupportLevelHarness({
     window: win,
     navigator: { userAgent: 'Mozilla/5.0 (Linux; Android 14) Chrome/124.0', standalone: false },
     Date: { now: () => now },
+    Blob: class FakeBlob {
+      constructor(parts, opts) { this.text = parts.join(''); this.type = opts?.type || ''; }
+    },
+    URL: {
+      createObjectURL(blob) { exportedBlob = blob; return 'blob:fake-support-export'; },
+      revokeObjectURL() {},
+    },
     defaultPrefs: {
       lang: 'en',
       speakLang: 'same',
@@ -212,6 +272,7 @@ function loadSupportLevelHarness({
     selectedPreviewItem: null,
     lastTapKey: '',
     lastTapAt: 0,
+    lastDownloadError: '',
     elTabs,
     elGrid,
     elModeBadge,
@@ -257,6 +318,16 @@ function loadSupportLevelHarness({
     getPageSize: () => 12,
     renderPinnedTopicsSettings: () => {},
     renderSentenceBar: () => {},
+    renderLanguageSelect: () => {},
+    renderSpeakLanguageSelect: () => {},
+    renderVoiceSelect: () => {},
+    renderNeuralVoiceUI: () => {},
+    renderCaregiverLists: () => {},
+    renderQuickPeopleModal: () => {},
+    maybePrecacheUrgentPhrases: () => {},
+    updateVolumeUI: () => {},
+    openModal: (id) => { const m = els.get(id); if (m) m.hidden = false; },
+    showToast: (msg) => { toasts.push(msg); },
     resetToFirstPage() {
       sandbox.currentPage = 1;
       elGrid.scrollTop = 0;
@@ -281,9 +352,10 @@ function loadSupportLevelHarness({
       fullscreenEnabled: true,
       fullscreenElement: null,
       exitFullscreen() {},
-      createElement: (tag) => createFakeElement(tag),
+      createElement: (tag) => (tag === 'a' ? anchorEl : createFakeElement(tag)),
       getElementById: (id) => els.get(id) || null,
       querySelector: () => null,
+      querySelectorAll: (sel) => (sel === '.support-level-option' ? supportLevelCards : []),
     },
   };
 
@@ -292,7 +364,7 @@ function loadSupportLevelHarness({
 
   vm.createContext(sandbox);
   vm.runInContext(
-    `${normalizeSpeakLangSrc}\n${normalizePrefsSrc}\n${getTokenTextsSrc}\n${colsSrc}\n${fullscreenSrc}\n${applySupportSrc}\n${topicHelpersSrc}\n${handleTileTapSrc}\n${handleUndoSrc}\n${shouldHighlightSrc}`,
+    `${normalizeSpeakLangSrc}\n${normalizePrefsSrc}\n${getTokenTextsSrc}\n${colsSrc}\n${fullscreenSrc}\n${applySupportSrc}\n${topicHelpersSrc}\n${openSettingsSrc}\n${supportWireSrc}\n${exportImportSrc}\n${handleTileTapSrc}\n${handleUndoSrc}\n${shouldHighlightSrc}`,
     sandbox
   );
 
@@ -305,9 +377,22 @@ function loadSupportLevelHarness({
     docEl,
     els,
     spokenCalls,
+    toasts,
+    supportLevelRadios,
+    supportLevelCards,
     elTabs,
     elGrid,
     elGridColsNote,
+    elGridColsRow,
+    elGridColsTitle,
+    elGridColsLockPill,
+    elGridColsSelect,
+    elSpeakLanguageGroup,
+    elPinnedTopicsGroup,
+    elBtnExportJson,
+    elImportJsonInput,
+    localStorage,
+    getExportedJson: () => (exportedBlob ? JSON.parse(exportedBlob.text) : null),
     setLevel(level) {
       sandbox.prefs.supportLevel = sandbox.normalizeSupportLevel(level);
       sandbox.renderAll();
@@ -661,5 +746,236 @@ describe('Downgrade active state cleanup', () => {
     assert.equal(h.sandbox.activeTab, 'starters');
     assert.deepEqual(h.sandbox.tokenObjects.map(t => t.text), ['I']);
     assert.deepEqual(h.getTabIds(), ['starters', 'urgent', 'people']);
+  });
+});
+
+describe('Settings Interface Level selector, gating & backup persistence', () => {
+  it('places #support-level-group fieldset above #language-select in #modal-settings with 3 accessible radio cards', () => {
+    const settingsModal = extractSection(indexHtml, 'id="modal-settings"', '<div class="toast"');
+    const modalBody = extractSection(settingsModal, '<div class="modal-body">', '<footer class="settings-about">');
+    const fieldsetIdx = modalBody.indexOf('id="support-level-group"');
+    const langSelectIdx = modalBody.indexOf('id="language-select"');
+    assert.notEqual(fieldsetIdx, -1, '#support-level-group missing in #modal-settings .modal-body');
+    assert.notEqual(langSelectIdx, -1, '#language-select missing in #modal-settings .modal-body');
+    assert.ok(fieldsetIdx < langSelectIdx, '#support-level-group must appear above #language-select');
+
+    const fieldset = extractSection(modalBody, '<fieldset', '</fieldset>');
+    assert.match(fieldset, /id="support-level-group"/);
+    assert.match(fieldset, /<legend>\s*Interface Level\s*<\/legend>/);
+
+    for (const [val, label] of [
+      ['essential', 'Essential — Simplest'],
+      ['standard', 'Standard — Guided (Default)'],
+      ['full', 'Full — All Options'],
+    ]) {
+      assert.match(fieldset, new RegExp(`<label class="support-level-option" for="support-level-${val}">`));
+      assert.match(fieldset, new RegExp(`<input type="radio" id="support-level-${val}" name="support-level" value="${val}"`));
+      assert.ok(fieldset.includes(label), `Missing radio title: ${label}`);
+    }
+
+    const descMatches = fieldset.match(/class="support-level-desc">[^<]+<\/span>/g) || [];
+    assert.equal(descMatches.length, 3, 'Each level option must have a 1-line caregiver description');
+
+    assert.match(modalBody, /id="grid-cols-row"/);
+    assert.match(modalBody, /id="grid-cols-title"/);
+    assert.match(modalBody, /id="grid-cols-lock-pill"/);
+    assert.match(modalBody, /id="grid-cols-select"/);
+  });
+
+  it('styles #support-level-group cards for >=48px touch targets, theme tokens, selected/focus states, and Settings gating', () => {
+    assert.match(stylesCss, /\.support-level-option\s*\{[\s\S]*?min-height:\s*(?:48|49|5\d|6\d)px/);
+    assert.match(stylesCss, /\.support-level-option\.is-selected,\s*\.support-level-option:has\(input:checked\)/);
+    assert.match(stylesCss, /\.support-level-option:focus-within\s*\{[\s\S]*?outline:\s*3px solid var\(--focus\)/);
+    for (const sel of [
+      'body[data-support-level="essential"] #speak-language-group',
+      'body[data-support-level="essential"] #pinned-topics-group',
+      'body[data-support-level="essential"] #grid-cols-select',
+      'body[data-support-level="standard"] #speak-language-group',
+      'body[data-support-level="standard"] #pinned-topics-group',
+      'body[data-support-level="standard"] #grid-cols-row',
+      '#speak-language-group[hidden]',
+      '#pinned-topics-group[hidden]',
+      '#grid-cols-row[hidden]',
+      '#grid-cols-select[hidden]',
+      '#grid-cols-lock-pill[hidden]',
+    ]) {
+      assert.ok(stylesCss.includes(sel), `Missing Settings CSS guard: ${sel}`);
+    }
+    assert.doesNotMatch(stylesCss, /body\[data-support-level="(?:essential|standard|full)"\]\s+#support-level-group/);
+  });
+
+  it('syncs radios in openSettingsModal(), switches live, gates Full-only Settings controls, and preserves saved prefs', () => {
+    const richPrefs = {
+      supportLevel: 'full',
+      speakLang: 'es',
+      pinnedTopics: ['sports', 'food'],
+      cols: 6,
+      peopleList: ['Rosa', 'Devon'],
+      customBoardWords: { starters: [{ text: 'Ginger ale', speakText: 'I want ginger ale' }] },
+      customRules: { watch: ['Jeopardy', 'Basketball'] },
+      learnedTransitions: { water: { cold: 3 } },
+      history: [{ text: 'I need water', at: 1700000000000 }],
+    };
+    const h = loadSupportLevelHarness({ initialPrefs: richPrefs, width: 768, height: 820, translating: true });
+
+    h.sandbox.openSettingsModal();
+    assert.equal(h.supportLevelRadios.full.checked, true);
+    assert.equal(h.supportLevelRadios.standard.checked, false);
+    assert.equal(h.supportLevelRadios.essential.checked, false);
+    assert.equal(h.supportLevelCards[2].classList.contains('is-selected'), true);
+    assert.equal(h.elSpeakLanguageGroup.hidden, false);
+    assert.equal(h.elPinnedTopicsGroup.hidden, false);
+    assert.equal(h.elGridColsRow.hidden, false);
+    assert.equal(h.elGridColsLockPill.hidden, true);
+    assert.equal(h.elGridColsSelect.hidden, false);
+    assert.equal(h.elGridColsSelect.disabled, false);
+
+    // Switch live Full -> Essential via radio change listener
+    h.sandbox.searchOpen = true;
+    h.sandbox.previewMode = true;
+    h.sandbox.activeTab = 'sports';
+    h.supportLevelRadios.essential.checked = true;
+    h.supportLevelRadios.essential.dispatchEvent('change');
+
+    assert.equal(h.sandbox.prefs.supportLevel, 'essential');
+    assert.equal(JSON.parse(h.localStorage.getItem('momma-voice-state-v2')).supportLevel, 'essential');
+    assert.equal(h.body.dataset.supportLevel, 'essential');
+    assert.equal(h.sandbox.searchOpen, false);
+    assert.equal(h.sandbox.previewMode, false);
+    assert.equal(h.sandbox.activeTab, 'starters');
+    assert.deepEqual(h.getTabIds(), ['starters', 'urgent', 'people']);
+    assert.equal(h.elSpeakLanguageGroup.hidden, true);
+    assert.equal(h.elPinnedTopicsGroup.hidden, true);
+    assert.equal(h.elGridColsRow.hidden, false);
+    assert.equal(h.elGridColsLockPill.hidden, false);
+    assert.equal(h.elGridColsSelect.hidden, true);
+    assert.equal(h.elGridColsSelect.disabled, true);
+    assert.match(h.elGridColsNote.textContent, /1–2 column/);
+
+    // Attempted cols change while locked in Essential must NOT overwrite saved cols
+    h.elGridColsSelect.value = '2';
+    h.elGridColsSelect.dispatchEvent('change');
+    assert.equal(h.sandbox.prefs.cols, 6);
+
+    // Switch live Essential -> Standard via radio change listener
+    h.supportLevelRadios.standard.checked = true;
+    h.supportLevelRadios.standard.dispatchEvent('change');
+
+    assert.equal(h.sandbox.prefs.supportLevel, 'standard');
+    assert.equal(JSON.parse(h.localStorage.getItem('momma-voice-state-v2')).supportLevel, 'standard');
+    assert.equal(h.body.dataset.supportLevel, 'standard');
+    assert.deepEqual(h.getTabIds(), ['starters', 'urgent', 'people', 'momma']);
+    assert.equal(h.elSpeakLanguageGroup.hidden, true);
+    assert.equal(h.elPinnedTopicsGroup.hidden, true);
+    assert.equal(h.elGridColsRow.hidden, true);
+    assert.equal(h.elGridColsLockPill.hidden, true);
+    assert.equal(h.elGridColsSelect.hidden, true);
+    assert.equal(h.elGridColsSelect.disabled, true);
+
+    // Switch live Standard -> Full via radio change listener: everything restored intact
+    h.supportLevelRadios.full.checked = true;
+    h.supportLevelRadios.full.dispatchEvent('change');
+
+    assert.equal(h.sandbox.prefs.supportLevel, 'full');
+    assert.equal(h.body.dataset.supportLevel, 'full');
+    assert.equal(h.elSpeakLanguageGroup.hidden, false);
+    assert.equal(h.elPinnedTopicsGroup.hidden, false);
+    assert.equal(h.elGridColsRow.hidden, false);
+    assert.equal(h.elGridColsLockPill.hidden, true);
+    assert.equal(h.elGridColsSelect.hidden, false);
+    assert.equal(h.elGridColsSelect.disabled, false);
+    assert.equal(h.sandbox.prefs.speakLang, 'es');
+    assert.deepEqual(Array.from(h.sandbox.prefs.pinnedTopics), ['sports', 'food']);
+    assert.equal(h.sandbox.prefs.cols, 6);
+    assert.deepEqual(Array.from(h.sandbox.prefs.peopleList), ['Rosa', 'Devon']);
+    assert.deepEqual(JSON.parse(JSON.stringify(h.sandbox.prefs.customBoardWords)), richPrefs.customBoardWords);
+    assert.deepEqual(JSON.parse(JSON.stringify(h.sandbox.prefs.customRules)), richPrefs.customRules);
+    assert.deepEqual(JSON.parse(JSON.stringify(h.sandbox.prefs.learnedTransitions)), richPrefs.learnedTransitions);
+    assert.equal(h.sandbox.prefs.history.length, 1);
+  });
+
+  it('keeps all 4 Urgent tiles (Restroom, Get nurse, Pain, Water) 1-tap instant speak across all 3 levels', () => {
+    const h = loadSupportLevelHarness({ initialPrefs: { supportLevel: 'full' } });
+    const boards = getLocalizedBoards('en');
+    const urgentIds = ['urgent.restroom', 'urgent.nurse', 'urgent.pain', 'urgent.water'];
+
+    for (const level of ['essential', 'standard', 'full']) {
+      h.supportLevelRadios[level].checked = true;
+      h.supportLevelRadios[level].dispatchEvent('change');
+
+      for (const conceptId of urgentIds) {
+        const tile = boards.urgent.items.find(i => i.conceptId === conceptId);
+        assert.ok(tile, `Missing urgent tile ${conceptId}`);
+        assert.equal(tile.instantSpeak, true);
+        h.sandbox.tokenObjects = [];
+        h.spokenCalls.length = 0;
+        assert.equal(h.sandbox.shouldHighlightBeforeAdd(tile), false);
+        h.advanceClock(500);
+        h.sandbox.handleTileTap(tile);
+        assert.equal(h.spokenCalls.length, 1, `Expected instant speak for ${conceptId} at ${level}`);
+        assert.equal(h.spokenCalls[0].full, true);
+        assert.equal(h.spokenCalls[0].text, tile.speakText || tile.text);
+      }
+    }
+  });
+
+  it('round-trips prefs.supportLevel in momma-voice-state-v2 and JSON backup export/import, defaulting legacy backups to standard', async () => {
+    const h = loadSupportLevelHarness({
+      initialPrefs: {
+        supportLevel: 'essential',
+        speakLang: 'es',
+        pinnedTopics: ['comfort'],
+        cols: 5,
+        peopleList: ['Grandma', 'Nurse Lee'],
+        customBoardWords: { starters: [{ text: 'Warm tea', speakText: 'I would like warm tea' }] },
+        customRules: { eat: ['Soup', 'Toast'] },
+        learnedTransitions: { tea: { warm: 2 } },
+      },
+    });
+
+    // Export backup preserves supportLevel and all caregiver data
+    h.elBtnExportJson.click();
+    const exported = h.getExportedJson();
+    assert.ok(exported);
+    assert.equal(exported.supportLevel, 'essential');
+    assert.equal(exported.speakLang, 'es');
+    assert.deepEqual(exported.pinnedTopics, ['comfort']);
+    assert.equal(exported.cols, 5);
+    assert.deepEqual(exported.peopleList, ['Grandma', 'Nurse Lee']);
+    assert.deepEqual(exported.customBoardWords, { starters: [{ text: 'Warm tea', speakText: 'I would like warm tea' }] });
+
+    // Import Full backup -> switches radios, gating, storage, and keeps People/custom words
+    const fullBackup = { ...exported, supportLevel: 'full' };
+    h.elImportJsonInput.files = [{ text: async () => JSON.stringify(fullBackup) }];
+    await h.elImportJsonInput.dispatchEvent('change');
+    // wait microtasks for async handler
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(h.sandbox.prefs.supportLevel, 'full');
+    assert.equal(h.supportLevelRadios.full.checked, true);
+    assert.equal(h.elSpeakLanguageGroup.hidden, false);
+    assert.equal(h.elPinnedTopicsGroup.hidden, false);
+    assert.equal(h.elGridColsSelect.value, '5');
+    assert.equal(JSON.parse(h.localStorage.getItem('momma-voice-state-v2')).supportLevel, 'full');
+    assert.deepEqual(Array.from(h.sandbox.prefs.peopleList), ['Grandma', 'Nurse Lee']);
+    assert.deepEqual(JSON.parse(JSON.stringify(h.sandbox.prefs.customBoardWords)), fullBackup.customBoardWords);
+
+    // Import legacy backup omitting supportLevel -> defaults cleanly to standard without losing saved data
+    const legacyBackup = { ...exported };
+    delete legacyBackup.supportLevel;
+    h.elImportJsonInput.files = [{ text: async () => JSON.stringify(legacyBackup) }];
+    h.elImportJsonInput.dispatchEvent('change');
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(h.sandbox.prefs.supportLevel, 'standard');
+    assert.equal(h.supportLevelRadios.standard.checked, true);
+    assert.equal(h.body.dataset.supportLevel, 'standard');
+    assert.equal(h.elSpeakLanguageGroup.hidden, true);
+    assert.equal(h.elPinnedTopicsGroup.hidden, true);
+    assert.equal(h.elGridColsRow.hidden, true);
+    assert.equal(JSON.parse(h.localStorage.getItem('momma-voice-state-v2')).supportLevel, 'standard');
+    assert.deepEqual(Array.from(h.sandbox.prefs.peopleList), ['Grandma', 'Nurse Lee']);
+    assert.deepEqual(JSON.parse(JSON.stringify(h.sandbox.prefs.customBoardWords)), exported.customBoardWords);
+    assert.equal(h.sandbox.prefs.speakLang, 'es');
+    assert.deepEqual(Array.from(h.sandbox.prefs.pinnedTopics), ['comfort']);
+    assert.equal(h.sandbox.prefs.cols, 5);
   });
 });
