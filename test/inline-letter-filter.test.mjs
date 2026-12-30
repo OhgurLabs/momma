@@ -679,3 +679,88 @@ describe('app.js inline letter filter behavioral tests', () => {
     assert.equal(selected.length, 1);
   });
 });
+
+describe('A–Z chooser collapse through 820px and shared 1-tap searchQuery', () => {
+  it('hides stacked #search-bar chrome at max-width 820px without hiding #inline-letter-input', () => {
+    const foldChooser = extractSection(
+      stylesCss,
+      '@media (max-width: 820px)',
+      '/* Phone: optional A–Z chooser is one letter-scroller row'
+    );
+    assert.match(
+      foldChooser,
+      /#search-bar \.search-input-row,\s*#search-bar \.search-letter-groups \{\s*display:\s*none;/
+    );
+    assert.doesNotMatch(foldChooser, /#inline-letter-input/);
+    assert.doesNotMatch(foldChooser, /\.search-letter-scroller\s*\{[^}]*display:\s*none/);
+    assert.doesNotMatch(foldChooser, /\.search-ctrl-btn\s*\{[^}]*display:\s*none/);
+    assert.doesNotMatch(foldChooser, /\.letter-scroll-btn\s*\{[^}]*display:\s*none/);
+  });
+
+  it('letter taps and #word-search-input write the same searchQuery as #inline-letter-input, and tiles add in 1 tap unless Preview', () => {
+    const letterTap = extractSection(appJs, "b.addEventListener('click', () => {", 'if (elSearchLetterGroups)');
+    assert.match(letterTap, /onSearchQueryInput\(searchQuery \+ nextChar\)/);
+
+    const searchInput = extractSection(
+      appJs,
+      "elSearchInput?.addEventListener('input'",
+      "elInlineLetterInput?.addEventListener('input'"
+    );
+    assert.match(searchInput, /onSearchQueryInput\(elSearchInput\.value \|\| ''\)/);
+
+    const inlineInput = extractSection(
+      appJs,
+      "elInlineLetterInput?.addEventListener('input'",
+      "elInlineLetterInput?.addEventListener('keydown'"
+    );
+    assert.match(inlineInput, /onSearchQueryInput\(elInlineLetterInput\.value \|\| ''\)/);
+
+    const sync = extractSection(appJs, 'function syncSearchInputs()', 'function clearSearchQueryAndInputs()');
+    assert.match(sync, /elSearchInput\.value = value/);
+    assert.match(sync, /elInlineLetterInput\.value = value/);
+
+    const onInput = extractSection(appJs, 'function onSearchQueryInput(', 'function handleTileTap(');
+    assert.match(onInput, /searchQuery = String\(nextValue/);
+    assert.match(onInput, /syncSearchInputs\(\)/);
+
+    const highlight = extractSection(appJs, 'function shouldHighlightBeforeAdd(item)', 'function handleTilePress(');
+    assert.match(highlight, /return Boolean\(previewMode\)/);
+    assert.doesNotMatch(highlight, /searchOpen\s*\|\|\s*previewMode/);
+
+    const press = extractSection(appJs, 'function handleTilePress(item)', 'function renderWordPreview(');
+    assert.match(press, /if \(!shouldHighlightBeforeAdd\(item\)\) \{\s*handleTileTap\(item\);/);
+
+    const shared = loadInlineFilterHarness({ supportLevel: 'full', previewMode: false, withWordPreview: true });
+    shared.sandbox.onSearchQueryInput('e');
+    assert.equal(shared.getSearchQuery(), 'e');
+    assert.equal(shared.elSearchInput.value, 'e');
+    assert.equal(shared.elInlineLetterInput.value, 'e');
+    assert.equal(shared.elBtnInlineFilterClear.hidden, false);
+    assert.equal(shared.sandbox.shouldHighlightBeforeAdd({ text: 'eat', role: 'next' }), false);
+    assert.equal(shared.elWordPreviewBar.hidden, true);
+    assert.equal(shared.elSearchBar.hidden, true);
+
+    const eatIdx = shared.getTileLabels().findIndex(l => l.toLowerCase() === 'eat' || l.toLowerCase() === 'email' || l.toLowerCase() === 'everyone');
+    assert.ok(eatIdx !== -1, `Expected an e-word tile, got ${shared.getTileLabels().slice(0, 8).join(', ')}`);
+    const added = shared.getTileLabels()[eatIdx];
+    shared.tapTileAt(eatIdx);
+    assert.deepEqual(shared.getTokenTexts(), [added]);
+    assert.equal(shared.getSearchQuery(), '');
+    assert.equal(shared.elInlineLetterInput.value, '');
+    assert.equal(shared.elSearchInput.value, '');
+    assert.equal(shared.elWordPreviewBar.hidden, true);
+
+    const preview = loadInlineFilterHarness({ supportLevel: 'full', previewMode: true, withWordPreview: true });
+    preview.sandbox.onSearchQueryInput('ma');
+    assert.equal(preview.elSearchInput.value, 'ma');
+    assert.equal(preview.elInlineLetterInput.value, 'ma');
+    assert.equal(preview.sandbox.shouldHighlightBeforeAdd({ text: 'make', role: 'next' }), true);
+    const makeIdx = preview.getTileLabels().findIndex(l => l.toLowerCase() === 'make');
+    assert.ok(makeIdx !== -1);
+    preview.tapTileAt(makeIdx);
+    assert.deepEqual(preview.getTokenTexts(), []);
+    assert.equal(preview.getSearchQuery(), 'ma');
+    assert.equal(preview.elWordPreviewBar.hidden, false);
+    assert.equal(preview.bodyClassList.contains('has-word-preview'), true);
+  });
+});

@@ -3114,6 +3114,15 @@ body.has-word-preview .tile-grid:not(.is-topics-hub) {
   }
 }
 
+/* Phone + Z Fold (768×820): hide the stacked Find row and A–I / J–R / S–Z strip.
+   Keep the large letter scroller plus ⌫ / Done. Do not hide #inline-letter-input. */
+@media (max-width: 820px) {
+  #search-bar .search-input-row,
+  #search-bar .search-letter-groups {
+    display: none;
+  }
+}
+
 /* Phone: optional A–Z chooser is one letter-scroller row (⌫ / Done live in the scroller). */
 @media (max-width: 720px) {
   #search-bar .search-input-row,
