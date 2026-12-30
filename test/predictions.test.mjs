@@ -3424,4 +3424,38 @@ describe('Expanded 24-Tile Replies Board & 12-Language Parity', () => {
       assert.notEqual(composed, 'Nicht noch', `Ungrammatical German word order: "${composed}"`);
     }
   });
+
+  it('strips trailing ellipsis from reply.not starter chains and keeps reply.not reverse lookups across all 12 languages', () => {
+    for (const { code } of SUPPORTED_LANGUAGES) {
+      const items = getLocalizedBoards(code).replies.items;
+      const notTile = items.find(t => t.conceptId === 'reply.not');
+      const noTile = items.find(t => t.conceptId === 'reply.no');
+      assert.ok(notTile && noTile, `Missing reply.not or reply.no in ${code}`);
+
+      const solo = formatLocalizedSentence([notTile.text], code);
+      assert.equal(solo.includes('…'), false, `Solo reply.not in ${code} kept ellipsis: "${solo}"`);
+
+      const preds = getLocalizedPredictions([notTile.text], { lang: code });
+      for (const pred of preds) {
+        const sentence = formatLocalizedSentence([notTile.text, pred.text], code);
+        assert.equal(
+          sentence.includes('…'),
+          false,
+          `Ellipsis leaked into ${code} reply.not chain "${sentence}"`,
+        );
+      }
+
+      // reply.no must never be hijacked by reply.not's speakText
+      assert.equal(lookupConceptIdForText(noTile.text, code), 'reply.no', `${code} reply.no lookup mismatch`);
+      assert.equal(lookupConceptIdForText(notTile.text, code), 'reply.not', `${code} reply.not lookup mismatch`);
+    }
+
+    assert.equal(lookupConceptIdForText('not', 'en'), 'reply.not');
+    assert.equal(formatSentence(['Not…', 'right', 'now']), 'Not right now');
+    assert.equal(formatLocalizedSentence(['No…', 'ahora mismo'], 'es'), 'No ahora mismo');
+    assert.equal(formatLocalizedSentence(['नहीं…', 'अभी'], 'hi'), 'नहीं अभी');
+    assert.equal(formatLocalizedSentence(['Não…', 'agora'], 'pt'), 'Não agora');
+    assert.equal(formatLocalizedSentence(['いいえ…', '今は'], 'ja'), 'いいえ今は');
+    assert.equal(formatLocalizedSentence(['Ոչ…', 'հիմա'], 'hy'), 'Ոչ հիմա');
+  });
 });

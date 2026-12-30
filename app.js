@@ -653,7 +653,7 @@ function maybePrecacheUrgentPhrases() {
 }
 
 function speakText(text, { isFullSentence = false, lang = prefs.lang } = {}) {
-  const clean = String(text || '').trim();
+  const clean = String(text || '').trim().replace(/…+$/g, '').trim();
   if (!clean) return;
   const targetLang = SUPPORTED_LANGUAGES.some(l => l.code === lang) ? lang : prefs.lang;
   const engine = normalizeEngine(prefs.voiceEngine);
