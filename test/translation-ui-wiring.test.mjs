@@ -50,6 +50,7 @@ describe('index.html Two-Way Translation UI contract', () => {
       noteMatch[1].trim(),
       'Built-in hospital phrases translate offline via verified phrase pairs. Not a substitute for a certified medical interpreter for consent or complex medical decisions.'
     );
+    assert.match(settingsModal, /<label\s+for="language-select"[^>]*>Display Language \(12 World Languages\)<\/label>/);
   });
 
   it('adds #btn-flip-langs hidden by default in the header', () => {
@@ -222,6 +223,23 @@ describe('app.js Two-Way Translation wiring & speech routing', () => {
     const customWord = translateTokens([{ text: 'tamales', isCustom: true }], 'en');
     assert.equal(customWord.translatedSentence, 'Tamales');
     assert.equal(customWord.hasUntranslated, true);
+
+    // Portuguese momma board has zero English leaks and translates cleanly pt <-> en
+    const ptMomma = getLocalizedBoards('pt').momma.items;
+    assert.equal(ptMomma.length, 15);
+    assert.ok(ptMomma.every(item => typeof item.conceptId === 'string' && item.conceptId.length > 0));
+    const ptPain = ptMomma.find(item => item.conceptId === 'urgent.pain');
+    assert.equal(ptPain.text, 'Dor');
+    assert.deepEqual(translateTokens([ptPain], 'en'), {
+      translatedSentence: 'I am in pain',
+      hasUntranslated: false,
+      targetLangCode: 'en',
+    });
+
+    // speak-language-select updates OS voice picker and neural voice UI for getEffectiveSpeakLang()
+    const speakLangHandler = extractSection(appJs, "getElementById('speak-language-select').addEventListener('change'", "getElementById('language-select')");
+    assert.match(speakLangHandler, /renderVoiceSelect\(\)/);
+    assert.match(speakLangHandler, /renderNeuralVoiceUI\(\)/);
   });
 });
 

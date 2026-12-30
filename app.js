@@ -181,6 +181,8 @@ let currentPage = 1;
 let allVoices = [];
 let lastTapKey = '';
 let lastTapAt = 0;
+let lastMissingVoiceToastKey = '';
+let lastMissingVoiceToastAt = 0;
 let activeUtterance = null;
 let speakPulseTimeout = null;
 let isDownloadingVoice = false;
@@ -291,41 +293,103 @@ function showToast(msg) {
 }
 
 // ── Voices & Language-Aware Speech Synthesis ───────────
+function normalizeBcp47(tag) {
+  return String(tag || '').trim().toLowerCase().replace(/_/g, '-');
+}
+
+function matchesLangPrefix(voiceLang, langCode) {
+  const norm = normalizeBcp47(voiceLang);
+  const prefix = normalizeBcp47(langCode).split('-')[0];
+  if (!norm || !prefix) return false;
+  return norm === prefix || norm.startsWith(`${prefix}-`);
+}
+
+function sortVoicesForLocale(voices, meta) {
+  const preferredLocale = normalizeBcp47(meta.bcp47);
+  const code = normalizeBcp47(meta.code);
+  return [...voices].sort((a, b) => {
+    const aLoc = normalizeBcp47(a?.lang);
+    const bLoc = normalizeBcp47(b?.lang);
+    const rank = (loc) => {
+      if (loc === preferredLocale) return 0;
+      if (loc === code) return 1;
+      if (code === 'pt' && loc === 'pt-pt') return 2;
+      return 3;
+    };
+    const rDiff = rank(aLoc) - rank(bLoc);
+    if (rDiff !== 0) return rDiff;
+    const aLocal = a?.localService ? 0 : 1;
+    const bLocal = b?.localService ? 0 : 1;
+    if (aLocal !== bLocal) return aLocal - bLocal;
+    return String(a?.name || '').localeCompare(String(b?.name || ''));
+  });
+}
+
+function getMatchingOSVoices(langCode = getEffectiveSpeakLang()) {
+  const meta = getLanguageMeta(langCode);
+  return allVoices.filter(v => matchesLangPrefix(v?.lang, meta.code));
+}
+
+function hasMissingOSVoice(langCode = getEffectiveSpeakLang()) {
+  if (window.MommaNativeTTS && typeof window.MommaNativeTTS.speak === 'function') {
+    return false;
+  }
+  if (!('speechSynthesis' in window) || allVoices.length === 0) {
+    return false;
+  }
+  return getMatchingOSVoices(langCode).length === 0;
+}
+
+function hasCachedNeuralVoiceForLang(langCode = getEffectiveSpeakLang()) {
+  const engine = normalizeEngine(prefs.voiceEngine);
+  if (engine === 'os') return false;
+  const voiceId = getSelectedNeuralVoiceId(engine, langCode);
+  return Boolean(voiceId && neuralTTS.isVoiceCached(engine, voiceId));
+}
+
+function maybeToastMissingOSVoice(langCode) {
+  if (!hasMissingOSVoice(langCode) || hasCachedNeuralVoiceForLang(langCode)) return;
+  const now = Date.now();
+  if (lastMissingVoiceToastKey === langCode && (now - lastMissingVoiceToastAt) < 8000) return;
+  lastMissingVoiceToastKey = langCode;
+  lastMissingVoiceToastAt = now;
+  const meta = getLanguageMeta(langCode);
+  showToast(`No built-in ${meta.name} voice — try Two-Way Translation Mode`);
+}
+
 function loadVoices() {
   if (!('speechSynthesis' in window)) return;
   const list = window.speechSynthesis.getVoices() || [];
   if (list.length > 0) {
     allVoices = list;
-    renderVoiceSelect();
   }
+  renderVoiceSelect();
 }
 
-function getVoicesForCurrentLang() {
-  const meta = getLanguageMeta(prefs.lang);
-  const langPrefix = meta.code.toLowerCase();
-  const matched = allVoices.filter(v => (v.lang || '').toLowerCase().startsWith(langPrefix));
-  return matched.length > 0 ? matched : allVoices;
-}
-
-function pickBestLocalVoice(langCode = prefs.lang) {
-  if (!allVoices.length) loadVoices();
+function getVoicesForCurrentLang(langCode = getEffectiveSpeakLang()) {
   const meta = getLanguageMeta(langCode);
-  const prefix = meta.code.toLowerCase();
-  if (prefs.voiceName) {
-    const exact = allVoices.find(v => v.name === prefs.voiceName);
-    if (exact && (exact.lang || '').toLowerCase().startsWith(prefix)) return exact;
-  }
-  const localLang = allVoices.filter(v => v.localService && (v.lang || '').toLowerCase().startsWith(prefix));
-  if (localLang.length > 0) {
-    const exactLocale = localLang.find(v => (v.lang || '').toLowerCase().replace('_', '-') === meta.bcp47.toLowerCase());
-    return exactLocale || localLang[0];
-  }
-  const anyLang = allVoices.filter(v => (v.lang || '').toLowerCase().startsWith(prefix));
-  if (anyLang.length > 0) return anyLang[0];
-  return null;
+  const matched = getMatchingOSVoices(langCode);
+  return matched.length > 0 ? sortVoicesForLocale(matched, meta) : allVoices;
 }
 
-function speakWithOS(text, { lang = prefs.lang, rate = prefs.rate, volume = prefs.volume, isFullSentence = false } = {}) {
+function pickBestLocalVoice(langCode = getEffectiveSpeakLang()) {
+  if (!allVoices.length && 'speechSynthesis' in window) {
+    const list = window.speechSynthesis.getVoices() || [];
+    if (list.length > 0) allVoices = list;
+  }
+  const meta = getLanguageMeta(langCode);
+  const matched = getMatchingOSVoices(langCode);
+  if (matched.length === 0) return null;
+  if (prefs.voiceName) {
+    const exact = matched.find(v => v.name === prefs.voiceName);
+    if (exact) return exact;
+  }
+  const localMatched = matched.filter(v => v.localService);
+  const pool = localMatched.length > 0 ? localMatched : matched;
+  return sortVoicesForLocale(pool, meta)[0] || null;
+}
+
+function speakWithOS(text, { lang = getEffectiveSpeakLang(), rate = prefs.rate, volume = prefs.volume, isFullSentence = false } = {}) {
   const clean = String(text || '').trim();
   if (!clean) return;
   const meta = getLanguageMeta(lang);
@@ -359,7 +423,11 @@ function speakWithOS(text, { lang = prefs.lang, rate = prefs.rate, volume = pref
     utter.pitch = 1.0;
     utter.volume = effectiveVolume;
     const chosen = pickBestLocalVoice(lang);
-    if (chosen) utter.voice = chosen;
+    if (chosen) {
+      utter.voice = chosen;
+    } else if (allVoices.length > 0) {
+      maybeToastMissingOSVoice(lang);
+    }
 
     activeUtterance = utter;
     clearTimeout(speakPulseTimeout);
@@ -377,7 +445,11 @@ function speakWithOS(text, { lang = prefs.lang, rate = prefs.rate, volume = pref
       if (activeUtterance === utter) activeUtterance = null;
       pulseSpeakButton(false);
       if (ev && ev.error && ev.error !== 'interrupted' && ev.error !== 'canceled') {
-        showToast('Check phone volume & open in Chrome/Safari');
+        if (!chosen && allVoices.length > 0) {
+          maybeToastMissingOSVoice(lang);
+        } else {
+          showToast('Check phone volume & open in Chrome/Safari');
+        }
       }
     };
 
@@ -876,18 +948,43 @@ function renderSpeakLanguageSelect() {
   }
 }
 
+function renderMissingOsVoiceNotice() {
+  const notice = document.getElementById('missing-os-voice-notice');
+  if (!notice) return;
+  const speakLang = getEffectiveSpeakLang();
+  const shouldShow = hasMissingOSVoice(speakLang) && !hasCachedNeuralVoiceForLang(speakLang);
+  notice.hidden = !shouldShow;
+  if (!shouldShow) {
+    notice.textContent = '';
+    return;
+  }
+  const meta = getLanguageMeta(speakLang);
+  const hasNeural = getNeuralVoicesForLang('kokoro', speakLang).length > 0
+    || getNeuralVoicesForLang('piper', speakLang).length > 0;
+  if (hasNeural) {
+    notice.textContent = `No built-in ${meta.name} voice was found on this device. You can download a Neural Voice above or turn on Two-Way Translation Mode to speak in English (or another installed language). On-screen buttons continue to work normally.`;
+  } else {
+    notice.textContent = `No built-in ${meta.name} voice was found on this device, and no offline neural voice is available for ${meta.name} yet. Tip: Use Two-Way Translation Mode — keep ${meta.name} on screen for the patient and set Speak / Listener Language to English (or another language with a voice) so the nurse or clinician can hear it aloud.`;
+  }
+}
+
 function renderVoiceSelect() {
   const sel = document.getElementById('voice-select');
   if (!sel) return;
-  const meta = getLanguageMeta(prefs.lang);
-  sel.innerHTML = `<option value="">Automatic (${meta.name} On-Device Voice)</option>`;
-  for (const v of getVoicesForCurrentLang()) {
+  const speakLang = getEffectiveSpeakLang();
+  const meta = getLanguageMeta(speakLang);
+  const matched = getMatchingOSVoices(speakLang);
+  sel.innerHTML = `<option value="">${matched.length === 0 && allVoices.length > 0
+    ? `Automatic (No built-in ${meta.name} voice found)`
+    : `Automatic (${meta.name} On-Device Voice)`}</option>`;
+  for (const v of getVoicesForCurrentLang(speakLang)) {
     const opt = document.createElement('option');
     opt.value = v.name;
     opt.textContent = `${v.name} (${v.lang})${v.localService ? '' : ' • Online'}`;
     if (v.name === prefs.voiceName) opt.selected = true;
     sel.appendChild(opt);
   }
+  renderMissingOsVoiceNotice();
 }
 
 function updateDownloadProgressUI({ percent = 0, loadedBytes = 0, totalBytes = 0, text = '' } = {}) {
@@ -920,12 +1017,16 @@ function renderNeuralVoiceUI() {
 
   if (engine === 'os') {
     if (progressWrap && !isDownloadingVoice) progressWrap.hidden = true;
+    renderMissingOsVoiceNotice();
     return;
   }
 
-  const meta = getLanguageMeta(prefs.lang);
-  const voices = getNeuralVoicesForLang(engine, prefs.lang);
-  const selectedVoiceId = getSelectedNeuralVoiceId(engine, prefs.lang);
+  const speakLang = getEffectiveSpeakLang();
+  const meta = getLanguageMeta(speakLang);
+  const voices = getNeuralVoicesForLang(engine, speakLang);
+  const otherEngine = engine === 'kokoro' ? 'piper' : 'kokoro';
+  const otherHasVoice = getNeuralVoicesForLang(otherEngine, speakLang).length > 0;
+  const selectedVoiceId = getSelectedNeuralVoiceId(engine, speakLang);
   if (selectedVoiceId) setSelectedNeuralVoiceId(engine, selectedVoiceId);
 
   if (voiceSel) {
@@ -933,7 +1034,9 @@ function renderNeuralVoiceUI() {
     if (voices.length === 0) {
       const opt = document.createElement('option');
       opt.value = '';
-      opt.textContent = `No ${engine === 'kokoro' ? 'Kokoro' : 'Piper'} voice for ${meta.name} — try ${engine === 'kokoro' ? 'Piper' : 'Built-in Phone Voice'}`;
+      opt.textContent = otherHasVoice
+        ? `No ${engine === 'kokoro' ? 'Kokoro' : 'Piper'} voice for ${meta.name} — try ${otherEngine === 'kokoro' ? 'Kokoro' : 'Piper'}`
+        : `No offline neural voice available for ${meta.name} yet — try Two-Way Translation Mode`;
       voiceSel.appendChild(opt);
       voiceSel.disabled = true;
     } else {
@@ -995,6 +1098,7 @@ function renderNeuralVoiceUI() {
   if (progressWrap && !isDownloadingVoice && !lastDownloadError) {
     progressWrap.hidden = true;
   }
+  renderMissingOsVoiceNotice();
 }
 
 function resolveHistoryReplay(entry) {
@@ -1493,7 +1597,11 @@ document.getElementById('btn-settings').addEventListener('click', openSettingsMo
 
 document.getElementById('speak-language-select').addEventListener('change', (e) => {
   prefs.speakLang = normalizeSpeakLang(e.target.value);
+  prefs.voiceName = '';
+  lastDownloadError = '';
   savePrefs();
+  renderVoiceSelect();
+  renderNeuralVoiceUI();
   renderAll();
   maybePrecacheUrgentPhrases();
   if (isTranslationActive()) {
@@ -1559,7 +1667,7 @@ document.getElementById('voice-engine-select').addEventListener('change', (e) =>
   prefs.voiceEngine = nextEngine;
   lastDownloadError = '';
   if (nextEngine !== 'os') {
-    const voiceId = getSelectedNeuralVoiceId(nextEngine, prefs.lang);
+    const voiceId = getSelectedNeuralVoiceId(nextEngine, getEffectiveSpeakLang());
     if (voiceId) setSelectedNeuralVoiceId(nextEngine, voiceId);
   }
   savePrefs();
@@ -1594,7 +1702,7 @@ document.getElementById('btn-download-voice').addEventListener('click', async ()
     await neuralTTS.downloadAndEnableVoice({
       engine,
       voiceId,
-      lang: prefs.lang,
+      lang: getEffectiveSpeakLang(),
       onProgress: (info) => {
         updateDownloadProgressUI({
           percent: info.percent,
@@ -1626,7 +1734,7 @@ document.getElementById('btn-remove-voice').addEventListener('click', async () =
   const selectedVoiceId = voiceSel ? voiceSel.value : '';
   if (engine === 'os' || isDownloadingVoice) return;
 
-  const activeVoiceBefore = getSelectedNeuralVoiceId(engine, prefs.lang);
+  const activeVoiceBefore = getSelectedNeuralVoiceId(engine, getEffectiveSpeakLang());
   const targetVoiceId = engine === 'piper' && selectedVoiceId && neuralTTS.isVoiceCached('piper', selectedVoiceId)
     ? selectedVoiceId
     : null;
@@ -1724,8 +1832,9 @@ document.getElementById('btn-add-rule').addEventListener('click', () => {
 });
 
 document.getElementById('btn-test-speech').addEventListener('click', () => {
-  const ui = getUiStrings(prefs.lang);
-  speakText(ui.testPhrase, { isFullSentence: true });
+  const speakLang = getEffectiveSpeakLang();
+  const ui = getUiStrings(speakLang);
+  speakText(ui.testPhrase, { isFullSentence: true, lang: speakLang });
 });
 
 document.getElementById('volume-slider').addEventListener('input', (e) => {
