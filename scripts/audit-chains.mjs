@@ -35,7 +35,7 @@ export const VISUAL_VIEWPORTS = [
 ];
 
 export const VISUAL_AUDIT_CHAINS = [
-  // All 11 target adult chains across Home, Statements, Questions, Momma
+  // All 18 target adult chains across Home, Statements, Questions, Momma
   { id: 'you_are_going_to_be_okay', category: 'target_adult', board: 'starters', steps: ['You', 'are', 'going to', 'be', 'okay'], captureSteps: [2], label: 'You → are → going to → be → okay' },
   { id: 'you_are_the_best', category: 'target_adult', board: 'starters', steps: ['You', 'are', 'the best', 'thank you'], captureSteps: [], label: 'You → are → the best → thank you' },
   { id: 'i_want_to_call_dad_tonight', category: 'target_adult', board: 'statements', steps: ['I', 'want', 'to', 'call', 'Dad', 'tonight'], captureSteps: [], label: 'I → want → to → call → Dad → tonight' },
@@ -47,6 +47,12 @@ export const VISUAL_AUDIT_CHAINS = [
   { id: 'check_on_dad_tonight_please', category: 'target_adult', board: 'momma', steps: ['Check on', 'Dad', 'tonight', 'please'], captureSteps: [], label: 'Check on → Dad → tonight → please' },
   { id: 'what_did_the_doctor_say', category: 'target_adult', board: 'questions', steps: ['What', 'did', 'the', 'doctor', 'say'], captureSteps: [4], label: 'What → did → the → doctor → say' },
   { id: 'she_is_coming_back_soon', category: 'target_adult', board: 'statements', steps: ['She', 'is', 'coming', 'back', 'soon'], captureSteps: [], label: 'She → is → coming → back → soon' },
+  { id: 'how_is_your_dad_doing', category: 'target_adult', board: 'starters', steps: ['How', 'is', 'your', 'dad', 'doing'], captureSteps: [3], label: 'How → is → your → dad → doing' },
+  { id: 'how_are_you_doing_today', category: 'target_adult', board: 'questions', steps: ['How', 'are', 'you', 'doing', 'today'], captureSteps: [3], label: 'How → are → you → doing → today' },
+  { id: 'are_my_glasses_here', category: 'target_adult', board: 'starters', steps: ['Are', 'my', 'glasses', 'here'], captureSteps: [2], label: 'Are → my → glasses → here' },
+  { id: 'are_you_coming_back_tomorrow', category: 'target_adult', board: 'questions', steps: ['Are', 'you', 'coming', 'back', 'tomorrow'], captureSteps: [3], label: 'Are → you → coming → back → tomorrow' },
+  { id: 'is_your_family_okay', category: 'target_adult', board: 'starters', steps: ['Is', 'your', 'family', 'okay'], captureSteps: [2], label: 'Is → your → family → okay' },
+  { id: 'do_you_know_when_the_doctor', category: 'target_adult', board: 'starters', steps: ['Do', 'you', 'know', 'when', 'the doctor'], captureSteps: [4], label: 'Do → you → know → when → the doctor' },
   // Object-pronoun guard & cross-tab chain
   { id: 'i_want_to_tell_you_something', category: 'object_pronoun', board: 'statements', steps: ['I', 'want', 'to', 'tell', 'you', 'something'], captureSteps: [5], label: 'I → want → to → tell → you → something' },
   // Declarative Subject + Copula / Modal / Have chains
@@ -167,6 +173,12 @@ export const TARGET_ADULT_CHAINS = [
   { steps: ['What', 'did', 'the', 'doctor', 'say'], expected: 'What did the doctor say?', board: 'questions' },
   { steps: ['She', 'is', 'coming', 'back', 'soon'], expected: 'She is coming back soon', board: 'statements' },
   { steps: ['I', 'want', 'to', 'tell', 'you', 'something'], expected: 'I want to tell you something', board: 'statements' },
+  { steps: ['How', 'is', 'your', 'dad', 'doing'], expected: 'How is your dad doing?', board: 'starters' },
+  { steps: ['How', 'are', 'you', 'doing', 'today'], expected: 'How are you doing today?', board: 'questions' },
+  { steps: ['Are', 'my', 'glasses', 'here'], expected: 'Are my glasses here?', board: 'starters' },
+  { steps: ['Are', 'you', 'coming', 'back', 'tomorrow'], expected: 'Are you coming back tomorrow?', board: 'questions' },
+  { steps: ['Is', 'your', 'family', 'okay'], expected: 'Is your family okay?', board: 'starters' },
+  { steps: ['Do', 'you', 'know', 'when', 'the doctor'], expected: 'Do you know when the doctor', board: 'starters' },
 ];
 
 const AUX_WORDS = new Set([
