@@ -191,10 +191,149 @@ describe('Momma Voice Large-Button Predictive Engine', () => {
       const formatted = formatSentence([item.text, 'that']);
       assert.ok(formatted.endsWith('?'), `Expected "?" for question starter "${item.text}" -> "${formatted}"`);
     }
+    const incompleteMultiWordQuestions = new Set([
+      'Can you', 'Can I', 'Have you', 'When is', 'Where is', 'Would you',
+    ]);
     for (const item of QUESTIONS_BOARD.filter(q => q.text.includes(' '))) {
       const formatted = formatSentence([item.text]);
-      assert.ok(formatted.endsWith('?'), `Expected "?" for multi-word question starter "${item.text}" -> "${formatted}"`);
+      if (incompleteMultiWordQuestions.has(item.text)) {
+        assert.ok(!formatted.endsWith('?'), `Expected no premature "?" for incomplete question starter "${item.text}" -> "${formatted}"`);
+      } else {
+        assert.ok(formatted.endsWith('?'), `Expected "?" for complete multi-word question starter "${item.text}" -> "${formatted}"`);
+      }
     }
+
+    // Non-premature '?' while composing incomplete auxiliaries/articles/pronouns
+    for (const incomplete of [
+      ['When', 'will'],
+      ['When', 'is'],
+      ['Where', 'is'],
+      ['When', 'will', 'I'],
+      ['When', 'will', 'the'],
+      ['What', 'did', 'the'],
+      ['Where', 'did', 'you'],
+      ['Why', "can't"],
+      ['Can', 'you', 'please'],
+      ['When', 'will', 'I', 'talk to'],
+      ['What', 'can'],
+      ['How', 'will'],
+    ]) {
+      const formatted = formatSentence(incomplete);
+      assert.ok(!formatted.endsWith('?'), `Expected no premature "?" for ${JSON.stringify(incomplete)} -> "${formatted}"`);
+    }
+
+    // Completed questions retain '?'
+    for (const complete of [
+      ['When', 'will', 'I', 'go home'],
+      ['When', 'will', 'the', 'doctor', 'come'],
+      ['What', 'did', 'the', 'doctor say'],
+      ['Where', 'did', 'you', 'go'],
+      ['Can', 'you', 'help me'],
+      ['Are', 'you'],
+      ['Is', 'he'],
+    ]) {
+      const formatted = formatSentence(complete);
+      assert.ok(formatted.endsWith('?'), `Expected "?" for completed question ${JSON.stringify(complete)} -> "${formatted}"`);
+    }
+  });
+
+  it('expands When -> will -> I / the and every required 2-word and 3-word combo without dead-end fallbacks', () => {
+    const whenWill = getPredictions(['When', 'will']);
+    const whenWillTexts = whenWill.map(p => p.text);
+    assert.equal(whenWill.length, 24);
+    for (const subj of ['I', 'you', 'we', 'the', 'he', 'she', 'they', 'the doctor', 'the nurse', 'it', 'therapy', 'Dad']) {
+      assert.ok(whenWillTexts.includes(subj), `Missing "${subj}" after When -> will`);
+    }
+    assert.ok(whenWill.slice(0, 12).every(p => p.source !== 'fallback'), 'When -> will top 12 must not fall back to NATURAL_ENDINGS');
+
+    const whenWillI = getPredictions(['When', 'will', 'I']);
+    const whenWillITexts = whenWillI.map(p => p.text);
+    assert.equal(whenWillI.length, 24);
+    for (const verb of ['go home', 'eat', 'drink', 'know', 'get', 'see', 'feel better', 'start therapy', 'get up', 'talk to']) {
+      assert.ok(whenWillITexts.includes(verb), `Missing "${verb}" after When -> will -> I`);
+    }
+    assert.ok(whenWillI.slice(0, 12).every(p => p.source !== 'fallback'), 'When -> will -> I top 12 must not fall back');
+
+    const whenWillThe = getPredictions(['When', 'will', 'the']);
+    const whenWillTheTexts = whenWillThe.map(p => p.text);
+    assert.equal(whenWillThe.length, 24);
+    for (const noun of ['doctor', 'nurse', 'medicine', 'game']) {
+      assert.ok(whenWillTheTexts.includes(noun), `Missing "${noun}" after When -> will -> the`);
+    }
+    assert.ok(whenWillThe.slice(0, 12).every(p => p.source !== 'fallback'), 'When -> will -> the top 12 must not fall back');
+
+    const requiredCombos = [
+      ['when', 'will'], ['when', 'can'], ['when', 'is'], ['when', 'are'], ['when', 'do'], ['when', 'did'], ['when', 'does'],
+      ['what', 'will'], ['what', 'can'], ['what', 'is'], ['what', 'are'], ['what', 'do'], ['what', 'did'], ['what', 'does'],
+      ['where', 'is'], ['where', 'are'], ['where', 'can'], ['where', 'did'], ['where', 'do'], ['where', 'will'],
+      ['who', 'is'], ['who', 'are'], ['who', 'can'], ['who', 'will'], ['who', 'did'],
+      ['why', 'is'], ['why', 'are'], ['why', "can't"], ['why', 'did'], ['why', 'do'],
+      ['how', 'is'], ['how', 'are'], ['how', 'can'], ['how', 'do'], ['how', 'long'], ['how', 'much'], ['how', 'will'],
+      ['can', 'I'], ['can', 'you'], ['can', 'we'], ['can', 'they'],
+      ['could', 'I'], ['could', 'you'],
+      ['will', 'I'], ['will', 'you'], ['will', 'the'], ['will', 'we'], ['will', 'he'], ['will', 'she'], ['will', 'they'],
+      ['is', 'the'], ['is', 'it'], ['is', 'he'], ['is', 'she'],
+      ['are', 'you'], ['are', 'we'], ['are', 'they'],
+      ['do', 'you'], ['do', 'I'],
+      ['did', 'you'], ['did', 'the'],
+      ['have', 'you'], ['would', 'you'],
+      ['when', 'will', 'I'], ['when', 'will', 'you'], ['when', 'will', 'we'], ['when', 'will', 'the'],
+      ['when', 'will', 'he'], ['when', 'will', 'she'], ['when', 'will', 'they'],
+      ['what', 'did', 'the'], ['where', 'did', 'you'], ['can', 'you', 'please'],
+      ['I', 'want', 'to'], ['I', 'need', 'to'], ['you', 'need', 'to'], ['we', 'need', 'to'],
+      ['he', 'is'], ['she', 'is'], ['they', 'are'], ['it', 'is'],
+    ];
+
+    for (const combo of requiredCombos) {
+      const preds = getPredictions(combo);
+      assert.equal(preds.length, 24, `Expected 24 predictions for ${JSON.stringify(combo)}`);
+      const norms = preds.map(p => p.text.toLowerCase());
+      assert.equal(new Set(norms).size, 24, `Duplicate predictions for ${JSON.stringify(combo)}`);
+      const lastNorm = combo[combo.length - 1].toLowerCase();
+      assert.ok(!norms.includes(lastNorm), `Should not echo last tile "${lastNorm}" for ${JSON.stringify(combo)}`);
+      assert.ok(
+        preds.slice(0, 12).every(p => p.source !== 'fallback'),
+        `Top 12 predictions for ${JSON.stringify(combo)} fell through to NATURAL_ENDINGS: ${JSON.stringify(preds.slice(0, 12))}`,
+      );
+    }
+  });
+
+  it('applies defense-in-depth grammar-class fallbacks (source: grammar) before NATURAL_ENDINGS', () => {
+    const cases = [
+      { tokens: ['Tomorrow', 'should'], expectAny: ['I', 'you', 'we', 'the', 'he', 'she', 'they'] },
+      { tokens: ['When', 'might'], expectAny: ['I', 'you', 'we', 'the', 'the doctor', 'the nurse'] },
+      { tokens: ['They', 'must'], expectAny: ['I', 'you', 'we', 'the', 'he', 'she'] },
+      { tokens: ['When', 'should', 'I'], expectAny: ['go home', 'eat', 'drink', 'know', 'get', 'see'] },
+      { tokens: ['Can', 'he'], expectAny: ['go home', 'eat', 'drink', 'help', 'come back', 'call'] },
+      { tokens: ['Where', 'is', 'her'], expectAny: ['doctor', 'nurse', 'phone', 'glasses', 'medicine'] },
+      { tokens: ['Give', 'me', 'a'], expectAny: ['blanket', 'pillow', 'phone', 'doctor', 'nurse'] },
+      { tokens: ['I', 'am', 'in'], expectAny: ['my bed', 'the restroom', 'my head', 'my back'] },
+      { tokens: ['Waiting', 'for'], expectAny: ['the nurse', 'the doctor', 'Dad', 'medicine', 'water'] },
+      { tokens: ['Ask', 'about'], expectAny: ['medicine', 'therapy', 'the bill', 'the doctor'] },
+      { tokens: ['Ready', 'to'], expectAny: ['go home', 'eat', 'rest', 'sit up', 'call'] },
+    ];
+
+    for (const { tokens, expectAny } of cases) {
+      const preds = getPredictions(tokens);
+      assert.equal(preds.length, 24, `Expected 24 predictions for ${JSON.stringify(tokens)}`);
+      assert.ok(
+        preds.every(p => p.source !== 'fallback'),
+        `Expected zero fallback endings for ${JSON.stringify(tokens)}, got sources ${JSON.stringify(preds.map(p => [p.text, p.source]))}`,
+      );
+      assert.ok(
+        preds.some(p => p.source === 'grammar'),
+        `Expected at least one source: 'grammar' prediction for ${JSON.stringify(tokens)}`,
+      );
+      const texts = preds.map(p => p.text);
+      for (const expected of expectAny) {
+        assert.ok(texts.includes(expected), `Expected "${expected}" after ${JSON.stringify(tokens)}, got ${JSON.stringify(texts)}`);
+      }
+    }
+
+    // Pronoun after modal/do auxiliary must skip declarative bare pronoun rule (e.g., no "Can he is")
+    const canHe = getPredictions(['Can', 'he']).map(p => p.text);
+    assert.ok(!canHe.includes('is'), `Did not expect "is" after "Can he": ${JSON.stringify(canHe)}`);
+    assert.ok(!canHe.includes('was'), `Did not expect "was" after "Can he": ${JSON.stringify(canHe)}`);
   });
 
   it('paginates 24-item lists cleanly and clamps out-of-range pages', () => {
