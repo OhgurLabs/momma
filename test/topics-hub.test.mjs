@@ -382,7 +382,7 @@ describe('app.js Topics hub rendering, navigation, pinning & next-word jump (beh
   });
 
   it('opens a topic board when its card is tapped, shows 24 tiles with back button, and returns to hub', () => {
-    const h = loadTopicsHarness();
+    const h = loadTopicsHarness({ navigationMode: 'paging', navModeExplicit: true });
     h.setTab('topics');
 
     const sportsCard = h.elGrid.children.find(el => el.dataset.topic === 'sports');

@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { searchVocabulary, COMMON_FIRST_NAMES, COMMON_WORDS, isKnownFirstName } from '../search-vocab.js';
 import { getPredictions, formatSentence } from '../predictions.js';
 
@@ -49,6 +50,77 @@ describe('Offline Word & Name Finder (search-vocab.js)', () => {
   });
 });
 
+describe('Momma Voice v1.1.3 Iris Icon, Large Letter Scroller & Word Preview Wiring', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+
+  it('includes the Iris flower brand icon next to Momma’s Voice and subtle Iris watermark', () => {
+    assert.match(html, /class="iris-brand-icon"/);
+    assert.match(html, /class="iris-watermark"/);
+    assert.ok(COMMON_FIRST_NAMES.includes('Iris'));
+  });
+
+  it('exposes large letter group jumps (A-I, J-R, S-Z) and big scroll-step arrows for dexterity', () => {
+    assert.match(html, /id="search-letter-groups"/);
+    assert.match(html, /data-group="A"/);
+    assert.match(html, /data-group="J"/);
+    assert.match(html, /data-group="S"/);
+    assert.match(html, /id="btn-letters-prev"/);
+    assert.match(html, /id="btn-letters-next"/);
+    assert.ok(css.includes('min-width: 56px;'));
+  });
+
+  it('wires select/deselect word highlight preview bar with Add, Hone, Deselect, and next-choice options', () => {
+    assert.match(html, /id="btn-preview-mode"/);
+    assert.match(html, /id="word-preview-bar"/);
+    assert.match(html, /id="btn-preview-add"/);
+    assert.match(html, /id="btn-preview-hone"/);
+    assert.match(html, /id="btn-preview-clear"/);
+    assert.match(html, /id="word-preview-options"/);
+    assert.match(app, /function handleTilePress/);
+    assert.match(app, /function renderWordPreview/);
+    assert.ok(app.includes("if (item.role === 'urgent') return false;"));
+  });
+
+  it('preserves v1.2 #btn-fullscreen and #btn-back-topics alongside #btn-search and #btn-preview-mode', () => {
+    assert.match(html, /id="btn-search"/);
+    assert.match(html, /id="btn-fullscreen"/);
+    assert.match(html, /id="btn-preview-mode"/);
+    assert.match(html, /id="btn-back-topics"/);
+    assert.ok(app.includes('split(/\\s+/)'), 'PREDICTION_SEARCH_WORDS must split on whitespace /\\s+/, not /s+/');
+    assert.doesNotMatch(app, /split\(\/s\+\/\)/);
+    assert.match(app, /const isTopicsHub = !isSearching && activeTab === 'topics';/);
+    assert.match(app, /const isTopicsHub = !searchOpen && activeTab === 'topics';/);
+    assert.match(app, /if \(isSearching && elBtnBackTopics\) \{\s*elBtnBackTopics\.hidden = true;/);
+  });
+});
+
+describe('Momma Voice v1.1.4 Responsive 1-to-10 Columns (Phone, Fold & Tablet)', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+
+  it('exposes Auto and 1 through 10 column options in #grid-cols-select', () => {
+    assert.match(html, /id="grid-cols-select"/);
+    assert.match(html, /<option value="auto">/);
+    for (let c = 1; c <= 10; c++) {
+      assert.match(html, new RegExp(`<option value="${c}">`));
+    }
+    assert.match(html, /id="grid-cols-note"/);
+  });
+
+  it('implements viewport-aware clamping for phone, Fold, and tablet plus density CSS tiers', () => {
+    assert.ok(app.includes('function normalizeColsPref'));
+    assert.ok(app.includes('function getViewportMaxCols'));
+    assert.ok(app.includes('function getColsTier'));
+    assert.ok(app.includes("window.addEventListener('resize'"));
+    assert.ok(css.includes('data-cols-tier="xl"'));
+    assert.ok(css.includes('data-cols-tier="md"'));
+    assert.ok(css.includes('data-cols-tier="dense"'));
+  });
+});
+
 describe('Momma Voice v1.1.5 Core Spoken English Dictionary Coverage', () => {
   it('finds make/makes/making when searching Mak and covers core everyday English verbs', () => {
     const mak = searchVocabulary('Mak', { peopleList: ['Dad', 'Brett'], limit: 24 });
@@ -72,5 +144,26 @@ describe('Momma Voice v1.1.5 Core Spoken English Dictionary Coverage', () => {
       const res = searchVocabulary(q, { peopleList: ['Dad', 'Brett'], limit: 48 }).map(r => r.text);
       assert.ok(res.includes(expected), `Expected "${expected}" when searching "${q}"`);
     }
+  });
+});
+
+describe('Momma Voice v1.1.6 Default Scrolling Navigation & Topics Hub Preservation', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+
+  it('defaults navigationMode to scrolling while preserving explicit Paging choice', () => {
+    assert.ok(app.includes("navigationMode: 'scrolling'"));
+    assert.ok(app.includes("navigationMode: (parsed.navigationMode === 'paging' && parsed.navModeExplicit === true) ? 'paging' : 'scrolling'"));
+    assert.ok(app.includes("const isPaging = prefs.navigationMode === 'paging';"));
+    assert.ok(html.includes('<option value="scrolling">Scrolling (Default)</option>'));
+  });
+
+  it('scopes .tile-grid.is-scrolling and search/preview overrides with :not(.is-topics-hub)', () => {
+    assert.match(css, /\.tile-grid\.is-scrolling:not\(\.is-topics-hub\)/);
+    assert.doesNotMatch(css, /\.tile-grid\.is-scrolling\s*\{/);
+    assert.match(css, /body\.is-searching \.tile-grid:not\(\.is-topics-hub\)/);
+    assert.match(css, /body\.has-word-preview \.tile-grid:not\(\.is-topics-hub\)/);
+    assert.match(css, /\.tile-grid\.is-topics-hub[\s\S]*?grid-template-rows:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
   });
 });
