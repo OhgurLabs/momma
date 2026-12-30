@@ -61,7 +61,8 @@ const defaultPrefs = {
   },
   theme: 'classic',
   cols: 'auto',
-  navigationMode: 'paging',
+  navigationMode: 'scrolling',
+  navModeExplicit: false,
   peopleList: resolvePeopleList({}),
   customPeople: [],
   customBoardWords: {}, // { [boardId]: [{ text, speakText?, instantSpeak?, role? }] } — strictly local to this device
@@ -170,7 +171,8 @@ function normalizePrefs(parsed) {
       ? parsed.piperVoiceId.trim()
       : defaultPrefs.piperVoiceId,
     cachedNeuralVoices: normalizeCachedNeuralVoices(parsed.cachedNeuralVoices),
-    navigationMode: parsed.navigationMode === 'scrolling' ? 'scrolling' : 'paging',
+    navigationMode: (parsed.navigationMode === 'paging' && parsed.navModeExplicit === true) ? 'paging' : 'scrolling',
+    navModeExplicit: Boolean(parsed.navModeExplicit),
     peopleList,
     customPeople: Array.isArray(parsed.peopleList) ? [] : legacyCustomPeople,
     customBoardWords: parsed.customBoardWords && typeof parsed.customBoardWords === 'object' ? parsed.customBoardWords : {},
@@ -745,7 +747,7 @@ function applyLanguageAndTheme() {
   elGrid.classList.toggle('cols-5', useCols === 5);
   updateGridColsNote();
 
-  const isPaging = prefs.navigationMode !== 'scrolling';
+  const isPaging = prefs.navigationMode === 'paging';
   elGrid.classList.toggle('is-paging', isPaging);
   elGrid.classList.toggle('is-scrolling', !isPaging);
 }
@@ -918,7 +920,7 @@ function renderTiles() {
     peopleList: prefs.peopleList,
   });
   const allItems = getCurrentTiles();
-  const isPaging = prefs.navigationMode !== 'scrolling';
+  const isPaging = prefs.navigationMode === 'paging';
   let visibleItems = allItems;
 
   if (isPaging) {
@@ -1659,7 +1661,7 @@ function openSettingsModal() {
   document.getElementById('rate-value').textContent = `${Number(prefs.rate).toFixed(2)}×`;
   updateVolumeUI(prefs.volume);
   document.getElementById('toggle-speak-tap').checked = Boolean(prefs.speakOnTap);
-  document.getElementById('nav-mode-select').value = prefs.navigationMode === 'scrolling' ? 'scrolling' : 'paging';
+  document.getElementById('nav-mode-select').value = prefs.navigationMode === 'paging' ? 'paging' : 'scrolling';
   document.getElementById('grid-cols-select').value = String(normalizeColsPref(prefs.cols));
   updateGridColsNote();
   renderVoiceSelect();
@@ -2182,7 +2184,8 @@ document.getElementById('rate-slider').addEventListener('input', (e) => {
 });
 document.getElementById('toggle-speak-tap').addEventListener('change', (e) => { prefs.speakOnTap = e.target.checked; savePrefs(); });
 document.getElementById('nav-mode-select').addEventListener('change', (e) => {
-  prefs.navigationMode = e.target.value === 'scrolling' ? 'scrolling' : 'paging';
+  prefs.navigationMode = e.target.value === 'paging' ? 'paging' : 'scrolling';
+  prefs.navModeExplicit = true;
   resetToFirstPage();
   savePrefs();
   renderAll();

@@ -1,5 +1,13 @@
 # Release Notes — Momma’s Voice
 
+## v1.1.6 (2026-12-30)
+
+### Changed
+- **Scrolling is Now the Default Navigation Mode:** Smooth vertical scrolling across all big tiles is now enabled by default (upgrading existing devices that hadn't manually picked Paging). **Paging (Next / Previous)** remains available anytime in **Settings → Navigation**.
+- **More Breathing Room in Search on Desktop/Laptop:** Automatically hides the category tab row while Search is open on shorter viewports so matching tiles and Word Preview stay roomy and easy to tap.
+
+---
+
 ## v1.1.5 (2026-12-30)
 
 ### Fixed & Expanded

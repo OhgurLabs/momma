@@ -135,3 +135,14 @@ describe('Momma Voice v1.1.5 Core Spoken English Dictionary Coverage', () => {
     }
   });
 });
+
+describe('Momma Voice v1.1.6 Default Scrolling Navigation', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+
+  it('defaults navigationMode to scrolling while preserving explicit Paging choice', () => {
+    assert.ok(app.includes("navigationMode: 'scrolling'"));
+    assert.ok(app.includes("const isPaging = prefs.navigationMode === 'paging';"));
+    assert.ok(html.includes('<option value="scrolling">Scrolling (Default)</option>'));
+  });
+});

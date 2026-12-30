@@ -2394,3 +2394,25 @@ body.has-word-preview .tile-grid {
     font-size: clamp(10.5px, 2.7vw, 13.5px);
   }
 }
+
+/* ── Default Scrolling Ergonomics & Desktop Search Room (v1.1.6) ── */
+.tile-grid.is-scrolling {
+  grid-template-rows: none !important;
+  grid-auto-rows: minmax(82px, auto);
+  align-content: start;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 12px;
+}
+
+@media (max-width: 720px) {
+  .tile-grid.is-scrolling {
+    grid-auto-rows: minmax(74px, auto);
+  }
+}
+
+@media (max-height: 820px) {
+  body.is-searching .nav-strip {
+    display: none !important;
+  }
+}
