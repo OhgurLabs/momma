@@ -677,6 +677,10 @@ import {
   LANGUAGE_PACKS,
   PAIN_LOCATION_CONCEPTS,
   REQUIRED_CONCEPT_IDS,
+  CONCEPT_TRANSLATIONS,
+  getConceptTranslation,
+  lookupConceptIdForText,
+  translateTokens,
   getLanguageMeta,
   getUiStrings,
   getLocalizedBoards,
@@ -1089,5 +1093,254 @@ describe('Canonical Concept-ID Parity Across All 10 Languages', () => {
     assert.equal(PAIN_LOCATION_CONCEPTS['pain.stomach'].ar, 'في المعدة');
     assert.equal(PAIN_LOCATION_CONCEPTS['pain.better'].ja, '良くなりました');
     assert.equal(PAIN_LOCATION_CONCEPTS['pain.bad'].ko, '아주 아파요');
+  });
+});
+
+describe('Offline Canonical Two-Way Translation (10 x 10 pairs)', () => {
+  it('exposes complete CONCEPT_TRANSLATIONS and returns null for unknown/missing concepts without guessing', () => {
+    for (const { code } of SUPPORTED_LANGUAGES) {
+      assert.ok(CONCEPT_TRANSLATIONS[code], `Missing CONCEPT_TRANSLATIONS bucket for ${code}`);
+      for (const cid of REQUIRED_CONCEPT_IDS) {
+        const entry = getConceptTranslation(cid, code);
+        assert.ok(entry && entry.text && entry.speakText, `Missing translation for ${code}:${cid}`);
+      }
+    }
+    assert.equal(getConceptTranslation('does.not.exist', 'es'), null);
+    assert.equal(getConceptTranslation('', 'en'), null);
+    assert.equal(getConceptTranslation(null, 'en'), null);
+    // Optional concept absent in Hindi must return null instead of English fallback
+    assert.equal(getConceptTranslation('core.he', 'hi'), null);
+    assert.equal(lookupConceptIdForText('completely unknown custom phrase', 'en'), null);
+    assert.equal(lookupConceptIdForText('in my head', 'en', { preferPain: true }), 'pain.head');
+    assert.equal(lookupConceptIdForText('en la cabeza', 'es', { preferPain: true }), 'pain.head');
+    assert.equal(lookupConceptIdForText('胸口疼', 'zh', { preferPain: true }), 'pain.chest');
+  });
+
+  it('handles empty inputs and invalid targetLangCode safely', () => {
+    assert.deepEqual(translateTokens([], 'es'), {
+      translatedSentence: '',
+      hasUntranslated: false,
+      targetLangCode: 'es',
+    });
+    assert.deepEqual(translateTokens([{ text: '   ' }], 'zh'), {
+      translatedSentence: '',
+      hasUntranslated: false,
+      targetLangCode: 'zh',
+    });
+    assert.deepEqual(translateTokens(null, 'invalid-code'), {
+      translatedSentence: '',
+      hasUntranslated: false,
+      targetLangCode: 'en',
+    });
+  });
+
+  it('translates es -> en, zh -> en, ar -> en, and en -> es across urgent, starters, questions, pain locations, TV, and replies', () => {
+    const cases = [
+      // es -> en
+      { tokens: [{ text: 'Baño', speakText: 'Necesito ir al baño', conceptId: 'urgent.restroom', instantSpeak: true }], target: 'en', expected: 'I need to use the restroom' },
+      { tokens: [{ text: 'Enfermera', speakText: 'Por favor llame a la enfermera', conceptId: 'urgent.nurse', instantSpeak: true }], target: 'en', expected: 'Please get the nurse' },
+      { tokens: [{ text: 'Yo', conceptId: 'core.i' }], target: 'en', expected: 'I' },
+      { tokens: [{ text: 'Cuándo es', conceptId: 'q.when_is' }], target: 'en', expected: 'When is' },
+      { tokens: [{ text: 'Qué hora', conceptId: 'q.what_time' }], target: 'en', expected: 'What time?' },
+      { tokens: [{ text: 'Tengo dolor', conceptId: 'urgent.pain', instantSpeak: true }, { text: 'en la cabeza', conceptId: 'pain.head' }], target: 'en', expected: 'I am in pain in my head' },
+      { tokens: [{ text: 'Subir volumen', conceptId: 'tv.volume_up', instantSpeak: true }], target: 'en', expected: 'Volume up' },
+      { tokens: [{ text: 'Repite', speakText: 'Por favor repite eso', conceptId: 'reply.say_again', instantSpeak: true }], target: 'en', expected: 'Please say that again' },
+      // zh -> en
+      { tokens: [{ text: '洗手间', speakText: '我需要去洗手间', conceptId: 'urgent.restroom', instantSpeak: true }], target: 'en', expected: 'I need to use the restroom' },
+      { tokens: [{ text: '喝水', speakText: '我想喝水', conceptId: 'urgent.water', instantSpeak: true }], target: 'en', expected: 'I need water' },
+      { tokens: [{ text: '我们', conceptId: 'core.we' }], target: 'en', expected: 'We' },
+      { tokens: [{ text: '多久', conceptId: 'q.how_long' }], target: 'en', expected: 'How long?' },
+      { tokens: [{ text: '我很疼', conceptId: 'urgent.pain', instantSpeak: true }, { text: '胸口疼', conceptId: 'pain.chest' }], target: 'en', expected: 'I am in pain in my chest' },
+      { tokens: [{ text: '打开电视', conceptId: 'tv.turn_on', instantSpeak: true }], target: 'en', expected: 'Turn on TV' },
+      { tokens: [{ text: '请再说一遍', conceptId: 'reply.say_again', instantSpeak: true }], target: 'en', expected: 'Please say that again' },
+      // ar -> en
+      { tokens: [{ text: 'الحمّام', speakText: 'أحتاج إلى الذهاب للحمام', conceptId: 'urgent.restroom', instantSpeak: true }], target: 'en', expected: 'I need to use the restroom' },
+      { tokens: [{ text: 'نادِ الطبيب', speakText: 'من فضلك نادِ الطبيب', conceptId: 'urgent.doctor', instantSpeak: true }], target: 'en', expected: 'Please call the doctor' },
+      { tokens: [{ text: 'أنا', conceptId: 'core.i' }], target: 'en', expected: 'I' },
+      { tokens: [{ text: 'أين', conceptId: 'q.where' }], target: 'en', expected: 'Where' },
+      { tokens: [{ text: 'أشعر بألم', conceptId: 'urgent.pain', instantSpeak: true }, { text: 'في المعدة', conceptId: 'pain.stomach' }], target: 'en', expected: 'I am in pain in my stomach' },
+      { tokens: [{ text: 'هدوء', conceptId: 'tv.quiet', instantSpeak: true }], target: 'en', expected: 'Quiet please' },
+      { tokens: [{ text: 'أفهم', conceptId: 'reply.understand', instantSpeak: true }], target: 'en', expected: 'I understand' },
+      // en -> es
+      { tokens: [{ text: 'Restroom', speakText: 'I need to use the restroom', conceptId: 'urgent.restroom', instantSpeak: true }], target: 'es', expected: 'Necesito ir al baño' },
+      { tokens: [{ text: 'I', conceptId: 'core.i' }], target: 'es', expected: 'Yo' },
+      { tokens: [{ text: 'Where is', conceptId: 'q.where_is' }], target: 'es', expected: 'Dónde está' },
+      { tokens: [{ text: 'I am in pain', conceptId: 'urgent.pain', instantSpeak: true }, { text: 'in my back', conceptId: 'pain.back' }], target: 'es', expected: 'Tengo dolor en la espalda' },
+      { tokens: [{ text: 'Turn off TV', conceptId: 'tv.turn_off', instantSpeak: true }], target: 'es', expected: 'Apagar TV' },
+      { tokens: [{ text: 'Thank you', conceptId: 'reply.thank_you', instantSpeak: true }], target: 'es', expected: 'Gracias' },
+      // noSpaces (zh/ja) and RTL (ar) formatting
+      { tokens: [{ text: 'I am in pain', conceptId: 'urgent.pain', instantSpeak: true }, { text: 'in my head', conceptId: 'pain.head' }], target: 'zh', expected: '我很疼头疼' },
+      { tokens: [{ text: 'I am in pain', conceptId: 'urgent.pain', instantSpeak: true }, { text: 'in my head', conceptId: 'pain.head' }], target: 'ja', expected: '痛いです頭が痛い' },
+      { tokens: [{ text: 'I am in pain', conceptId: 'urgent.pain', instantSpeak: true }, { text: 'in my stomach', conceptId: 'pain.stomach' }], target: 'ar', expected: 'أشعر بألم في المعدة' },
+    ];
+
+    for (const { tokens, target, expected } of cases) {
+      const result = translateTokens(tokens, target);
+      assert.equal(result.targetLangCode, target);
+      assert.equal(result.hasUntranslated, false, `Expected no untranslated flag for ${JSON.stringify(tokens)} -> ${target}`);
+      assert.equal(result.translatedSentence, expected, `Unexpected translation for ${target}`);
+    }
+  });
+
+  it('supports lossless round-trip translation across all 10 x 10 language pairs for every required conceptId', () => {
+    const codes = SUPPORTED_LANGUAGES.map(l => l.code);
+    for (const cid of REQUIRED_CONCEPT_IDS) {
+      for (const src of codes) {
+        const srcEntry = getConceptTranslation(cid, src);
+        for (const dst of codes) {
+          if (src === dst) continue;
+          const forward = translateTokens(
+            [{ text: srcEntry.text, speakText: srcEntry.speakText, conceptId: cid }],
+            dst,
+          );
+          assert.equal(forward.hasUntranslated, false, `Missing concept ${cid} for ${src} -> ${dst}`);
+          assert.equal(forward.targetLangCode, dst);
+          assert.ok(forward.translatedSentence.length > 0, `Empty translation ${cid} ${src} -> ${dst}`);
+
+          const back = translateTokens(
+            [{ text: forward.translatedSentence, conceptId: cid }],
+            src,
+          );
+          assert.equal(back.hasUntranslated, false, `Round-trip untranslated for ${cid} ${dst} -> ${src}`);
+          const expectedBack = translateTokens(
+            [{ text: srcEntry.text, speakText: srcEntry.speakText, conceptId: cid }],
+            src,
+          );
+          assert.equal(back.translatedSentence, expectedBack.translatedSentence, `Round-trip mismatch for ${cid} ${src} <-> ${dst}`);
+        }
+      }
+    }
+  });
+
+  it('preserves person names verbatim without marking hasUntranslated', () => {
+    assert.deepEqual(
+      translateTokens(
+        [{ text: 'Llamar', conceptId: 'core.call' }, { text: 'Michael', isPerson: true }],
+        'en',
+      ),
+      { translatedSentence: 'Call Michael', hasUntranslated: false, targetLangCode: 'en' },
+    );
+    assert.deepEqual(
+      translateTokens(
+        [{ text: 'Call', conceptId: 'core.call' }, { text: 'Michael', isPerson: true }],
+        'es',
+      ),
+      { translatedSentence: 'Llamar Michael', hasUntranslated: false, targetLangCode: 'es' },
+    );
+    assert.deepEqual(
+      translateTokens(
+        [{ text: 'Call', conceptId: 'core.call' }, { text: 'Pops', isPerson: true }],
+        'zh',
+        { peopleList: ['Pops'] },
+      ),
+      { translatedSentence: '打电话Pops', hasUntranslated: false, targetLangCode: 'zh' },
+    );
+    assert.deepEqual(
+      translateTokens(
+        [{ text: 'Call', conceptId: 'core.call' }, { text: 'Michael', isPerson: true }],
+        'ar',
+      ),
+      { translatedSentence: 'اتصل بـ Michael', hasUntranslated: false, targetLangCode: 'ar' },
+    );
+  });
+
+  it('enforces clinical safety guardrail by passing custom/free-typed/unmapped tokens verbatim with hasUntranslated: true', () => {
+    // Mixed verified + free-typed custom token
+    assert.deepEqual(
+      translateTokens(
+        [{ text: 'Quiero', conceptId: 'core.i_want' }, { text: 'mint tea', isCustom: true }],
+        'en',
+      ),
+      { translatedSentence: 'I want mint tea', hasUntranslated: true, targetLangCode: 'en' },
+    );
+    // Custom flag overrides conceptId — never fake-translate caregiver custom words
+    assert.deepEqual(
+      translateTokens(
+        [{ text: 'Restroom', conceptId: 'urgent.restroom', isCustom: true }],
+        'es',
+      ),
+      { translatedSentence: 'Restroom', hasUntranslated: true, targetLangCode: 'es' },
+    );
+    // Token with no conceptId and not marked isPerson
+    assert.deepEqual(
+      translateTokens(
+        [{ text: 'Call', conceptId: 'core.call' }, { text: 'pharmacy' }],
+        'es',
+      ),
+      { translatedSentence: 'Llamar pharmacy', hasUntranslated: true, targetLangCode: 'es' },
+    );
+    // Plain string tokens
+    assert.deepEqual(
+      translateTokens(['blue blanket'], 'es'),
+      { translatedSentence: 'Blue blanket', hasUntranslated: true, targetLangCode: 'es' },
+    );
+    // Concept absent in target language (core.he missing in hi)
+    assert.deepEqual(
+      translateTokens([{ text: 'He', conceptId: 'core.he' }], 'hi'),
+      { translatedSentence: 'He', hasUntranslated: true, targetLangCode: 'hi' },
+    );
+  });
+
+  it('attaches conceptId and isPerson to getPredictions and getLocalizedPredictions including pain-location follow-ups', () => {
+    // English Pain -> in my head -> translates cleanly to es
+    const enPainNext = getPredictions(['Pain']);
+    const inMyHead = enPainNext.find(p => p.text === 'in my head');
+    assert.equal(inMyHead?.conceptId, 'pain.head');
+    assert.equal(enPainNext.find(p => p.text === 'is bad')?.conceptId, 'pain.bad');
+    assert.equal(enPainNext.find(p => p.text === 'is better')?.conceptId, 'pain.better');
+    assert.equal(enPainNext.find(p => p.text === 'get the nurse')?.conceptId, 'pain.get_nurse');
+    const enPainToEs = translateTokens(
+      [DEFAULT_STARTERS.find(s => s.conceptId === 'urgent.pain'), inMyHead],
+      'es',
+    );
+    assert.deepEqual(enPainToEs, {
+      translatedSentence: 'Tengo dolor en la cabeza',
+      hasUntranslated: false,
+      targetLangCode: 'es',
+    });
+
+    // Spanish Tengo dolor -> en la cabeza -> translates cleanly to en
+    const esPainNext = getLocalizedPredictions(['Tengo dolor'], { lang: 'es' });
+    const enLaCabeza = esPainNext.find(p => p.text === 'en la cabeza');
+    assert.equal(enLaCabeza?.conceptId, 'pain.head');
+    assert.equal(esPainNext.find(p => p.text === 'es fuerte')?.conceptId, 'pain.bad');
+    const esPainToEn = translateTokens(
+      [LANGUAGE_PACKS.es.urgent.find(u => u.conceptId === 'urgent.pain'), enLaCabeza],
+      'en',
+    );
+    assert.deepEqual(esPainToEn, {
+      translatedSentence: 'I am in pain in my head',
+      hasUntranslated: false,
+      targetLangCode: 'en',
+    });
+
+    // Mandarin 我身上疼 -> 胸口疼 -> translates cleanly to en
+    const zhPainNext = getLocalizedPredictions(['我身上疼'], { lang: 'zh' });
+    const chestZh = zhPainNext.find(p => p.text === '胸口疼');
+    assert.equal(chestZh?.conceptId, 'pain.chest');
+    const zhPainToEn = translateTokens(
+      [LANGUAGE_PACKS.zh.urgent.find(u => u.conceptId === 'urgent.pain'), chestZh],
+      'en',
+    );
+    assert.deepEqual(zhPainToEn, {
+      translatedSentence: 'I am in pain in my chest',
+      hasUntranslated: false,
+      targetLangCode: 'en',
+    });
+
+    // Person names in predictions carry isPerson: true and NO conceptId
+    const callEn = getPredictions(['Call']);
+    const michaelEn = callEn.find(p => p.text === 'Michael');
+    assert.equal(michaelEn?.isPerson, true);
+    assert.equal(michaelEn?.conceptId, undefined);
+    assert.deepEqual(
+      translateTokens([DEFAULT_STARTERS.find(s => s.conceptId === 'core.call'), michaelEn], 'es'),
+      { translatedSentence: 'Llamar Michael', hasUntranslated: false, targetLangCode: 'es' },
+    );
+
+    // Custom rule entries never receive conceptId
+    const customPreds = getPredictions(['I'], { customRules: { i: ['water'] } });
+    assert.equal(customPreds[0].source, 'custom');
+    assert.equal(customPreds[0].conceptId, undefined);
   });
 });

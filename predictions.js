@@ -2178,6 +2178,7 @@ export function getPredictions(tokens, options = {}) {
 
   const isPersonTrigger = matchesPersonTrigger(lastTileKey, suffixKeys, EN_PERSON_TRIGGERS);
   const isActivePerson = activePeopleSet.has(lastTileKey);
+  const isPainTrigger = isPainContextKey(lastTileKey, 'en');
 
   const seen = new Set();
   const results = [];
@@ -2190,7 +2191,18 @@ export function getPredictions(tokens, options = {}) {
       return;
     }
     seen.add(norm);
-    results.push({ text: cleaned, role: roleOverride || classifyRole(cleaned, activePeopleSet), source });
+    const entry = { text: cleaned, role: roleOverride || classifyRole(cleaned, activePeopleSet), source };
+    if (source !== 'custom' && source !== 'people') {
+      if (activePeopleSet.has(norm)) {
+        entry.isPerson = true;
+      } else {
+        const cid = lookupConceptIdForText(cleaned, 'en', { preferPain: isPainTrigger });
+        if (cid) entry.conceptId = cid;
+      }
+    } else if (source === 'people' && activePeopleSet.has(norm)) {
+      entry.isPerson = true;
+    }
+    results.push(entry);
   };
 
   for (const key of suffixKeys) {
@@ -2460,6 +2472,7 @@ export function getLocalizedPredictions(tokens, options = {}) {
   );
   const isPersonTrigger = matchesPersonTrigger(lastTileKey, suffixKeys, packTriggers);
   const isActivePerson = activePeopleSet.has(lastTileKey);
+  const isPainTrigger = isPainContextKey(lastTileKey, langCode);
 
   const seen = new Set();
   const results = [];
@@ -2472,7 +2485,18 @@ export function getLocalizedPredictions(tokens, options = {}) {
       return;
     }
     seen.add(norm);
-    results.push({ text: cleaned, role: roleOverride || classifyRole(cleaned, activePeopleSet), source });
+    const entry = { text: cleaned, role: roleOverride || classifyRole(cleaned, activePeopleSet), source };
+    if (source !== 'custom' && source !== 'people') {
+      if (activePeopleSet.has(norm)) {
+        entry.isPerson = true;
+      } else {
+        const cid = lookupConceptIdForText(cleaned, langCode, { preferPain: isPainTrigger });
+        if (cid) entry.conceptId = cid;
+      }
+    } else if (source === 'people' && activePeopleSet.has(norm)) {
+      entry.isPerson = true;
+    }
+    results.push(entry);
   };
 
   for (const key of suffixKeys) {
@@ -2536,4 +2560,164 @@ export function formatLocalizedSentence(tokens, langCode = 'en', options = {}) {
     applyMultiWordProperNouns(rawWords, formattedWords, multiWord);
   }
   return formattedWords.join(' ').replace(/\s+([?.!,؟])/g, '$1').trim();
+}
+
+// === Offline Canonical Two-Way Translation Engine (10 x 10 = 90 pairs, zero cloud) ===
+const FORWARD_BOARD_ORDER = ['urgent', 'tv', 'replies', 'statements', 'questions', 'starters', 'people'];
+const REVERSE_BOARD_ORDER = ['people', 'tv', 'replies', 'statements', 'questions', 'starters', 'urgent'];
+
+function getRawBoardItemsForLang(langCode, boardId) {
+  if (langCode === 'en') {
+    if (boardId === 'people') return CATEGORY_BOARDS.people.items;
+    return CATEGORY_BOARDS[boardId]?.items || [];
+  }
+  const pack = LANGUAGE_PACKS[langCode];
+  if (!pack) return [];
+  if (boardId === 'people') {
+    return [
+      { text: pack.peopleLabels?.nurse || 'Nurse', role: 'urgent', conceptId: 'people.nurse' },
+      { text: pack.peopleLabels?.doctor || 'Doctor', role: 'person', conceptId: 'people.doctor' },
+    ];
+  }
+  return Array.isArray(pack[boardId]) ? pack[boardId] : [];
+}
+
+function buildConceptTranslations() {
+  const table = {};
+  for (const { code } of SUPPORTED_LANGUAGES) {
+    const map = {};
+    for (const boardId of FORWARD_BOARD_ORDER) {
+      for (const item of getRawBoardItemsForLang(code, boardId)) {
+        if (!item?.conceptId || map[item.conceptId]) continue;
+        const text = String(item.text || '').trim();
+        const speakText = String(item.speakText || item.text || '').trim();
+        if (!text && !speakText) continue;
+        map[item.conceptId] = { text: text || speakText, speakText: speakText || text };
+      }
+    }
+    for (const [cid, translations] of Object.entries(PAIN_LOCATION_CONCEPTS)) {
+      const phrase = String(translations[code] || '').trim();
+      if (phrase && !map[cid]) {
+        map[cid] = { text: phrase, speakText: phrase };
+      }
+    }
+    table[code] = map;
+  }
+  return table;
+}
+
+function buildConceptReverseLookups() {
+  const tables = {};
+  for (const { code } of SUPPORTED_LANGUAGES) {
+    const boardMap = new Map();
+    const painMap = new Map();
+    const painTriggers = new Set();
+
+    for (const boardId of REVERSE_BOARD_ORDER) {
+      for (const item of getRawBoardItemsForLang(code, boardId)) {
+        if (!item?.conceptId) continue;
+        const textKey = normalizeKey(item.text);
+        const speakKey = normalizeKey(item.speakText);
+        if (textKey && !boardMap.has(textKey)) boardMap.set(textKey, item.conceptId);
+        if (speakKey && !boardMap.has(speakKey)) boardMap.set(speakKey, item.conceptId);
+        if (item.conceptId === 'urgent.pain') {
+          if (textKey) painTriggers.add(textKey);
+          if (speakKey) painTriggers.add(speakKey);
+        }
+      }
+    }
+    for (const [cid, translations] of Object.entries(PAIN_LOCATION_CONCEPTS)) {
+      const phraseKey = normalizeKey(translations[code]);
+      if (phraseKey && !painMap.has(phraseKey)) {
+        painMap.set(phraseKey, cid);
+      }
+    }
+    tables[code] = { boardMap, painMap, painTriggers };
+  }
+  return tables;
+}
+
+export const CONCEPT_TRANSLATIONS = buildConceptTranslations();
+const CONCEPT_REVERSE_LOOKUPS = buildConceptReverseLookups();
+
+function isPainContextKey(normalizedKey, langCode = 'en') {
+  const meta = getLanguageMeta(langCode);
+  return Boolean(CONCEPT_REVERSE_LOOKUPS[meta.code]?.painTriggers.has(normalizedKey));
+}
+
+export function lookupConceptIdForText(text, langCode = 'en', { preferPain = false } = {}) {
+  const norm = normalizeKey(text);
+  if (!norm) return null;
+  const meta = getLanguageMeta(langCode);
+  const lookup = CONCEPT_REVERSE_LOOKUPS[meta.code];
+  if (!lookup) return null;
+  if (preferPain) {
+    return lookup.painMap.get(norm) || lookup.boardMap.get(norm) || null;
+  }
+  return lookup.boardMap.get(norm) || lookup.painMap.get(norm) || null;
+}
+
+export function getConceptTranslation(conceptId, targetLangCode = 'en') {
+  if (!conceptId || typeof conceptId !== 'string') return null;
+  const meta = getLanguageMeta(targetLangCode);
+  return CONCEPT_TRANSLATIONS[meta.code]?.[conceptId] || null;
+}
+
+/**
+ * Translate an array of token objects offline using verified canonical conceptIds.
+ * Clinical safety guardrail:
+ * - Never fake-translate custom/free-typed words or tokens lacking a verified conceptId.
+ * - Person names (isPerson: true) pass through verbatim without setting hasUntranslated.
+ * - Custom/free-typed non-person text (isCustom: true, missing conceptId, or conceptId
+ *   absent in targetLangCode) passes through verbatim and sets hasUntranslated: true.
+ */
+export function translateTokens(tokenObjects, targetLangCode = 'en', options = {}) {
+  const meta = getLanguageMeta(targetLangCode);
+  const safeTarget = meta.code;
+  const list = Array.isArray(tokenObjects) ? tokenObjects : [];
+  if (list.length === 0) {
+    return { translatedSentence: '', hasUntranslated: false, targetLangCode: safeTarget };
+  }
+
+  const translatedParts = [];
+  let hasUntranslated = false;
+
+  for (const token of list) {
+    if (typeof token === 'string') {
+      const raw = token.trim();
+      if (!raw) continue;
+      translatedParts.push(raw);
+      hasUntranslated = true;
+      continue;
+    }
+    if (!token || typeof token !== 'object') continue;
+    const rawText = String(token.text || '').trim();
+    const rawSpeak = String(token.speakText || token.text || '').trim();
+    if (!rawText && !rawSpeak) continue;
+
+    if (token.isCustom === true) {
+      translatedParts.push(rawSpeak || rawText);
+      hasUntranslated = true;
+      continue;
+    }
+    if (token.isPerson === true) {
+      translatedParts.push(rawText || rawSpeak);
+      continue;
+    }
+    const conceptId = typeof token.conceptId === 'string' ? token.conceptId.trim() : '';
+    const entry = conceptId ? getConceptTranslation(conceptId, safeTarget) : null;
+    if (entry) {
+      translatedParts.push(entry.speakText || entry.text);
+    } else {
+      translatedParts.push(rawSpeak || rawText);
+      hasUntranslated = true;
+    }
+  }
+
+  if (translatedParts.length === 0) {
+    return { translatedSentence: '', hasUntranslated: false, targetLangCode: safeTarget };
+  }
+
+  const translatedSentence = formatLocalizedSentence(translatedParts, safeTarget, options);
+  return { translatedSentence, hasUntranslated, targetLangCode: safeTarget };
 }
