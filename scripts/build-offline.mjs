@@ -1,23 +1,46 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+const stripLocalImport = (modPathPattern) =>
+  new RegExp(
+    `^import\\s+(?:(?:(?:[A-Za-z_$][\\w$]*\\s*,\\s*)?\\{[^}]*\\}|\\*\\s+as\\s+[A-Za-z_$][\\w$]*|[A-Za-z_$][\\w$]*)\\s+from\\s+)?['"]${modPathPattern}['"];?\\s*`,
+    'gm'
+  );
+
+const stripExports = (src) =>
+  src
+    .replace(/^export\s*\{[^}]*\}(?:\s*from\s*['"][^'"]+['"])?;?\s*/gm, '')
+    .replace(/^export\s+default\s+/gm, '')
+    .replace(/^export\s+(?=(?:async\s+)?function\b|const\b|let\b|var\b|class\b)/gm, '');
+
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
 const langs = fs.readFileSync(path.join(root, 'langs.js'), 'utf8')
   .replace(/^export\s+/gm, '');
 const preds = fs.readFileSync(path.join(root, 'predictions.js'), 'utf8')
-  .replace(/^import\s*\{[\s\S]*?\}\s*from\s*['"]\.\/langs\.js['"];?\s*/m, '')
+  .replace(stripLocalImport('\\.\\/langs\\.js'), '')
   .replace(/^export\s*\{[\s\S]*?\};?\s*/m, '')
   .replace(/^export\s+/gm, '');
+const ttsNeuralPath = path.join(root, 'tts-neural.js');
+const ttsNeural = fs.existsSync(ttsNeuralPath)
+  ? stripExports(
+      fs.readFileSync(ttsNeuralPath, 'utf8')
+        .replace(stripLocalImport('\\.\\/(?:langs|predictions)\\.js'), '')
+    )
+  : '';
 const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8')
-  .replace(/import\s*\{[\s\S]*?\}\s*from\s*['"]\.\/predictions\.js['"];?\s*/m, '')
+  .replace(stripLocalImport('\\.\\/predictions\\.js'), '')
+  .replace(stripLocalImport('\\.\\/tts-neural\\.js'), '')
   .replace(/if\s*\('serviceWorker' in navigator\)\s*\{[\s\S]*?\n\}/m, '// offline single-file mode');
 
 const bundled = html
   .replace('<link rel="manifest" href="./manifest.webmanifest" />', '')
-  .replace('<link rel="stylesheet" href="./styles.css" />', `<style>\n${css}\n</style>`)
-  .replace('<script type="module" src="./app.js"></script>', `<script>\n(function(){\n${langs}\n${preds}\n${app}\n})();\n</script>`);
+  .replace('<link rel="stylesheet" href="./styles.css" />', () => `<style>\n${css}\n</style>`)
+  .replace(
+    '<script type="module" src="./app.js"></script>',
+    () => `<script>\n(function(){\n${langs}\n${preds}\n${ttsNeural}\n${app}\n})();\n</script>`
+  );
 
 fs.mkdirSync(path.join(root, 'dist'), { recursive: true });
 fs.writeFileSync(path.join(root, 'dist', 'momma-voice-offline.html'), bundled, 'utf8');
