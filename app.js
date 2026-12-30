@@ -68,6 +68,63 @@ function normalizeSpeakLang(value) {
   return SUPPORTED_LANGUAGES.some(l => l.code === value) ? value : 'same';
 }
 
+function getHistoryEntryText(entry) {
+  if (typeof entry === 'string') return entry;
+  if (entry && typeof entry === 'object' && typeof entry.text === 'string') return entry.text;
+  return '';
+}
+
+function getHistoryEntryLang(entry) {
+  if (entry && typeof entry === 'object' && typeof entry.lang === 'string'
+    && SUPPORTED_LANGUAGES.some(l => l.code === entry.lang)) {
+    return entry.lang;
+  }
+  return null;
+}
+
+function normalizeHistoryEntry(entry) {
+  if (typeof entry === 'string') {
+    const clean = entry.trim();
+    return clean || null;
+  }
+  if (!entry || typeof entry !== 'object') return null;
+  const text = typeof entry.text === 'string' ? entry.text.trim() : '';
+  if (!text) return null;
+  const lang = getHistoryEntryLang(entry);
+  const tokens = Array.isArray(entry.tokens)
+    ? entry.tokens
+        .filter(t => t && typeof t === 'object' && typeof t.text === 'string' && t.text.trim())
+        .map(t => buildTokenObject(t))
+    : [];
+  const normalized = { text };
+  if (lang) normalized.lang = lang;
+  if (tokens.length > 0) normalized.tokens = tokens;
+  return normalized;
+}
+
+function buildHistoryEntry(formatted, lang, tokens) {
+  const cleanText = String(formatted || '').trim();
+  const validLang = SUPPORTED_LANGUAGES.some(l => l.code === lang) ? lang : null;
+  const clonedTokens = Array.isArray(tokens)
+    ? tokens
+        .filter(t => t && typeof t === 'object' && typeof t.text === 'string' && t.text.trim())
+        .map(t => buildTokenObject(t))
+    : [];
+  const entry = { text: cleanText };
+  if (validLang) entry.lang = validLang;
+  if (clonedTokens.length > 0) entry.tokens = clonedTokens;
+  return entry;
+}
+
+function isSameHistoryEntry(existing, incoming) {
+  const existingText = getHistoryEntryText(existing);
+  const incomingText = getHistoryEntryText(incoming);
+  if (normalizeKey(existingText) !== normalizeKey(incomingText)) return false;
+  const existingLang = getHistoryEntryLang(existing);
+  const incomingLang = getHistoryEntryLang(incoming);
+  return existingLang === null || incomingLang === null || existingLang === incomingLang;
+}
+
 function normalizePrefs(parsed) {
   if (!parsed || typeof parsed !== 'object') {
     return {
@@ -100,7 +157,9 @@ function normalizePrefs(parsed) {
     customBoardWords: parsed.customBoardWords && typeof parsed.customBoardWords === 'object' ? parsed.customBoardWords : {},
     customRules: parsed.customRules && typeof parsed.customRules === 'object' ? parsed.customRules : {},
     learnedTransitions: parsed.learnedTransitions && typeof parsed.learnedTransitions === 'object' ? parsed.learnedTransitions : {},
-    history: Array.isArray(parsed.history) ? parsed.history : [],
+    history: Array.isArray(parsed.history)
+      ? parsed.history.map(normalizeHistoryEntry).filter(Boolean)
+      : [],
   };
 }
 
@@ -730,7 +789,11 @@ function handleSpeakSentence() {
   }
 
   prefs.learnedTransitions = recordLearnedSentence(prefs.learnedTransitions, tokens);
-  prefs.history = [formatted, ...prefs.history.filter(h => h !== formatted)].slice(0, 25);
+  const historyEntry = buildHistoryEntry(formatted, prefs.lang, tokenObjects);
+  prefs.history = [
+    historyEntry,
+    ...prefs.history.filter(h => !isSameHistoryEntry(h, historyEntry)),
+  ].slice(0, 25);
   savePrefs();
 }
 
@@ -928,6 +991,48 @@ function renderNeuralVoiceUI() {
   }
 }
 
+function resolveHistoryReplay(entry) {
+  const text = getHistoryEntryText(entry);
+  if (!text) return null;
+
+  const sourceLang = getHistoryEntryLang(entry);
+  const tokens = entry && typeof entry === 'object' && Array.isArray(entry.tokens)
+    ? entry.tokens
+    : [];
+  const speakLang = getEffectiveSpeakLang();
+
+  // If the entry's recorded source language matches the current speak language,
+  // replay the original sentence directly with that language's voice.
+  if (sourceLang && sourceLang === speakLang) {
+    return { text, lang: sourceLang, translated: false, hasUntranslated: false };
+  }
+
+  // If we have canonical token objects and the target language differs from source
+  // (or Translation Mode is active), translate into the current speak language.
+  if (tokens.length > 0 && (isTranslationActive() || (sourceLang && sourceLang !== speakLang))) {
+    const { translatedSentence, hasUntranslated } = translateTokens(tokens, speakLang, {
+      peopleList: prefs.peopleList,
+    });
+    if (translatedSentence) {
+      return {
+        text: translatedSentence,
+        lang: speakLang,
+        translated: sourceLang ? sourceLang !== speakLang : true,
+        hasUntranslated,
+      };
+    }
+  }
+
+  // Legacy plain-string entries or entries without tokens:
+  // speak with the entry's recorded language if present, otherwise prefs.lang.
+  return {
+    text,
+    lang: sourceLang || prefs.lang,
+    translated: false,
+    hasUntranslated: false,
+  };
+}
+
 function renderHistoryModal() {
   const ui = getUiStrings(prefs.lang);
   const list = document.getElementById('history-list');
@@ -936,20 +1041,50 @@ function renderHistoryModal() {
     list.innerHTML = '<div style="color:var(--text-muted);font-size:17px;">Spoken sentences appear here so she can replay them with one big tap.</div>';
     return;
   }
-  for (const sentence of prefs.history) {
+  for (const entry of prefs.history) {
+    const displayText = getHistoryEntryText(entry);
+    if (!displayText) continue;
+    const replay = resolveHistoryReplay(entry);
+    if (!replay) continue;
+    const displayLang = getHistoryEntryLang(entry) || prefs.lang;
+    const displayMeta = getLanguageMeta(displayLang);
+    const replayMeta = getLanguageMeta(replay.lang);
+
     const row = document.createElement('div');
     row.className = 'history-item';
+    const content = document.createElement('div');
+    content.className = 'history-content';
     const txt = document.createElement('div');
     txt.className = 'history-text';
-    txt.textContent = sentence;
+    txt.setAttribute('lang', displayMeta.bcp47);
+    txt.setAttribute('dir', displayMeta.dir);
+    txt.textContent = displayText;
+    content.appendChild(txt);
+
+    if (replay.translated && replay.text !== displayText) {
+      const trans = document.createElement('div');
+      trans.className = 'history-translation';
+      trans.setAttribute('lang', replayMeta.bcp47);
+      trans.setAttribute('dir', replayMeta.dir);
+      const badge = document.createElement('span');
+      badge.className = 'history-translation-badge';
+      badge.textContent = replayMeta.code.toUpperCase();
+      trans.append(badge, document.createTextNode(replay.text));
+      content.appendChild(trans);
+    }
+
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'action-btn btn-speak';
     btn.style.minHeight = '54px';
     btn.style.minWidth = '112px';
     btn.textContent = ui.speak;
-    btn.addEventListener('click', () => speakText(sentence, { isFullSentence: true }));
-    row.append(txt, btn);
+    btn.addEventListener('click', () => {
+      const currentReplay = resolveHistoryReplay(entry);
+      if (!currentReplay) return;
+      speakText(currentReplay.text, { isFullSentence: true, lang: currentReplay.lang });
+    });
+    row.append(content, btn);
     list.appendChild(row);
   }
 }
