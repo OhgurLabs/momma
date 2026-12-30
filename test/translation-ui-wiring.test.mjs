@@ -262,6 +262,9 @@ describe('app.js instantSpeak off-mode regression (behavioral)', () => {
       normalizeKey,
       resetToFirstPage: () => {},
       renderAll: () => {},
+      isTranslationActive: () => false,
+      hasMissingOSVoice: () => false,
+      hasCachedNeuralVoiceForLang: () => false,
       handleSpeakSentence: () => { speakSentenceCalls += 1; },
       speakText: (text, opts) => { spokenCalls.push({ text, opts }); },
     };
@@ -429,6 +432,8 @@ describe('app.js Recent sentences replay & Translation Mode (behavioral)', () =>
       normalizeEngine: (e) => (e === 'kokoro' || e === 'piper' ? e : 'os'),
       resetToFirstPage: () => {},
       renderAll: () => {},
+      hasMissingOSVoice: () => false,
+      hasCachedNeuralVoiceForLang: () => false,
       savePrefs: () => {},
       speakText: (text, opts = {}) => {
         const meta = getLanguageMeta(opts.lang || sandbox.prefs.lang);

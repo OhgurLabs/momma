@@ -441,4 +441,141 @@ describe('app.js BCP-47 voice matching (pt-BR/pt-PT) & missing-OS-voice handling
     assert.equal(hTrans.els['neural-voice-select'].children[0]?.value, 'af_heart');
     assert.equal(hTrans.els['missing-os-voice-notice'].hidden, true);
   });
+
+  it('does not toast or trigger futile OS speakOnTap when tapping hmn/hy words in Two-Way Translation Mode', () => {
+    const enOnly = [{ name: 'Samantha', lang: 'en-US', localService: true }];
+
+    function createTranslationTapHarness({ lang, speakLang, cachedNeural = false, speakOnTap = true }) {
+      const toasts = [];
+      const spokenCalls = [];
+      const synthSpoken = [];
+      let now = 20000;
+
+      const src = extractSection(appJs, 'function normalizeSpeakLang(', 'function getHistoryEntryText(')
+        + '\n' + extractSection(appJs, 'function getTokenTexts()', 'const elGrid =')
+        + '\n' + extractSection(appJs, 'function normalizeBcp47(', 'const neuralTTS =')
+        + '\n' + extractSection(appJs, 'function handleTileTap(', 'function handleSpeakSentence(');
+
+      function FakeUtterance(text) {
+        this.text = text;
+        this.lang = '';
+        this.rate = 1;
+        this.pitch = 1;
+        this.volume = 1;
+        this.voice = null;
+      }
+
+      const sandbox = {
+        prefs: {
+          lang,
+          speakLang,
+          speakOnTap,
+          rate: 0.92,
+          volume: 1.0,
+          voiceEngine: cachedNeural ? 'piper' : 'os',
+          voiceName: '',
+          kokoroVoiceId: 'af_heart',
+          piperVoiceId: 'en_US-hfc_female-medium',
+        },
+        tokenObjects: [],
+        activeTab: 'starters',
+        lastTapKey: '',
+        lastTapAt: 0,
+        allVoices: enOnly,
+        activeUtterance: null,
+        speakPulseTimeout: null,
+        lastMissingVoiceToastKey: '',
+        lastMissingVoiceToastAt: 0,
+        SUPPORTED_LANGUAGES,
+        getLanguageMeta,
+        normalizeEngine,
+        getSelectedNeuralVoiceId: () => (cachedNeural ? 'mock-voice' : ''),
+        neuralTTS: {
+          isVoiceCached: () => cachedNeural,
+        },
+        SpeechSynthesisUtterance: FakeUtterance,
+        window: {
+          speechSynthesis: {
+            paused: false,
+            speaking: false,
+            pending: false,
+            getVoices: () => enOnly,
+            resume: () => {},
+            cancel: () => {},
+            speak: (u) => synthSpoken.push(u),
+          },
+        },
+        Date: { now: () => now },
+        setTimeout,
+        clearTimeout,
+        normalizeKey: (s) => String(s || '').trim().toLowerCase(),
+        resetToFirstPage: () => {},
+        renderAll: () => {},
+        pulseSpeakButton: () => {},
+        clampVolume: (v) => (Number.isFinite(Number(v)) ? Math.max(0, Math.min(1, Number(v))) : 1),
+        handleSpeakSentence: () => {},
+        showToast: (msg) => toasts.push(msg),
+        speakText: (text, opts) => {
+          spokenCalls.push({ text, opts });
+          sandbox.speakWithOS(text, opts);
+        },
+      };
+
+      vm.createContext(sandbox);
+      vm.runInContext(src, sandbox);
+
+      return {
+        toasts,
+        spokenCalls,
+        synthSpoken,
+        getTokenTexts: () => Array.from(sandbox.getTokenTexts()),
+        tap(item) {
+          now += 500;
+          sandbox.handleTileTap(item);
+        },
+        speakWithOS: (text, opts) => sandbox.speakWithOS(text, opts),
+        maybeToastMissingOSVoice: (code) => sandbox.maybeToastMissingOSVoice(code),
+      };
+    }
+
+    // 1. hmn -> en and hy -> en: tapping display-language words emits no toast and skips futile OS speakOnTap
+    for (const [code, word] of [['hmn', 'Kuv'], ['hy', 'Ես']]) {
+      const h = createTranslationTapHarness({ lang: code, speakLang: 'en' });
+      h.tap({ text: word, conceptId: 'core.i' });
+      assert.deepEqual(h.getTokenTexts(), [word]);
+      assert.equal(h.spokenCalls.length, 0);
+      assert.equal(h.synthSpoken.length, 0);
+      assert.equal(h.toasts.length, 0);
+
+      // Even a direct speakWithOS / maybeToastMissingOSVoice call in the display language must not toast
+      h.speakWithOS(word, { lang: code, isFullSentence: false });
+      h.maybeToastMissingOSVoice(code);
+      assert.equal(h.toasts.length, 0);
+
+      // When a neural voice IS cached for the display language, speakOnTap still runs
+      const hCached = createTranslationTapHarness({ lang: code, speakLang: 'en', cachedNeural: true });
+      hCached.tap({ text: word, conceptId: 'core.i' });
+      assert.equal(hCached.spokenCalls.length, 1);
+      assert.equal(hCached.spokenCalls[0].opts.lang, code);
+      assert.equal(hCached.toasts.length, 0);
+    }
+
+    // 2. en -> hmn / en -> hy (reversed Two-Way Translation Mode where Speak Language lacks a voice):
+    // tapping English works normally, and missing-voice toast for the Speak Language suggests picking
+    // a Speak Language with a built-in voice (not "try Two-Way Translation Mode").
+    for (const code of ['hmn', 'hy']) {
+      const h = createTranslationTapHarness({ lang: 'en', speakLang: code });
+      h.tap({ text: 'I need', conceptId: 'core.i_need' });
+      assert.equal(h.spokenCalls.length, 1);
+      assert.equal(h.spokenCalls[0].opts.lang, 'en');
+      assert.equal(h.synthSpoken.length, 1);
+      assert.equal(h.synthSpoken[0].voice.name, 'Samantha');
+      assert.equal(h.toasts.length, 0);
+
+      h.speakWithOS('Water', { lang: code, isFullSentence: true });
+      assert.equal(h.toasts.length, 1);
+      assert.match(h.toasts[0], /choose a Speak Language with a built-in voice/i);
+      assert.doesNotMatch(h.toasts[0], /try Two-Way Translation Mode/i);
+    }
+  });
 });

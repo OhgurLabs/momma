@@ -348,13 +348,19 @@ function hasCachedNeuralVoiceForLang(langCode = getEffectiveSpeakLang()) {
 }
 
 function maybeToastMissingOSVoice(langCode) {
+  const translating = isTranslationActive();
+  if (translating && langCode !== getEffectiveSpeakLang()) return;
   if (!hasMissingOSVoice(langCode) || hasCachedNeuralVoiceForLang(langCode)) return;
   const now = Date.now();
   if (lastMissingVoiceToastKey === langCode && (now - lastMissingVoiceToastAt) < 8000) return;
   lastMissingVoiceToastKey = langCode;
   lastMissingVoiceToastAt = now;
   const meta = getLanguageMeta(langCode);
-  showToast(`No built-in ${meta.name} voice — try Two-Way Translation Mode`);
+  if (translating) {
+    showToast(`No built-in ${meta.name} voice — choose a Speak Language with a built-in voice`);
+  } else {
+    showToast(`No built-in ${meta.name} voice — try Two-Way Translation Mode`);
+  }
 }
 
 function loadVoices() {
@@ -845,7 +851,12 @@ function handleTileTap(item, opts = {}) {
   activeTab = 'next';
   resetToFirstPage();
   if (prefs.speakOnTap) {
-    speakText(item.text.trim(), { isFullSentence: false, lang: prefs.lang });
+    const skipMissingDisplayVoice = isTranslationActive()
+      && hasMissingOSVoice(prefs.lang)
+      && !hasCachedNeuralVoiceForLang(prefs.lang);
+    if (!skipMissingDisplayVoice) {
+      speakText(item.text.trim(), { isFullSentence: false, lang: prefs.lang });
+    }
   }
   renderAll();
 }
