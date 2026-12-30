@@ -689,6 +689,23 @@ export const PREDICTION_RULES = {
   'turn on': ['TV', 'basketball', 'the game', 'the light', 'music', 'the fan', 'the AC', 'the heat', 'captions', 'my phone', 'please', 'now'],
   'turn off': ['TV', 'the light', 'the noise', 'the fan', 'the AC', 'the alarm', 'it', 'please', 'now', 'thank you', 'completely', 'for now'],
   'bring me': ['water', 'ice', 'a blanket', 'a pillow', 'my phone', 'my glasses', 'tissues', 'food', 'the remote', 'coffee', 'please', 'now'],
+  'adjust': [
+    'my pillow', 'the bed', 'the blanket', 'the TV',
+    'the volume', 'the light', 'the AC', 'the heat',
+    'my chair', 'the fan', 'it', 'that',
+  ],
+  'get': [
+    'water', 'medicine', 'the nurse', 'the doctor',
+    'my phone', 'my glasses', 'a blanket', 'a pillow',
+    'some rest', 'better', 'home', 'up',
+    'food', 'ice',
+  ],
+  'see': [
+    'the doctor', 'the nurse', 'Dad', 'Mom',
+    'my family', 'you', 'him', 'her',
+    'them', 'the results', 'it', 'that',
+    'better', 'clearly',
+  ],
 
   // === Expanded Statement & Starter follow-ups ===
   "i'm": [

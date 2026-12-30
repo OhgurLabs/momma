@@ -1963,4 +1963,64 @@ describe('Deterministic 7-Board Chain Audit Gate & Adult 4-to-5 Word Target Chai
       }
     }
   });
+
+  it('expands incomplete transitive verbs adjust, get, and see with natural object/complement continuations', () => {
+    const cases = [
+      {
+        tokens: ['Can', 'you', 'adjust'],
+        ctx: 'adjust',
+        mustInclude: ['my pillow', 'the bed', 'the blanket', 'the TV', 'the volume', 'the light', 'the AC', 'the heat', 'my chair', 'the fan', 'it', 'that'],
+      },
+      {
+        tokens: ['I', 'need', 'you', 'to', 'adjust'],
+        ctx: 'adjust',
+        mustInclude: ['my pillow', 'the bed', 'the blanket', 'the light'],
+      },
+      {
+        tokens: ['When', 'will', 'I', 'get'],
+        ctx: 'get',
+        mustInclude: ['water', 'medicine', 'the nurse', 'the doctor', 'my phone', 'my glasses', 'a blanket', 'a pillow', 'some rest', 'better', 'home', 'up', 'food', 'ice'],
+      },
+      {
+        tokens: ['Can', 'you', 'get'],
+        ctx: 'get',
+        mustInclude: ['water', 'medicine', 'the nurse', 'the doctor', 'my phone', 'my glasses'],
+      },
+      {
+        tokens: ['When', 'will', 'I', 'see'],
+        ctx: 'see',
+        mustInclude: ['the doctor', 'the nurse', 'Dad', 'Mom', 'my family', 'you', 'him', 'her', 'them', 'the results', 'it', 'that', 'better', 'clearly'],
+      },
+      {
+        tokens: ['I', 'want', 'to', 'see'],
+        ctx: 'see',
+        mustInclude: ['the doctor', 'the nurse', 'Dad', 'Mom', 'my family', 'you', 'the results'],
+      },
+      {
+        tokens: ['Can', 'you', 'see'],
+        ctx: 'see',
+        mustInclude: ['the doctor', 'the nurse', 'it', 'that', 'better', 'clearly'],
+      },
+    ];
+
+    for (const { tokens, ctx, mustInclude } of cases) {
+      const preds = getPredictions(tokens);
+      assert.equal(preds.length, 24, `Expected 24 predictions for ${JSON.stringify(tokens)}`);
+      assert.ok(
+        preds.slice(0, 12).every(p => p.source === 'rule'),
+        `Expected Page 1 (top 12) for ${JSON.stringify(tokens)} to be rule predictions, got ${JSON.stringify(preds.slice(0, 12))}`,
+      );
+      assert.equal(getPredictionContextLabel(tokens), ctx, `Unexpected context label for ${JSON.stringify(tokens)}`);
+      const texts = preds.map(p => p.text);
+      for (const expected of mustInclude) {
+        assert.ok(texts.includes(expected), `Missing "${expected}" after ${JSON.stringify(tokens)}: ${JSON.stringify(texts)}`);
+      }
+      assert.ok(!['please', 'now', 'right now', 'later'].includes(texts[0]), `Slot 0 for ${JSON.stringify(tokens)} should not be a generic NATURAL_ENDINGS word, got "${texts[0]}"`);
+    }
+
+    assert.equal(formatSentence(['Can', 'you', 'adjust', 'my pillow']), 'Can you adjust my pillow?');
+    assert.equal(formatSentence(['When', 'will', 'I', 'get', 'home']), 'When will I get home?');
+    assert.equal(formatSentence(['When', 'will', 'I', 'see', 'the doctor']), 'When will I see the doctor?');
+    assert.equal(formatSentence(['I', 'want', 'to', 'see', 'my family']), 'I want to see my family');
+  });
 });
