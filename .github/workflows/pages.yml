@@ -1,0 +1,101 @@
+name: Deploy Main and Beta to GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+      - beta
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: main-src
+          fetch-depth: 1
+
+      - name: Checkout beta
+        uses: actions/checkout@v4
+        with:
+          ref: beta
+          path: beta-src
+          fetch-depth: 1
+
+      - name: Assemble dual-branch site (main at /, beta at /beta/)
+        run: |
+          set -euo pipefail
+          rm -rf _site
+          mkdir -p _site _site/beta
+
+          copy_app() {
+            local src="$1"
+            local dst="$2"
+            for f in index.html styles.css langs.js predictions.js app.js tts-neural.js manifest.webmanifest icon.svg sw.js; do
+              if [ -f "$src/$f" ]; then
+                cp "$src/$f" "$dst/$f"
+              fi
+            done
+          }
+
+          copy_app main-src _site
+          copy_app beta-src _site/beta
+
+          # Keep beta's Service Worker cache isolated so visiting /beta/ never evicts main's offline cache
+          node - << 'NODE'
+          const fs = require('fs');
+          const swPath = '_site/beta/sw.js';
+          if (fs.existsSync(swPath)) {
+            let sw = fs.readFileSync(swPath, 'utf8');
+            sw = sw.replace(/const CACHE_NAME\s*=\s*'([^']+)'/, "const CACHE_NAME = '$1-beta'");
+            sw = sw.replace(
+              /keys\.filter\(\(k\)\s*=>\s*k\s*!==\s*CACHE_NAME\)/g,
+              "keys.filter((k) => k.endsWith('-beta') && k !== CACHE_NAME)"
+            );
+            fs.writeFileSync(swPath, sw);
+          }
+
+          const mfPath = '_site/beta/manifest.webmanifest';
+          if (fs.existsSync(mfPath)) {
+            const mf = JSON.parse(fs.readFileSync(mfPath, 'utf8'));
+            mf.name = "Momma\u2019s Voice (Beta)";
+            mf.short_name = "Momma Beta";
+            fs.writeFileSync(mfPath, JSON.stringify(mf, null, 2) + '\n');
+          }
+
+          const htmlPath = '_site/beta/index.html';
+          if (fs.existsSync(htmlPath)) {
+            let html = fs.readFileSync(htmlPath, 'utf8');
+            html = html.replace(/<title>[^<]*<\/title>/, '<title>Momma\u2019s Voice (Beta)</title>');
+            fs.writeFileSync(htmlPath, html);
+          }
+          NODE
+
+          touch _site/.nojekyll
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
