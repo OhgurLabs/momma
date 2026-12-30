@@ -12,6 +12,7 @@ import {
   CATEGORY_BOARDS,
   DEFAULT_TAB_IDS,
   TOPIC_BOARD_IDS,
+  PREDICTION_RULES,
   EN_UI,
   resolvePeopleList,
   addPerson,
@@ -28,7 +29,12 @@ import {
 import {
   generateAuditChains,
   auditChainAnomalies,
+  auditMultilingualChains,
   TARGET_ADULT_CHAINS,
+  ANSWER_STARTER_FLOWS,
+  MATRIX_GENERALIZATION_CHAINS,
+  MULTILINGUAL_VISUAL_AUDIT_CHAINS,
+  ENGLISH_AUDIT_BOARDS,
 } from '../scripts/audit-chains.mjs';
 
 describe('Momma Voice Large-Button Predictive Engine', () => {
@@ -420,7 +426,7 @@ describe('Momma Voice Large-Button Predictive Engine', () => {
     assert.ok(!canHe.includes('was'), `Did not expect "was" after "Can he": ${JSON.stringify(canHe)}`);
   });
 
-  it('passes exhaustive 1-step and 2-step graph-completeness audit across all 7 English boards', () => {
+  it('passes exhaustive 1-step and 2-step graph-completeness audit across all 14 v1.2 boards', () => {
     const incompleteEndings = new Set([
       'will', 'can', 'could', 'would', 'should', 'must', 'may', 'might',
       'do', 'did', 'does', 'is', 'are', 'was', 'were', 'am', 'have', 'has',
@@ -441,7 +447,11 @@ describe('Momma Voice Large-Button Predictive Engine', () => {
       Urgent: URGENT_BOARD,
       People: CATEGORY_BOARDS.people.items,
       'TV & Fun': CATEGORY_BOARDS.tv.items,
+      Replies: REPLIES_BOARD,
     };
+    for (const topicId of TOPIC_BOARD_IDS) {
+      boards[CATEGORY_BOARDS[topicId].label] = CATEGORY_BOARDS[topicId].items;
+    }
 
     const seenStep1 = new Set();
     const seenStep2 = new Set();
@@ -511,8 +521,9 @@ describe('Momma Voice Large-Button Predictive Engine', () => {
       }
     }
 
-    assert.ok(seenStep1.size >= 90, `Expected >= 90 unique starters across 7 boards, got ${seenStep1.size}`);
-    assert.ok(step2Count >= 2000, `Expected >= 2000 unique 2-step combos across 7 boards, got ${step2Count}`);
+    assert.equal(Object.keys(boards).length, 14, 'v1.2 graph audit must cover 8 core boards plus 6 topic boards');
+    assert.ok(seenStep1.size >= 250, `Expected >= 250 unique starters across 14 v1.2 boards, got ${seenStep1.size}`);
+    assert.ok(step2Count >= 6000, `Expected >= 6000 unique 2-step combos across 14 v1.2 boards, got ${step2Count}`);
 
     // Key multi-step 3-word chains & natural adult continuations
     const keyChains = [
@@ -2582,12 +2593,14 @@ describe('Declarative vs Interrogative Rules, Object-Pronoun Guards, Duplicates 
   });
 });
 
-describe('Deterministic 8-Board Chain Audit Gate & Adult 4-to-5 Word Target Chains', () => {
+describe('Deterministic 14-Board Chain Audit Gate & Adult 4-to-5 Word Target Chains', () => {
   it('passes the full deterministic 4-to-5 word chain anomaly gate with zero anomalies', () => {
     const auditResult = generateAuditChains();
-    assert.ok(auditResult.stats.uniqueStarters >= 90, `Expected >= 90 unique starters, got ${auditResult.stats.uniqueStarters}`);
+    assert.ok(auditResult.stats.uniqueStarters >= 250, `Expected >= 250 unique starters, got ${auditResult.stats.uniqueStarters}`);
     assert.ok(auditResult.stats.totalChains >= 800, `Expected >= 800 generated chains, got ${auditResult.stats.totalChains}`);
-    assert.equal(auditResult.boards.length, 8);
+    assert.equal(auditResult.boards.length, 14);
+    assert.deepEqual(auditResult.boards.map(b => b.id), ENGLISH_AUDIT_BOARDS);
+    assert.deepEqual(ENGLISH_AUDIT_BOARDS.slice(-6), TOPIC_BOARD_IDS);
 
     const anomalies = auditChainAnomalies(auditResult);
     assert.deepEqual(
@@ -2625,7 +2638,10 @@ describe('Deterministic 8-Board Chain Audit Gate & Adult 4-to-5 Word Target Chai
       { steps: ['Maybe', 'later'], expected: 'Maybe later' },
       { steps: ['What', 'are', 'our', 'options'], expected: 'What are our options?' },
       { steps: ['Which', 'one'], expected: 'Which one?' },
+      { steps: ['Which', 'game', 'should', 'we', 'play'], expected: 'Which game should we play?' },
       { steps: ['That', 'sounds', 'good'], expected: 'That sounds good' },
+      { steps: ['That sounds', 'good'], expected: 'That sounds good' },
+      { steps: ['That sounds', 'nice'], expected: 'That sounds nice' },
       { steps: ['I', 'would', 'like to', 'call', 'Dad'], expected: 'I would like to call Dad' },
     ];
 
@@ -3163,6 +3179,88 @@ describe('Deterministic 8-Board Chain Audit Gate & Adult 4-to-5 Word Target Chai
     assert.ok(customPreds.includes('doing'));
     assert.ok(customPreds.includes('feeling'));
     assert.ok(customPreds.includes('today'));
+  });
+
+  it('proves unseen noun:sport and noun:food words chain 4-5 tokens deep without per-word rules', () => {
+    assert.equal(MATRIX_GENERALIZATION_CHAINS.length, 2);
+    const classes = new Set(MATRIX_GENERALIZATION_CHAINS.map(spec => spec.semanticClass));
+    assert.deepEqual([...classes].sort(), ['food', 'sport']);
+
+    for (const spec of MATRIX_GENERALIZATION_CHAINS) {
+      assert.equal(Array.isArray(PREDICTION_RULES[spec.entry.text.toLowerCase()]), false, `${spec.entry.text} must not have a hand-coded rule`);
+      assert.ok(spec.steps.length >= 4 && spec.steps.length <= 5, `${spec.id} must be 4-5 tokens deep`);
+      const vocab = [spec.entry];
+      const built = [spec.steps[0]];
+      for (let i = 1; i < spec.steps.length; i++) {
+        const preds = getPredictions(built, { vocab });
+        const hit = preds.find(p => p.text.toLowerCase() === spec.steps[i].toLowerCase());
+        assert.ok(hit, `Missing "${spec.steps[i]}" after ${JSON.stringify(built)} for ${spec.semanticClass}`);
+        assert.notEqual(hit.source, 'fallback', `Step "${spec.steps[i]}" fell back for ${spec.entry.text}`);
+        if (i === 1) assert.equal(hit.source, 'matrix_grammar', `First continuation of unseen ${spec.semanticClass} noun must come from the class matrix`);
+        built.push(hit.text);
+      }
+      assert.equal(formatSentence(built), formatSentence(spec.steps));
+    }
+
+    // A second unseen word of the same class inherits the same lead, so the chain is not word-specific.
+    const sportSibling = getPredictions(['lacrosse'], {
+      vocab: [{ text: 'lacrosse', pos: 'noun', semanticClass: 'sport', number: 'sg' }],
+    })[0];
+    const foodSibling = getPredictions(['empanadas'], {
+      vocab: [{ text: 'empanadas', pos: 'noun', semanticClass: 'food', number: 'pl' }],
+    })[0];
+    assert.equal(sportSibling.text, 'is');
+    assert.equal(sportSibling.source, 'matrix_grammar');
+    assert.equal(foodSibling.text, 'are');
+    assert.equal(foodSibling.source, 'matrix_grammar');
+    assert.equal(Array.isArray(PREDICTION_RULES.lacrosse), false);
+    assert.equal(Array.isArray(PREDICTION_RULES.empanadas), false);
+  });
+
+  it('keeps required answer-starter flows free of fallback-only breaks', () => {
+    const required = [
+      ['Not', 'right', 'now'],
+      ['Maybe', 'later'],
+      ['What', 'are', 'our', 'options'],
+      ['Which', 'game', 'should', 'we', 'play'],
+      ['That sounds', 'good'],
+      ['That sounds', 'nice'],
+    ];
+    for (const steps of required) {
+      const flow = ANSWER_STARTER_FLOWS.find(item => JSON.stringify(item.steps) === JSON.stringify(steps));
+      assert.ok(flow, `Missing ANSWER_STARTER_FLOWS entry for ${steps.join(' -> ')}`);
+      const built = [steps[0]];
+      for (let i = 1; i < steps.length; i++) {
+        const preds = getPredictions(built);
+        const hit = preds.find(p => p.text.toLowerCase() === steps[i].toLowerCase());
+        assert.ok(hit, `Missing "${steps[i]}" after ${JSON.stringify(built)}`);
+        assert.notEqual(hit.source, 'fallback', `"${steps[i]}" after ${JSON.stringify(built)} is fallback-only`);
+        assert.ok(preds.slice(0, 12).some(p => p.source !== 'fallback'), `Top 12 after ${JSON.stringify(built)} is fallback-only`);
+        built.push(hit.text);
+      }
+      assert.equal(formatSentence(built), flow.expected);
+    }
+  });
+
+  it('audits representative answer-starter and topic chains across all 12 languages with zero anomalies', () => {
+    const report = auditMultilingualChains();
+    assert.equal(report.languagesChecked, 12);
+    assert.equal(report.anomalies.length, 0, `Multilingual anomalies: ${JSON.stringify(report.anomalies.slice(0, 8), null, 2)}`);
+
+    const langs = new Set(MULTILINGUAL_VISUAL_AUDIT_CHAINS.map(chain => chain.lang));
+    assert.equal(langs.size, 12);
+    for (const code of langs) {
+      const kinds = new Set(MULTILINGUAL_VISUAL_AUDIT_CHAINS.filter(chain => chain.lang === code).map(chain => chain.kind));
+      assert.ok(kinds.has('family'), `${code} missing family chain`);
+      assert.ok(kinds.has('clinical'), `${code} missing clinical chain`);
+      assert.ok(kinds.has('answer_starter'), `${code} missing answer-starter chain`);
+      assert.ok(kinds.has('topic'), `${code} missing topic chain`);
+    }
+    assert.ok(MULTILINGUAL_VISUAL_AUDIT_CHAINS.some(chain => chain.lang === 'ar' && chain.expectDir === 'rtl' && chain.kind === 'answer_starter'));
+    assert.ok(MULTILINGUAL_VISUAL_AUDIT_CHAINS.some(chain => chain.lang === 'zh' && chain.expectNoSpaces && chain.kind === 'answer_starter'));
+    assert.ok(MULTILINGUAL_VISUAL_AUDIT_CHAINS.some(chain => chain.lang === 'ja' && chain.expectNoSpaces && chain.kind === 'topic'));
+    assert.ok(MULTILINGUAL_VISUAL_AUDIT_CHAINS.some(chain => chain.lang === 'hy' && chain.kind === 'topic'));
+    assert.ok(MULTILINGUAL_VISUAL_AUDIT_CHAINS.some(chain => chain.lang === 'hmn' && chain.kind === 'answer_starter'));
   });
 });
 

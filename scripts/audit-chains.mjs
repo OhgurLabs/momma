@@ -145,6 +145,67 @@ export const MULTILINGUAL_VISUAL_AUDIT_CHAINS = [
   // Armenian (hy)
   { id: 'ml_hy_inchpes_e_hayre', lang: 'hy', kind: 'family', category: 'multilingual_family', board: 'starters', steps: ['Ինչպե՞ս', 'է', 'քո հայրը'], expectedSentence: 'Ինչպե՞ս է քո հայրը', captureSteps: [], label: '[hy] Ինչպե՞ս → է → քո հայրը' },
   { id: 'ml_hy_yes_tsav_unem_glkhums', lang: 'hy', kind: 'clinical', category: 'multilingual_clinical', board: 'urgent', steps: ['Ես ցավ ունեմ', 'գլխումս'], expectedSentence: 'Ես ցավ ունեմ գլխումս', captureSteps: [], label: '[hy] Ես ցավ ունեմ → գլխումս' },
+  // v1.2 answer-starter + topic chains (one rule-backed pair per language; CJK no-space, Arabic RTL)
+  { id: 'ml_en_not_right_now', lang: 'en', kind: 'answer_starter', category: 'multilingual_answer_starter', board: 'replies', steps: ['Not', 'right now'], expectedSentence: 'Not right now', captureSteps: [], label: '[en] Not → right now' },
+  { id: 'ml_en_maybe_later', lang: 'en', kind: 'answer_starter', category: 'multilingual_answer_starter', board: 'replies', steps: ['Maybe', 'later'], expectedSentence: 'Maybe later', captureSteps: [], label: '[en] Maybe → later' },
+  { id: 'ml_en_that_sounds_good', lang: 'en', kind: 'answer_starter', category: 'multilingual_answer_starter', board: 'replies', steps: ['That sounds', 'good'], expectedSentence: 'That sounds good', captureSteps: [], label: '[en] That sounds → good' },
+  { id: 'ml_en_which_one', lang: 'en', kind: 'answer_starter', category: 'multilingual_answer_starter', board: 'questions', steps: ['Which', 'one'], expectedSentence: 'Which one?', captureSteps: [], label: '[en] Which → one?' },
+  { id: 'ml_en_topic_basketball', lang: 'en', kind: 'topic', category: 'multilingual_topic', board: 'sports', steps: ['Basketball', 'game'], expectedSentence: 'Basketball game', captureSteps: [], label: '[en] Basketball → game' },
+  { id: 'ml_es_not_ahora', lang: 'es', kind: 'answer_starter', category: 'multilingual_answer_starter', board: 'replies', steps: ['No…', 'ahora mismo'], expectedSentence: 'No ahora mismo', captureSteps: [], label: '[es] No… → ahora mismo' },
+  { id: 'ml_es_maybe_despues', lang: 'es', kind: 'answer_starter', category: 'multilingual_answer_starter', board: 'replies', steps: ['Tal vez', 'después'], expectedSentence: 'Tal vez después', captureSteps: [], label: '[es] Tal vez → después' },
+  { id: 'ml_es_eso_suena_bien', lang: 'es', kind: 'answer_starter', category: 'multilingual_answer_starter', board: 'replies', steps: ['Eso suena', 'bien'], expectedSentence: 'Eso suena bien', captureSteps: [], label: '[es] Eso suena → bien' },
+  { id: 'ml_es_cual_mejor', lang: 'es', kind: 'answer_starter', category: 'multilingual_answer_starter', board: 'questions', steps: ['Cuál', 'es mejor'], expectedSentence: 'Cuál es mejor', captureSteps: [], label: '[es] Cuál → es mejor' },
+  { id: 'ml_es_topic_sorry', lang: 'es', kind: 'topic', category: 'multilingual_topic', board: 'feelings', steps: ['Lo siento', 'mucho'], expectedSentence: 'Lo siento mucho', captureSteps: [], label: '[es] Lo siento → mucho' },
+  { id: 'ml_zh_not_yongle', lang: 'zh', kind: 'answer_starter', category: 'multilingual_answer_starter', board: 'replies', steps: ['不', '用了'], expectedSentence: '不用了', expectNoSpaces: true, captureSteps: [], label: '[zh] 不 → 用了' },
+  { id: 'ml_zh_maybe_yihou', lang: 'zh', kind: 'answer_starter', category: 'multilingual_answer_starter', board: 'replies', steps: ['也许', '以后'], expectedSentence: '也许以后', expectNoSpaces: true, captureSteps: [], label: '[zh] 也许 → 以后' },
+  { id: 'ml_zh_that_sounds', lang: 'zh', kind: 'answer_starter', category: 'multilingual_answer_starter', board: 'replies', steps: ['那听起来', '不错'], expectedSentence: '那听起来不错', expectNoSpaces: true, captureSteps: [], label: '[zh] 那听起来 → 不错' },
+  { id: 'ml_zh_which', lang: 'zh', kind: 'answer_starter', category: 'multilingual_answer_starter', board: 'questions', steps: ['哪个', '更好'], expectedSentence: '哪个更好', expectNoSpaces: true, captureSteps: [], label: '[zh] 哪个 → 更好' },
+  { id: 'ml_zh_topic_thanks', lang: 'zh', kind: 'topic', category: 'multilingual_topic', board: 'feelings', steps: ['谢谢', '你'], expectedSentence: '谢谢你', expectNoSpaces: true, captureSteps: [], label: '[zh] 谢谢 → 你' },
+  { id: 'ml_hi_not_abhi', lang: 'hi', kind: 'answer_starter', category: 'multilingual_answer_starter', board: 'replies', steps: ['नहीं…', 'अभी'], expectedSentence: 'नहीं अभी', captureSteps: [], label: '[hi] नहीं… → अभी' },
+  { id: 'ml_hi_maybe_baad', lang: 'hi', kind: 'answer_starter', category: 'multilingual_answer_starter', board: 'replies', steps: ['शायद', 'बाद में'], expectedSentence: 'शायद बाद में', captureSteps: [], label: '[hi] शायद → बाद में' },
+  { id: 'ml_hi_that_sounds', lang: 'hi', kind: 'answer_starter', category: 'multilingual_answer_starter', board: 'replies', steps: ['यह लगता है', 'अच्छा'], expectedSentence: 'यह लगता है अच्छा', captureSteps: [], label: '[hi] यह लगता है → अच्छा' },
+  { id: 'ml_hi_which', lang: 'hi', kind: 'answer_starter', category: 'multilingual_answer_starter', board: 'questions', steps: ['कौन सा', 'बेहतर है'], expectedSentence: 'कौन सा बेहतर है', captureSteps: [], label: '[hi] कौन सा → बेहतर है' },
+  { id: 'ml_hi_topic_sorry', lang: 'hi', kind: 'topic', category: 'multilingual_topic', board: 'feelings', steps: ['माफ़ कीजिए', 'परेशानी के लिए'], expectedSentence: 'माफ़ कीजिए परेशानी के लिए', captureSteps: [], label: '[hi] माफ़ कीजिए → परेशानी के लिए' },
+  { id: 'ml_ar_not_alan', lang: 'ar', kind: 'answer_starter', category: 'multilingual_answer_starter', board: 'replies', steps: ['ليس', 'الآن'], expectedSentence: 'ليس الآن', expectDir: 'rtl', captureSteps: [], label: '[ar] ليس → الآن' },
+  { id: 'ml_ar_maybe_lahiqan', lang: 'ar', kind: 'answer_starter', category: 'multilingual_answer_starter', board: 'replies', steps: ['ربما', 'لاحقاً'], expectedSentence: 'ربما لاحقاً', expectDir: 'rtl', captureSteps: [], label: '[ar] ربما → لاحقاً' },
+  { id: 'ml_ar_that_sounds', lang: 'ar', kind: 'answer_starter', category: 'multilingual_answer_starter', board: 'replies', steps: ['هذا يبدو', 'جيداً'], expectedSentence: 'هذا يبدو جيداً', expectDir: 'rtl', captureSteps: [], label: '[ar] هذا يبدو → جيداً' },
+  { id: 'ml_ar_which', lang: 'ar', kind: 'answer_starter', category: 'multilingual_answer_starter', board: 'questions', steps: ['أي', 'أفضل'], expectedSentence: 'أي أفضل', expectDir: 'rtl', captureSteps: [], label: '[ar] أي → أفضل' },
+  { id: 'ml_ar_topic_sorry', lang: 'ar', kind: 'topic', category: 'multilingual_topic', board: 'feelings', steps: ['آسف', 'جداً'], expectedSentence: 'آسف جداً', expectDir: 'rtl', captureSteps: [], label: '[ar] آسف → جداً' },
+  { id: 'ml_fr_not_maintenant', lang: 'fr', kind: 'answer_starter', category: 'multilingual_answer_starter', board: 'replies', steps: ['Pas', 'maintenant'], expectedSentence: 'Pas maintenant', captureSteps: [], label: '[fr] Pas → maintenant' },
+  { id: 'ml_fr_maybe_plus_tard', lang: 'fr', kind: 'answer_starter', category: 'multilingual_answer_starter', board: 'replies', steps: ['Peut-être', 'plus tard'], expectedSentence: 'Peut-être plus tard', captureSteps: [], label: '[fr] Peut-être → plus tard' },
+  { id: 'ml_fr_that_sounds', lang: 'fr', kind: 'answer_starter', category: 'multilingual_answer_starter', board: 'replies', steps: ['Cela semble', 'bien'], expectedSentence: 'Cela semble bien', captureSteps: [], label: '[fr] Cela semble → bien' },
+  { id: 'ml_fr_which', lang: 'fr', kind: 'answer_starter', category: 'multilingual_answer_starter', board: 'questions', steps: ['Lequel', 'est mieux'], expectedSentence: 'Lequel est mieux', captureSteps: [], label: '[fr] Lequel → est mieux' },
+  { id: 'ml_fr_topic_no_thanks', lang: 'fr', kind: 'topic', category: 'multilingual_topic', board: 'food', steps: ['Non merci', 'beaucoup'], expectedSentence: 'Non merci beaucoup', captureSteps: [], label: '[fr] Non merci → beaucoup' },
+  { id: 'ml_pt_not_agora', lang: 'pt', kind: 'answer_starter', category: 'multilingual_answer_starter', board: 'replies', steps: ['Não…', 'agora'], expectedSentence: 'Não agora', captureSteps: [], label: '[pt] Não… → agora' },
+  { id: 'ml_pt_maybe_depois', lang: 'pt', kind: 'answer_starter', category: 'multilingual_answer_starter', board: 'replies', steps: ['Talvez', 'depois'], expectedSentence: 'Talvez depois', captureSteps: [], label: '[pt] Talvez → depois' },
+  { id: 'ml_pt_that_sounds', lang: 'pt', kind: 'answer_starter', category: 'multilingual_answer_starter', board: 'replies', steps: ['Isso parece', 'bom'], expectedSentence: 'Isso parece bom', captureSteps: [], label: '[pt] Isso parece → bom' },
+  { id: 'ml_pt_which', lang: 'pt', kind: 'answer_starter', category: 'multilingual_answer_starter', board: 'questions', steps: ['Qual', 'é melhor'], expectedSentence: 'Qual é melhor', captureSteps: [], label: '[pt] Qual → é melhor' },
+  { id: 'ml_pt_topic_no_thanks', lang: 'pt', kind: 'topic', category: 'multilingual_topic', board: 'food', steps: ['Não obrigado', 'muito'], expectedSentence: 'Não obrigado muito', captureSteps: [], label: '[pt] Não obrigado → muito' },
+  { id: 'ml_de_not_jetzt', lang: 'de', kind: 'answer_starter', category: 'multilingual_answer_starter', board: 'replies', steps: ['Nicht', 'jetzt'], expectedSentence: 'Nicht jetzt', checkGermanAgreement: true, captureSteps: [], label: '[de] Nicht → jetzt' },
+  { id: 'ml_de_maybe_spaeter', lang: 'de', kind: 'answer_starter', category: 'multilingual_answer_starter', board: 'replies', steps: ['Vielleicht', 'später'], expectedSentence: 'Vielleicht später', checkGermanAgreement: true, captureSteps: [], label: '[de] Vielleicht → später' },
+  { id: 'ml_de_that_sounds', lang: 'de', kind: 'answer_starter', category: 'multilingual_answer_starter', board: 'replies', steps: ['Das klingt', 'gut'], expectedSentence: 'Das klingt gut', checkGermanAgreement: true, captureSteps: [], label: '[de] Das klingt → gut' },
+  { id: 'ml_de_which', lang: 'de', kind: 'answer_starter', category: 'multilingual_answer_starter', board: 'questions', steps: ['Welche', 'ist besser'], expectedSentence: 'Welche ist besser', checkGermanAgreement: true, captureSteps: [], label: '[de] Welche → ist besser' },
+  { id: 'ml_de_topic_score', lang: 'de', kind: 'topic', category: 'multilingual_topic', board: 'sports', steps: ['Wie steht es', 'ist gut'], expectedSentence: 'Wie steht es ist gut', checkGermanAgreement: true, captureSteps: [], label: '[de] Wie steht es → ist gut' },
+  { id: 'ml_ja_not_ima', lang: 'ja', kind: 'answer_starter', category: 'multilingual_answer_starter', board: 'replies', steps: ['いいえ…', '今は'], expectedSentence: 'いいえ今は', expectNoSpaces: true, captureSteps: [], label: '[ja] いいえ… → 今は' },
+  { id: 'ml_ja_maybe_atode', lang: 'ja', kind: 'answer_starter', category: 'multilingual_answer_starter', board: 'replies', steps: ['たぶん', '後で'], expectedSentence: 'たぶん後で', expectNoSpaces: true, captureSteps: [], label: '[ja] たぶん → 後で' },
+  { id: 'ml_ja_that_sounds', lang: 'ja', kind: 'answer_starter', category: 'multilingual_answer_starter', board: 'replies', steps: ['それは', 'いいですね'], expectedSentence: 'それはいいですね', expectNoSpaces: true, captureSteps: [], label: '[ja] それは → いいですね' },
+  { id: 'ml_ja_which', lang: 'ja', kind: 'answer_starter', category: 'multilingual_answer_starter', board: 'questions', steps: ['どれ', 'がいい'], expectedSentence: 'どれがいい', expectNoSpaces: true, captureSteps: [], label: '[ja] どれ → がいい' },
+  { id: 'ml_ja_topic_sorry', lang: 'ja', kind: 'topic', category: 'multilingual_topic', board: 'feelings', steps: ['ごめんなさい', 'ご迷惑を'], expectedSentence: 'ごめんなさいご迷惑を', expectNoSpaces: true, captureSteps: [], label: '[ja] ごめんなさい → ご迷惑を' },
+  { id: 'ml_ko_not_jigeum', lang: 'ko', kind: 'answer_starter', category: 'multilingual_answer_starter', board: 'replies', steps: ['아니', '지금은'], expectedSentence: '아니 지금은', captureSteps: [], label: '[ko] 아니 → 지금은' },
+  { id: 'ml_ko_maybe_najung', lang: 'ko', kind: 'answer_starter', category: 'multilingual_answer_starter', board: 'replies', steps: ['아마도', '나중에'], expectedSentence: '아마도 나중에', captureSteps: [], label: '[ko] 아마도 → 나중에' },
+  { id: 'ml_ko_that_sounds', lang: 'ko', kind: 'answer_starter', category: 'multilingual_answer_starter', board: 'replies', steps: ['그 생각은', '좋아요'], expectedSentence: '그 생각은 좋아요', captureSteps: [], label: '[ko] 그 생각은 → 좋아요' },
+  { id: 'ml_ko_which', lang: 'ko', kind: 'answer_starter', category: 'multilingual_answer_starter', board: 'questions', steps: ['어느', '게 좋아요'], expectedSentence: '어느 게 좋아요', captureSteps: [], label: '[ko] 어느 → 게 좋아요' },
+  { id: 'ml_ko_topic_watch', lang: 'ko', kind: 'topic', category: 'multilingual_topic', board: 'sports', steps: ['경기 보기', 'TV'], expectedSentence: '경기 보기 TV', captureSteps: [], label: '[ko] 경기 보기 → TV' },
+  { id: 'ml_hmn_not_tamsim', lang: 'hmn', kind: 'answer_starter', category: 'multilingual_answer_starter', board: 'replies', steps: ['Tsis', 'tam sim no'], expectedSentence: 'Tsis tam sim no', captureSteps: [], label: '[hmn] Tsis → tam sim no' },
+  { id: 'ml_hmn_maybe_lwm', lang: 'hmn', kind: 'answer_starter', category: 'multilingual_answer_starter', board: 'replies', steps: ['Tej zaum', 'lwm zaus'], expectedSentence: 'Tej zaum lwm zaus', captureSteps: [], label: '[hmn] Tej zaum → lwm zaus' },
+  { id: 'ml_hmn_that_sounds', lang: 'hmn', kind: 'answer_starter', category: 'multilingual_answer_starter', board: 'replies', steps: ['Qhov ntawd hnov', 'zoo'], expectedSentence: 'Qhov ntawd hnov zoo', captureSteps: [], label: '[hmn] Qhov ntawd hnov → zoo' },
+  { id: 'ml_hmn_which', lang: 'hmn', kind: 'answer_starter', category: 'multilingual_answer_starter', board: 'questions', steps: ['Lub twg', 'zoo dua'], expectedSentence: 'Lub twg zoo dua', captureSteps: [], label: '[hmn] Lub twg → zoo dua' },
+  { id: 'ml_hmn_topic_water', lang: 'hmn', kind: 'topic', category: 'multilingual_topic', board: 'food', steps: ['Dej', 'thov'], expectedSentence: 'Dej thov', captureSteps: [], label: '[hmn] Dej → thov' },
+  { id: 'ml_hy_not_hima', lang: 'hy', kind: 'answer_starter', category: 'multilingual_answer_starter', board: 'replies', steps: ['Ոչ…', 'հիմա'], expectedSentence: 'Ոչ հիմա', captureSteps: [], label: '[hy] Ոչ… → հիմա' },
+  { id: 'ml_hy_maybe_ush', lang: 'hy', kind: 'answer_starter', category: 'multilingual_answer_starter', board: 'replies', steps: ['Գուցե', 'ավելի ուշ'], expectedSentence: 'Գուցե ավելի ուշ', captureSteps: [], label: '[hy] Գուցե → ավելի ուշ' },
+  { id: 'ml_hy_that_sounds', lang: 'hy', kind: 'answer_starter', category: 'multilingual_answer_starter', board: 'replies', steps: ['Դա հնչում է', 'լավ'], expectedSentence: 'Դա հնչում է լավ', captureSteps: [], label: '[hy] Դա հնչում է → լավ' },
+  { id: 'ml_hy_which', lang: 'hy', kind: 'answer_starter', category: 'multilingual_answer_starter', board: 'questions', steps: ['Ո՞ր', 'ավելի լավ է'], expectedSentence: 'Ո՞ր ավելի լավ է', captureSteps: [], label: '[hy] Ո՞ր → ավելի լավ է' },
+  { id: 'ml_hy_topic_water', lang: 'hy', kind: 'topic', category: 'multilingual_topic', board: 'food', steps: ['Ջուր', 'սառը ջուր'], expectedSentence: 'Ջուր սառը ջուր', captureSteps: [], label: '[hy] Ջուր → սառը ջուր' },
 ];
 
 const GERMAN_FORBIDDEN_AGREEMENT_PATTERNS = [
@@ -169,11 +230,15 @@ export function auditMultilingualChains(chains = MULTILINGUAL_VISUAL_AUDIT_CHAIN
   const coveredLangs = new Set();
   const familyLangs = new Set();
   const clinicalLangs = new Set();
+  const answerStarterLangs = new Set();
+  const topicLangs = new Set();
 
   for (const chain of chains) {
     coveredLangs.add(chain.lang);
     if (chain.kind === 'family') familyLangs.add(chain.lang);
     if (chain.kind === 'clinical') clinicalLangs.add(chain.lang);
+    if (chain.kind === 'answer_starter') answerStarterLangs.add(chain.lang);
+    if (chain.kind === 'topic') topicLangs.add(chain.lang);
 
     const meta = getLanguageMeta(chain.lang);
     const expectedDir = chain.expectDir || meta.dir || 'ltr';
@@ -228,6 +293,21 @@ export function auditMultilingualChains(chains = MULTILINGUAL_VISUAL_AUDIT_CHAIN
           boards: [chain.board],
           categories: [chain.category],
           message: `[${chain.lang}] Missing prediction "${targetStep}" after ${JSON.stringify(built)}`,
+        });
+        broken = true;
+        break;
+      }
+      if ((chain.kind === 'answer_starter' || chain.kind === 'topic') && hit.source === 'fallback') {
+        anomalies.push({
+          type: 'MULTILINGUAL_FALLBACK_ONLY_BREAK',
+          chain: chain.id,
+          tokens: [...built],
+          offendingTile: targetStep,
+          contextLabel: chain.lang,
+          ruleTrace: null,
+          boards: [chain.board],
+          categories: [chain.category],
+          message: `[${chain.lang}] ${chain.kind} step "${targetStep}" after ${JSON.stringify(built)} is fallback-only`,
         });
         broken = true;
         break;
@@ -366,7 +446,13 @@ export function auditMultilingualChains(chains = MULTILINGUAL_VISUAL_AUDIT_CHAIN
   }
 
   for (const code of supportedCodes) {
-    if (!coveredLangs.has(code) || !familyLangs.has(code) || !clinicalLangs.has(code)) {
+    if (
+      !coveredLangs.has(code) ||
+      !familyLangs.has(code) ||
+      !clinicalLangs.has(code) ||
+      !answerStarterLangs.has(code) ||
+      !topicLangs.has(code)
+    ) {
       anomalies.push({
         type: 'MULTILINGUAL_COVERAGE_GAP',
         chain: `lang:${code}`,
@@ -376,7 +462,7 @@ export function auditMultilingualChains(chains = MULTILINGUAL_VISUAL_AUDIT_CHAIN
         ruleTrace: null,
         boards: [],
         categories: ['multilingual'],
-        message: `Language "${code}" missing required family+clinical chain coverage (covered=${coveredLangs.has(code)}, family=${familyLangs.has(code)}, clinical=${clinicalLangs.has(code)})`,
+        message: `Language "${code}" missing required family+clinical+answer-starter+topic chain coverage (covered=${coveredLangs.has(code)}, family=${familyLangs.has(code)}, clinical=${clinicalLangs.has(code)}, answerStarter=${answerStarterLangs.has(code)}, topic=${topicLangs.has(code)})`,
       });
     }
   }
@@ -398,6 +484,7 @@ export const ENGLISH_AUDIT_BOARDS = [
   'people',
   'tv',
   'replies',
+  ...TOPIC_BOARD_IDS,
 ];
 
 export const DECLARATIVE_SUBJECT_AUX_PAIRS = [
@@ -503,8 +590,40 @@ export const TARGET_ADULT_CHAINS = [
   { steps: ['Maybe', 'later'], expected: 'Maybe later', board: 'replies' },
   { steps: ['What', 'are', 'our', 'options'], expected: 'What are our options?', board: 'questions' },
   { steps: ['Which', 'one'], expected: 'Which one?', board: 'questions' },
+  { steps: ['Which', 'game', 'should', 'we', 'play'], expected: 'Which game should we play?', board: 'questions' },
   { steps: ['That', 'sounds', 'good'], expected: 'That sounds good', board: 'statements' },
+  { steps: ['That sounds', 'good'], expected: 'That sounds good', board: 'replies' },
+  { steps: ['That sounds', 'nice'], expected: 'That sounds nice', board: 'replies' },
   { steps: ['I', 'would', 'like to', 'call', 'Dad'], expected: 'I would like to call Dad', board: 'statements' },
+];
+
+// Conversational answer-starter flows that must stay rule-backed (never fallback-only).
+export const ANSWER_STARTER_FLOWS = [
+  { id: 'not_right_now', steps: ['Not', 'right', 'now'], expected: 'Not right now', board: 'replies' },
+  { id: 'maybe_later', steps: ['Maybe', 'later'], expected: 'Maybe later', board: 'replies' },
+  { id: 'what_are_our_options', steps: ['What', 'are', 'our', 'options'], expected: 'What are our options?', board: 'questions' },
+  { id: 'which_game_should_we_play', steps: ['Which', 'game', 'should', 'we', 'play'], expected: 'Which game should we play?', board: 'questions' },
+  { id: 'that_sounds_good', steps: ['That sounds', 'good'], expected: 'That sounds good', board: 'replies' },
+  { id: 'that_sounds_nice', steps: ['That sounds', 'nice'], expected: 'That sounds nice', board: 'replies' },
+];
+
+// Brand-new custom nouns. None of these strings may appear as PREDICTION_RULES keys;
+// 4–5 token chains must be inherited from noun:sport / noun:food grammar slots.
+export const MATRIX_GENERALIZATION_CHAINS = [
+  {
+    id: 'custom_noun_sport',
+    board: 'sports',
+    semanticClass: 'sport',
+    entry: { text: 'sepak takraw', pos: 'noun', semanticClass: 'sport', number: 'sg' },
+    steps: ['sepak takraw', 'is', 'on', 'TV', 'tonight'],
+  },
+  {
+    id: 'custom_noun_food',
+    board: 'food',
+    semanticClass: 'food',
+    entry: { text: 'arepas', pos: 'noun', semanticClass: 'food', number: 'pl' },
+    steps: ['arepas', 'are', 'ready', 'for dinner', 'please'],
+  },
 ];
 
 const AUX_WORDS = new Set([
@@ -680,7 +799,7 @@ export function generateAuditChains(options = {}) {
     walk(seedTokens, seedTokens.length);
   };
 
-  // 1. All starters from all 8 English boards walked to depth 4-5
+  // 1. All starters from all 14 v1.2 boards walked to depth 4-5
   for (const s of starters) {
     const targetDepth = s.instantSpeak ? 4 : maxDepth;
     walkFromSeed([s.text], { board: s.board, category: 'board_starter' }, targetDepth, 3, 2);
@@ -706,6 +825,31 @@ export function generateAuditChains(options = {}) {
     recordChain(target.steps, { board: target.board, category: 'target_adult' });
     for (let i = 1; i <= target.steps.length; i++) {
       recordState(target.steps.slice(0, i), { board: target.board, category: 'target_adult' });
+    }
+  }
+
+  // 6. Semantic-Grammar Matrix generalization for unseen noun:sport / noun:food words
+  for (const spec of MATRIX_GENERALIZATION_CHAINS) {
+    const vocab = [spec.entry];
+    const meta = { board: spec.board, category: 'matrix_generalization' };
+    recordChain(spec.steps, meta);
+    for (let i = 1; i <= spec.steps.length; i++) {
+      const tokens = spec.steps.slice(0, i);
+      const stateKey = `matrix:${spec.id}:${tokens.map(normalizeKey).join('|')}`;
+      if (states.has(stateKey)) continue;
+      const matrixOptions = { ...options, vocab };
+      const preds = getPredictions(tokens, matrixOptions);
+      const ruleTrace = tracePredictionRule(tokens, matrixOptions);
+      states.set(stateKey, {
+        tokens: [...tokens],
+        formatted: formatSentence(tokens, options),
+        depth: tokens.length,
+        boards: [spec.board],
+        categories: ['matrix_generalization'],
+        contextLabel: ruleTrace.contextLabel,
+        ruleTrace,
+        predictions: preds.map(p => ({ text: p.text, source: p.source, role: p.role })),
+      });
     }
   }
 
@@ -981,6 +1125,139 @@ export function auditChainAnomalies(auditResult, options = {}) {
         categories: ['target_adult'],
         message: `Expected formatted "${target.expected}", got "${formatted}"`,
       });
+    }
+  }
+
+  // 10. Answer-starter flows must be present and never fallback-only
+  for (const flow of ANSWER_STARTER_FLOWS) {
+    const built = [flow.steps[0]];
+    for (let i = 1; i < flow.steps.length; i++) {
+      const nextStep = flow.steps[i];
+      const preds = getPredictions(built, options);
+      const found = preds.find(p => normalizeKey(p.text) === normalizeKey(nextStep));
+      if (!found) {
+        pushAnomaly({
+          type: 'BROKEN_ANSWER_STARTER',
+          chain: flow.steps.join(' -> '),
+          tokens: [...built],
+          offendingTile: nextStep,
+          contextLabel: getPredictionContextLabel(built, options),
+          ruleTrace: tracePredictionRule(built, options),
+          boards: [flow.board],
+          categories: ['answer_starter'],
+          message: `Answer-starter flow missing tile "${nextStep}" after "${built.join(' ')}"`,
+        });
+        break;
+      }
+      if (found.source === 'fallback') {
+        pushAnomaly({
+          type: 'FALLBACK_ONLY_BREAK',
+          chain: flow.steps.join(' -> '),
+          tokens: [...built],
+          offendingTile: nextStep,
+          contextLabel: getPredictionContextLabel(built, options),
+          ruleTrace: tracePredictionRule(built, options),
+          boards: [flow.board],
+          categories: ['answer_starter'],
+          message: `Answer-starter step "${nextStep}" after "${built.join(' ')}" is fallback-only`,
+        });
+        break;
+      }
+      built.push(found.text);
+    }
+    const formatted = formatSentence(flow.steps, options);
+    if (formatted !== flow.expected) {
+      pushAnomaly({
+        type: 'BROKEN_ANSWER_STARTER',
+        chain: flow.steps.join(' -> '),
+        tokens: [...flow.steps],
+        offendingTile: formatted,
+        contextLabel: getPredictionContextLabel(flow.steps, options),
+        ruleTrace: tracePredictionRule(flow.steps, options),
+        boards: [flow.board],
+        categories: ['answer_starter'],
+        message: `Expected formatted "${flow.expected}", got "${formatted}"`,
+      });
+    }
+  }
+
+  // 11. Unseen noun:sport / noun:food words inherit 4-5 token chains from the class, not a per-word rule
+  for (const spec of MATRIX_GENERALIZATION_CHAINS) {
+    const wordKey = normalizeKey(spec.entry.text);
+    if (Array.isArray(PREDICTION_RULES[wordKey])) {
+      pushAnomaly({
+        type: 'MATRIX_HAND_CODED_RULE',
+        chain: spec.steps.join(' -> '),
+        tokens: spec.steps,
+        offendingTile: spec.entry.text,
+        contextLabel: spec.semanticClass,
+        ruleTrace: null,
+        boards: [spec.board],
+        categories: ['matrix_generalization'],
+        message: `Custom ${spec.semanticClass} noun "${spec.entry.text}" has a hand-coded PREDICTION_RULES entry`,
+      });
+    }
+    if (spec.steps.length < 4 || spec.steps.length > 5) {
+      pushAnomaly({
+        type: 'MATRIX_DEPTH_GAP',
+        chain: spec.steps.join(' -> '),
+        tokens: spec.steps,
+        offendingTile: String(spec.steps.length),
+        contextLabel: spec.semanticClass,
+        ruleTrace: null,
+        boards: [spec.board],
+        categories: ['matrix_generalization'],
+        message: `Expected a 4-5 token chain for ${spec.semanticClass}, got ${spec.steps.length} tokens`,
+      });
+    }
+    const vocab = [spec.entry];
+    const built = [spec.steps[0]];
+    for (let i = 1; i < spec.steps.length; i++) {
+      const nextStep = spec.steps[i];
+      const preds = getPredictions(built, { ...options, vocab });
+      const found = preds.find(p => normalizeKey(p.text) === normalizeKey(nextStep));
+      if (!found) {
+        pushAnomaly({
+          type: 'MATRIX_CHAIN_BROKEN',
+          chain: spec.steps.join(' -> '),
+          tokens: [...built],
+          offendingTile: nextStep,
+          contextLabel: spec.semanticClass,
+          ruleTrace: tracePredictionRule(built, { ...options, vocab }),
+          boards: [spec.board],
+          categories: ['matrix_generalization'],
+          message: `Custom ${spec.semanticClass} noun "${spec.entry.text}" did not offer "${nextStep}" after "${built.join(' ')}"`,
+        });
+        break;
+      }
+      if (i === 1 && found.source !== 'matrix_grammar') {
+        pushAnomaly({
+          type: 'MATRIX_NOT_GENERALIZED',
+          chain: spec.steps.join(' -> '),
+          tokens: [...built],
+          offendingTile: nextStep,
+          contextLabel: spec.semanticClass,
+          ruleTrace: tracePredictionRule(built, { ...options, vocab }),
+          boards: [spec.board],
+          categories: ['matrix_generalization'],
+          message: `Expected matrix_grammar lead after unseen ${spec.semanticClass} noun, got ${found.source} for "${nextStep}"`,
+        });
+      }
+      if (found.source === 'fallback') {
+        pushAnomaly({
+          type: 'FALLBACK_ONLY_BREAK',
+          chain: spec.steps.join(' -> '),
+          tokens: [...built],
+          offendingTile: nextStep,
+          contextLabel: spec.semanticClass,
+          ruleTrace: tracePredictionRule(built, { ...options, vocab }),
+          boards: [spec.board],
+          categories: ['matrix_generalization'],
+          message: `Matrix chain step "${nextStep}" after "${built.join(' ')}" is fallback-only`,
+        });
+        break;
+      }
+      built.push(found.text);
     }
   }
 
@@ -1337,6 +1614,11 @@ async function setSpeakLanguageSelect(cdp, speakLangCode) {
 }
 
 async function clickBoardTab(cdp, boardId, langCode = 'en') {
+  if (TOPIC_BOARD_IDS.includes(boardId)) {
+    const opened = await openTopic(cdp, boardId);
+    if (!opened) throw new Error(`Topic board "${boardId}" could not be opened for lang "${langCode}"`);
+    return;
+  }
   const localizedBoards = getLocalizedBoards(langCode);
   const boardLabel = localizedBoards[boardId]?.label || getUiStrings(langCode)?.tabs?.[boardId];
   if (!boardLabel) throw new Error(`Unknown board id "${boardId}" for language "${langCode}"`);
@@ -2864,7 +3146,7 @@ async function main() {
     process.exit(1);
   }
 
-  console.log(`PASS: 0 anomalies across all boards, declarative pairs, interrogative triples, object-pronoun chains, target adult chains, and ${auditResult.multilingual.languagesChecked}-language family/clinical chains.`);
+  console.log(`PASS: 0 anomalies across all ${auditResult.boards.length} v1.2 boards, declarative pairs, interrogative triples, object-pronoun chains, target adult chains, matrix generalization chains, answer-starter flows, and ${auditResult.multilingual.languagesChecked}-language family/clinical/answer-starter/topic chains.`);
   if (noBrowser) return;
 
   const v12Only = args.has('--v12-only');
