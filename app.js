@@ -5,6 +5,7 @@ import {
   getLocalizedBoards,
   getLocalizedPredictions,
   formatLocalizedSentence,
+  translateTokens,
   recordLearnedSentence,
   normalizeKey,
   paginateItems,
@@ -27,6 +28,7 @@ const STORAGE_KEY = 'momma-voice-state-v2';
 
 const defaultPrefs = {
   lang: 'en',
+  speakLang: 'same',
   speakOnTap: true,
   rate: 0.92,
   volume: 1.0,
@@ -61,6 +63,11 @@ function normalizeCachedNeuralVoices(raw) {
   };
 }
 
+function normalizeSpeakLang(value) {
+  if (value === 'same' || value === '' || value == null) return 'same';
+  return SUPPORTED_LANGUAGES.some(l => l.code === value) ? value : 'same';
+}
+
 function normalizePrefs(parsed) {
   if (!parsed || typeof parsed !== 'object') {
     return {
@@ -78,6 +85,7 @@ function normalizePrefs(parsed) {
     ...defaultPrefs,
     ...parsed,
     lang: SUPPORTED_LANGUAGES.some(l => l.code === parsed.lang) ? parsed.lang : 'en',
+    speakLang: normalizeSpeakLang(parsed.speakLang),
     voiceEngine: normalizeEngine(parsed.voiceEngine),
     kokoroVoiceId: typeof parsed.kokoroVoiceId === 'string' && parsed.kokoroVoiceId.trim()
       ? parsed.kokoroVoiceId.trim()
@@ -107,7 +115,7 @@ function loadPrefs() {
 }
 
 let prefs = loadPrefs();
-let tokens = [];
+let tokenObjects = [];
 let activeTab = 'starters';
 let currentPage = 1;
 let allVoices = [];
@@ -130,10 +138,53 @@ function clampVolume(v) {
   return Math.max(0, Math.min(1, Math.round(n * 100) / 100));
 }
 
+function getTokenTexts() {
+  return tokenObjects
+    .map(t => (t.instantSpeak && t.speakText ? t.speakText : t.text))
+    .filter(Boolean);
+}
+
+function buildTokenObject(item, { forceCustom = false, forcePerson = false } = {}) {
+  const rawText = String(item?.text || '').trim();
+  const rawSpeak = item?.speakText ? String(item.speakText).trim() : '';
+  const isCustom = Boolean(forceCustom || item?.isCustom === true);
+  const hasConcept = typeof item?.conceptId === 'string' && item.conceptId.trim().length > 0;
+  const isPerson = !isCustom && Boolean(
+    forcePerson
+    || item?.isPerson === true
+    || (item?.role === 'person' && !hasConcept)
+  );
+  return {
+    text: rawText,
+    ...(rawSpeak ? { speakText: rawSpeak } : {}),
+    ...(hasConcept && !isCustom ? { conceptId: item.conceptId.trim() } : {}),
+    ...(isPerson ? { isPerson: true } : {}),
+    ...(isCustom ? { isCustom: true } : {}),
+    ...(item?.instantSpeak ? { instantSpeak: true } : {}),
+  };
+}
+
+function getEffectiveSpeakLang() {
+  const sl = normalizeSpeakLang(prefs.speakLang);
+  if (sl === 'same') return prefs.lang;
+  return sl;
+}
+
+function isTranslationActive() {
+  const sl = normalizeSpeakLang(prefs.speakLang);
+  return sl !== 'same' && sl !== prefs.lang;
+}
+
 const elGrid = document.getElementById('tile-grid');
 const elTabs = document.getElementById('category-tabs');
 const elSentenceDisplay = document.getElementById('sentence-display');
 const elSentenceContent = document.getElementById('sentence-content');
+const elSentenceTranslation = document.getElementById('sentence-translation');
+const elSentenceTranslationBadge = document.getElementById('sentence-translation-badge');
+const elSentenceTranslationText = document.getElementById('sentence-translation-text');
+const elSentenceUntranslatedNote = document.getElementById('sentence-untranslated-note');
+const elBtnFlipLangs = document.getElementById('btn-flip-langs');
+const elFlipLangCodes = document.getElementById('flip-lang-codes');
 const elModeBadge = document.getElementById('mode-badge');
 const elBtnSpeak = document.getElementById('btn-speak');
 const elBtnUndo = document.getElementById('btn-undo');
@@ -322,28 +373,33 @@ function formatBytesMB(bytes) {
 function maybePrecacheUrgentPhrases() {
   const engine = normalizeEngine(prefs.voiceEngine);
   if (engine === 'os') return;
-  const voiceId = getSelectedNeuralVoiceId(engine, prefs.lang);
-  if (!voiceId || !neuralTTS.isVoiceCached(engine, voiceId)) return;
-  neuralTTS.precacheUrgentPhrases({
-    lang: prefs.lang,
-    engine,
-    voiceId,
-    rate: Number(prefs.rate) || 0.92,
-  }).catch(() => {});
+  const langTargets = [prefs.lang];
+  if (isTranslationActive()) langTargets.push(getEffectiveSpeakLang());
+  for (const langCode of langTargets) {
+    const voiceId = getSelectedNeuralVoiceId(engine, langCode);
+    if (!voiceId || !neuralTTS.isVoiceCached(engine, voiceId)) continue;
+    neuralTTS.precacheUrgentPhrases({
+      lang: langCode,
+      engine,
+      voiceId,
+      rate: Number(prefs.rate) || 0.92,
+    }).catch(() => {});
+  }
 }
 
-function speakText(text, { isFullSentence = false } = {}) {
+function speakText(text, { isFullSentence = false, lang = prefs.lang } = {}) {
   const clean = String(text || '').trim();
   if (!clean) return;
+  const targetLang = SUPPORTED_LANGUAGES.some(l => l.code === lang) ? lang : prefs.lang;
   const engine = normalizeEngine(prefs.voiceEngine);
   const rate = Number(prefs.rate) || 0.92;
   const volume = clampVolume(prefs.volume);
-  const voiceId = engine === 'os' ? '' : getSelectedNeuralVoiceId(engine, prefs.lang);
+  const voiceId = engine === 'os' ? '' : getSelectedNeuralVoiceId(engine, targetLang);
 
   if (engine === 'os') {
     neuralTTS.speak(clean, {
       engine: 'os',
-      lang: prefs.lang,
+      lang: targetLang,
       volume,
       rate,
       isFullSentence,
@@ -361,7 +417,7 @@ function speakText(text, { isFullSentence = false } = {}) {
   neuralTTS.speak(clean, {
     engine,
     voiceId,
-    lang: prefs.lang,
+    lang: targetLang,
     volume,
     rate,
     isFullSentence,
@@ -409,6 +465,22 @@ function applyLanguageAndTheme() {
 
   const isNight = prefs.theme === 'night';
   document.body.classList.toggle('theme-night', isNight);
+  const translating = isTranslationActive();
+  document.body.classList.toggle('is-translating', translating);
+  if (elBtnFlipLangs) {
+    elBtnFlipLangs.hidden = !translating;
+    if (translating) {
+      const targetMeta = getLanguageMeta(getEffectiveSpeakLang());
+      const srcCode = meta.code.toUpperCase();
+      const dstCode = targetMeta.code.toUpperCase();
+      if (elFlipLangCodes) elFlipLangCodes.textContent = `${srcCode} → ${dstCode}`;
+      elBtnFlipLangs.setAttribute(
+        'aria-label',
+        `Flip languages: ${meta.name} to ${targetMeta.name}`
+      );
+      elBtnFlipLangs.title = `Swap ${meta.name} and ${targetMeta.name}`;
+    }
+  }
   elThemeIcon.innerHTML = isNight
     ? '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>'
     : '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
@@ -424,16 +496,53 @@ function applyLanguageAndTheme() {
 
 function renderSentenceBar() {
   const ui = getUiStrings(prefs.lang);
+  const displayMeta = getLanguageMeta(prefs.lang);
+  const tokens = getTokenTexts();
   const formatted = formatLocalizedSentence(tokens, prefs.lang, { peopleList: prefs.peopleList });
   const hasText = formatted.length > 0;
+  const translating = isTranslationActive() && hasText;
+
   elSentenceDisplay.classList.toggle('is-empty', !hasText);
+  elSentenceDisplay.classList.toggle('is-dual', translating);
+
   if (hasText) {
     elSentenceContent.className = 'sentence-text';
     elSentenceContent.textContent = formatted;
+    elSentenceContent.setAttribute('lang', displayMeta.bcp47);
+    elSentenceContent.setAttribute('dir', displayMeta.dir);
   } else {
     elSentenceContent.className = 'sentence-placeholder';
     elSentenceContent.textContent = ui.placeholder;
+    elSentenceContent.removeAttribute('lang');
+    elSentenceContent.removeAttribute('dir');
   }
+
+  if (elSentenceTranslation) {
+    elSentenceTranslation.hidden = !translating;
+    if (translating) {
+      const speakLang = getEffectiveSpeakLang();
+      const targetMeta = getLanguageMeta(speakLang);
+      const { translatedSentence, hasUntranslated } = translateTokens(tokenObjects, speakLang, {
+        peopleList: prefs.peopleList,
+      });
+      elSentenceTranslation.classList.toggle('is-target-rtl', targetMeta.dir === 'rtl');
+      elSentenceTranslation.classList.toggle('is-target-ltr', targetMeta.dir !== 'rtl');
+      if (elSentenceTranslationBadge) {
+        elSentenceTranslationBadge.textContent = targetMeta.code.toUpperCase();
+      }
+      if (elSentenceTranslationText) {
+        elSentenceTranslationText.textContent = translatedSentence;
+        elSentenceTranslationText.setAttribute('dir', targetMeta.dir);
+        elSentenceTranslationText.setAttribute('lang', targetMeta.bcp47);
+      }
+      if (elSentenceUntranslatedNote) {
+        elSentenceUntranslatedNote.hidden = !hasUntranslated;
+      }
+    } else if (elSentenceUntranslatedNote) {
+      elSentenceUntranslatedNote.hidden = true;
+    }
+  }
+
   elBtnSpeak.disabled = !hasText;
   elBtnUndo.disabled = !hasText;
   elBtnClear.disabled = !hasText;
@@ -451,7 +560,7 @@ function renderTabs() {
   }
 
   const tabs = [];
-  if (tokens.length > 0) {
+  if (tokenObjects.length > 0) {
     tabs.push({ id: 'next', label: ui.nextWords });
   }
   for (const [id, board] of Object.entries(boards)) {
@@ -483,6 +592,7 @@ function getCurrentTiles() {
     peopleList: prefs.peopleList,
   });
   const TOTAL_LIMIT = 24;
+  const tokens = getTokenTexts();
   if (activeTab === 'next' && tokens.length > 0) {
     return getLocalizedPredictions(tokens, {
       lang: prefs.lang,
@@ -536,6 +646,7 @@ function renderTiles() {
     renderPagination({ page: 1, totalPages: 1, hasPrev: false, hasNext: false }, false, ui);
   }
 
+  const tokens = getTokenTexts();
   const lastWord = tokens.length > 0 ? tokens[tokens.length - 1] : '';
   if (activeTab === 'next' && lastWord) {
     elModeBadge.textContent = `${ui.afterPrefix} "${lastWord}"`;
@@ -574,7 +685,7 @@ function renderAll() {
 }
 
 // ── Core Interactions ──────────────────────────────────
-function handleTileTap(item) {
+function handleTileTap(item, opts = {}) {
   const displayOrSpoken = String(item.speakText || item.text || '').trim();
   if (!displayOrSpoken) return;
 
@@ -584,8 +695,8 @@ function handleTileTap(item) {
   lastTapKey = tapKey;
   lastTapAt = now;
 
-  if (item.instantSpeak && tokens.length === 0) {
-    tokens = [displayOrSpoken];
+  if (item.instantSpeak && tokenObjects.length === 0) {
+    tokenObjects = [buildTokenObject(item, opts)];
     activeTab = 'next';
     resetToFirstPage();
     renderAll();
@@ -593,19 +704,30 @@ function handleTileTap(item) {
     return;
   }
 
-  tokens.push(item.text.trim());
+  tokenObjects.push(buildTokenObject(item, opts));
   activeTab = 'next';
   resetToFirstPage();
   if (prefs.speakOnTap) {
-    speakText(item.text.trim(), { isFullSentence: false });
+    speakText(item.text.trim(), { isFullSentence: false, lang: prefs.lang });
   }
   renderAll();
 }
 
 function handleSpeakSentence() {
+  const tokens = getTokenTexts();
   const formatted = formatLocalizedSentence(tokens, prefs.lang, { peopleList: prefs.peopleList });
   if (!formatted) return;
-  speakText(formatted, { isFullSentence: true });
+
+  if (isTranslationActive()) {
+    const speakLang = getEffectiveSpeakLang();
+    const { translatedSentence } = translateTokens(tokenObjects, speakLang, {
+      peopleList: prefs.peopleList,
+    });
+    const spoken = translatedSentence || formatted;
+    speakText(spoken, { isFullSentence: true, lang: speakLang });
+  } else {
+    speakText(formatted, { isFullSentence: true, lang: prefs.lang });
+  }
 
   prefs.learnedTransitions = recordLearnedSentence(prefs.learnedTransitions, tokens);
   prefs.history = [formatted, ...prefs.history.filter(h => h !== formatted)].slice(0, 25);
@@ -613,15 +735,15 @@ function handleSpeakSentence() {
 }
 
 function handleUndo() {
-  if (tokens.length === 0) return;
-  tokens.pop();
-  activeTab = tokens.length === 0 ? 'starters' : 'next';
+  if (tokenObjects.length === 0) return;
+  tokenObjects.pop();
+  activeTab = tokenObjects.length === 0 ? 'starters' : 'next';
   resetToFirstPage();
   renderAll();
 }
 
 function handleClear() {
-  tokens = [];
+  tokenObjects = [];
   activeTab = 'starters';
   resetToFirstPage();
   neuralTTS.stop();
@@ -660,6 +782,27 @@ function renderLanguageSelect() {
     opt.value = lang.code;
     opt.textContent = lang.name === lang.nativeName ? lang.name : `${lang.name} — ${lang.nativeName}`;
     if (lang.code === prefs.lang) opt.selected = true;
+    sel.appendChild(opt);
+  }
+}
+
+function renderSpeakLanguageSelect() {
+  const sel = document.getElementById('speak-language-select');
+  if (!sel) return;
+  const current = normalizeSpeakLang(prefs.speakLang);
+  sel.innerHTML = '';
+
+  const sameOpt = document.createElement('option');
+  sameOpt.value = 'same';
+  sameOpt.textContent = 'Same as Display Language';
+  if (current === 'same') sameOpt.selected = true;
+  sel.appendChild(sameOpt);
+
+  for (const lang of SUPPORTED_LANGUAGES) {
+    const opt = document.createElement('option');
+    opt.value = lang.code;
+    opt.textContent = lang.name === lang.nativeName ? lang.name : `${lang.name} — ${lang.nativeName}`;
+    if (lang.code === current) opt.selected = true;
     sel.appendChild(opt);
   }
 }
@@ -1089,6 +1232,7 @@ function renderCaregiverLists() {
 
 function openSettingsModal() {
   renderLanguageSelect();
+  renderSpeakLanguageSelect();
   document.getElementById('rate-slider').value = String(prefs.rate);
   document.getElementById('rate-value').textContent = `${Number(prefs.rate).toFixed(2)}×`;
   updateVolumeUI(prefs.volume);
@@ -1161,14 +1305,14 @@ document.getElementById('btn-keyboard').addEventListener('click', () => {
 
 document.getElementById('kbd-add-only').addEventListener('click', () => {
   const val = document.getElementById('kbd-input').value.trim();
-  if (val) handleTileTap({ text: val });
+  if (val) handleTileTap({ text: val, isCustom: true }, { forceCustom: true });
   closeModal('modal-keyboard');
 });
 
 document.getElementById('kbd-add-speak').addEventListener('click', () => {
   const val = document.getElementById('kbd-input').value.trim();
   if (val) {
-    tokens.push(val);
+    tokenObjects.push(buildTokenObject({ text: val, isCustom: true }, { forceCustom: true }));
     activeTab = 'next';
     resetToFirstPage();
     renderAll();
@@ -1177,7 +1321,48 @@ document.getElementById('kbd-add-speak').addEventListener('click', () => {
   closeModal('modal-keyboard');
 });
 
+if (elBtnFlipLangs) {
+  elBtnFlipLangs.addEventListener('click', () => {
+    if (!isTranslationActive()) return;
+    const prevLang = prefs.lang;
+    const prevSpeak = getEffectiveSpeakLang();
+    prefs.lang = prevSpeak;
+    prefs.speakLang = prevLang;
+    prefs.voiceName = '';
+    lastDownloadError = '';
+    tokenObjects = [];
+    activeTab = 'starters';
+    resetToFirstPage();
+    savePrefs();
+    renderLanguageSelect();
+    renderSpeakLanguageSelect();
+    renderVoiceSelect();
+    renderNeuralVoiceUI();
+    renderCaregiverLists();
+    renderQuickPeopleModal();
+    renderAll();
+    maybePrecacheUrgentPhrases();
+    const srcMeta = getLanguageMeta(prefs.lang);
+    const dstMeta = getLanguageMeta(getEffectiveSpeakLang());
+    showToast(`${srcMeta.nativeName} → ${dstMeta.nativeName}`);
+  });
+}
+
 document.getElementById('btn-settings').addEventListener('click', openSettingsModal);
+
+document.getElementById('speak-language-select').addEventListener('change', (e) => {
+  prefs.speakLang = normalizeSpeakLang(e.target.value);
+  savePrefs();
+  renderAll();
+  maybePrecacheUrgentPhrases();
+  if (isTranslationActive()) {
+    const srcMeta = getLanguageMeta(prefs.lang);
+    const dstMeta = getLanguageMeta(getEffectiveSpeakLang());
+    showToast(`Translate: ${srcMeta.code.toUpperCase()} → ${dstMeta.code.toUpperCase()}`);
+  } else {
+    showToast('Translation mode off');
+  }
+});
 
 document.getElementById('language-select').addEventListener('change', (e) => {
   const code = e.target.value;
@@ -1185,10 +1370,11 @@ document.getElementById('language-select').addEventListener('change', (e) => {
   prefs.lang = code;
   prefs.voiceName = ''; // auto-pick matching voice for new language
   lastDownloadError = '';
-  tokens = [];
+  tokenObjects = [];
   activeTab = 'starters';
   resetToFirstPage();
   savePrefs();
+  renderSpeakLanguageSelect();
   renderVoiceSelect();
   renderNeuralVoiceUI();
   renderCaregiverLists();
@@ -1442,6 +1628,7 @@ document.getElementById('import-json-input').addEventListener('change', async (e
     resetToFirstPage();
     savePrefs();
     renderLanguageSelect();
+    renderSpeakLanguageSelect();
     renderVoiceSelect();
     renderNeuralVoiceUI();
     renderCaregiverLists();

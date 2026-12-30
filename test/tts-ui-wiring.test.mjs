@@ -157,7 +157,7 @@ describe('app.js neural TTS wiring & persistence contract', () => {
     assert.match(speakFn, /osFallback:\s*speakWithOS/);
     assert.match(speakFn, /volume,/);
     assert.match(speakFn, /rate,/);
-    assert.match(speakFn, /lang:\s*prefs\.lang/);
+    assert.match(speakFn, /lang:\s*(?:prefs\.lang|targetLang)/);
 
     const osFn = extractSection(appJs, 'function speakWithOS(', 'const neuralTTS =');
     assert.match(osFn, /window\.MommaNativeTTS/);

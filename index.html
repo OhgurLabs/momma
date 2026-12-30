@@ -18,6 +18,10 @@
       <div class="brand-group">
         <h1 class="app-title">Momma’s Voice</h1>
         <span class="mode-badge" id="mode-badge">Home</span>
+        <button type="button" class="flip-lang-btn" id="btn-flip-langs" hidden aria-label="Flip display and speak languages">
+          <span class="flip-lang-codes" id="flip-lang-codes" dir="ltr">ES → EN</span>
+          <svg class="flip-lang-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3l4 4-4 4"/><path d="M20 7H4"/><path d="M8 21l-4-4 4-4"/><path d="M4 17h16"/></svg>
+        </button>
       </div>
       <div class="top-actions">
         <button type="button" class="icon-btn" id="btn-history" aria-label="Recent sentences">
@@ -42,6 +46,11 @@
     <section class="sentence-bar" aria-label="Sentence builder">
       <button type="button" class="sentence-display is-empty" id="sentence-display" aria-live="polite" title="Tap sentence to speak it out loud">
         <span class="sentence-placeholder" id="sentence-content">Tap any button below…</span>
+        <span class="sentence-translation" id="sentence-translation" hidden>
+          <span class="sentence-translation-badge" id="sentence-translation-badge"></span>
+          <span class="sentence-translation-text" id="sentence-translation-text"></span>
+          <span class="sentence-untranslated-note" id="sentence-untranslated-note" hidden>Untranslated word kept as typed</span>
+        </span>
       </button>
       <div class="sentence-actions">
         <button type="button" class="action-btn btn-speak" id="btn-speak" disabled>
@@ -121,8 +130,14 @@
       </div>
       <div class="modal-body">
         <div class="field-group">
-          <label for="language-select">Language (Top 10 World Languages)</label>
+          <label for="language-select">Display Language (Top 10 World Languages)</label>
           <select id="language-select" class="select-input"></select>
+        </div>
+
+        <div class="field-group" id="speak-language-group">
+          <label for="speak-language-select">Speak / Listener Language</label>
+          <select id="speak-language-select" class="select-input"></select>
+          <p class="clinical-translation-note" id="clinical-translation-note">Built-in hospital phrases translate offline via verified phrase pairs. Not a substitute for a certified medical interpreter for consent or complex medical decisions.</p>
         </div>
 
         <div class="field-group" id="add-word-group" style="padding:12px;border-radius:12px;background:var(--surface-2);border:1px solid var(--border);">
