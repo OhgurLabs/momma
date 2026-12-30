@@ -370,4 +370,17 @@ describe('updateScrollingGridMetrics behavioral matrix across viewports', () => 
     assert.ok(fs.rowHeight >= 120);
     assert.equal(h.grid.dataset.scrollFit, 'stretch');
   });
+
+  it('exposes full static board items (36-tile Statements/Questions + custom words) while keeping TOTAL_LIMIT on Next Words', () => {
+    const fnSrc = extractSection(appJs, 'function getCurrentTiles()', 'function renderPagination(');
+    assert.match(fnSrc, /if \(activeTab === 'next' && tokens\.length > 0\)[\s\S]*?limit:\s*TOTAL_LIMIT/);
+    assert.match(fnSrc, /return board\.items;/);
+    assert.doesNotMatch(fnSrc, /board\.items\.slice\(/);
+  });
+
+  it('allows .nav-strip to wrap on phone (<=720px) so #btn-quick-edit-people and #btn-back-topics do not clip or hide tabs', () => {
+    assert.doesNotMatch(stylesCss, /flex-wrap:\s*nowrap\s*!important;/);
+    assert.match(stylesCss, /@media \(min-width:\s*721px\)\s*\{\s*\.nav-strip\s*\{\s*flex-wrap:\s*nowrap;\s*\}\s*\}/);
+    assert.match(stylesCss, /@media \(max-width:\s*720px\)\s*\{[\s\S]*?\.nav-strip\s*\{[^}]*flex-wrap:\s*wrap;[^}]*\}[\s\S]*?\.tab-scroll\s*\{[^}]*flex:\s*1 1 0;[^}]*min-width:\s*0;[^}]*\}[\s\S]*?#btn-quick-edit-people,\s*#btn-back-topics\s*\{[^}]*flex:\s*0 0 100%;[^}]*width:\s*100%;[^}]*order:\s*3;/);
+  });
 });

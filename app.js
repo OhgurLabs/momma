@@ -1221,9 +1221,8 @@ function getCurrentTiles() {
     });
   }
   const board = boards[activeTab] || boards.starters;
-  // Always show all user-added custom words on a board even if it exceeds TOTAL_LIMIT!
-  const customCount = (prefs.customBoardWords?.[activeTab] || []).length;
-  return board.items.slice(0, Math.max(TOTAL_LIMIT, TOTAL_LIMIT + customCount));
+  // Expose full board items (e.g. 36-tile Statements/Questions) plus all local customBoardWords.
+  return board.items;
 }
 
 function renderPagination(paged, isPaging, ui) {

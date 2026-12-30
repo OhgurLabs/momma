@@ -1674,10 +1674,16 @@ body.theme-night .topic-card-icon {
   .nav-strip {
     flex-wrap: wrap;
     row-gap: 6px;
+    column-gap: 8px;
   }
 
   .tab-scroll {
-    flex: 1 1 100%;
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .preview-toggle-btn {
+    flex: 0 0 auto;
   }
 
   .quick-edit-btn {
@@ -1688,7 +1694,9 @@ body.theme-night .topic-card-icon {
 
   #btn-quick-edit-people,
   #btn-back-topics {
+    flex: 0 0 100%;
     width: 100%;
+    order: 3;
   }
 
   .qp-add-bar {
@@ -2569,8 +2577,10 @@ body.theme-night .word-tile.is-selected {
 }
 
 /* ── Ergonomic Non-Squish Overrides for Search & Preview (v1.1.3) ── */
-.nav-strip {
-  flex-wrap: nowrap !important;
+@media (min-width: 721px) {
+  .nav-strip {
+    flex-wrap: nowrap;
+  }
 }
 
 body.is-searching .tile-grid:not(.is-topics-hub),
