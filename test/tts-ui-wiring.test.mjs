@@ -2,13 +2,17 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
+import { SUPPORTED_LANGUAGES, getLanguageMeta } from '../predictions.js';
 import {
   DEFAULT_VOICE_ENGINE,
   VOICE_ENGINES,
+  getDefaultNeuralVoice,
   getNeuralVoicesForLang,
   getNeuralVoiceById,
   createNeuralTTS,
+  normalizeEngine,
 } from '../tts-neural.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -157,7 +161,7 @@ describe('app.js neural TTS wiring & persistence contract', () => {
     assert.match(speakFn, /osFallback:\s*speakWithOS/);
     assert.match(speakFn, /volume,/);
     assert.match(speakFn, /rate,/);
-    assert.match(speakFn, /lang:\s*prefs\.lang/);
+    assert.match(speakFn, /lang:\s*(?:prefs\.lang|targetLang)/);
 
     const osFn = extractSection(appJs, 'function speakWithOS(', 'const neuralTTS =');
     assert.match(osFn, /window\.MommaNativeTTS/);
@@ -234,5 +238,344 @@ describe('app.js neural TTS wiring & persistence contract', () => {
     assert.equal(osSpoken[0].text, 'Water');
     assert.equal(osSpoken[0].opts.volume, 0.75);
     assert.equal(osSpoken[0].opts.rate, 0.88);
+  });
+
+  it('includes #missing-os-voice-notice hidden by default inside #modal-settings with theme styling', () => {
+    const settingsModal = extractSection(indexHtml, 'id="modal-settings"', '<div class="toast"');
+    const noticeMatch = settingsModal.match(/<div[^>]*id="missing-os-voice-notice"[^>]*>/);
+    assert.ok(noticeMatch, '#missing-os-voice-notice missing inside #modal-settings');
+    assert.match(noticeMatch[0], /\bhidden\b/);
+    assert.match(noticeMatch[0], /role="status"/);
+    assert.match(stylesCss, /\.missing-voice-notice\s*\{[\s\S]*?var\(--urgent-bg\)[\s\S]*?var\(--urgent-text\)/);
+    assert.match(stylesCss, /\.missing-voice-notice\[hidden\]\s*\{\s*display:\s*none;\s*\}/);
+  });
+});
+
+describe('app.js BCP-47 voice matching (pt-BR/pt-PT) & missing-OS-voice handling (behavioral)', () => {
+  function createFakeEl(tag = 'div') {
+    const el = {
+      tagName: tag.toUpperCase(),
+      value: '',
+      textContent: '',
+      hidden: false,
+      disabled: false,
+      selected: false,
+      dataset: {},
+      children: [],
+      set innerHTML(val) {
+        this._innerHTML = val;
+        if (val === '') this.children = [];
+      },
+      get innerHTML() { return this._innerHTML || ''; },
+      appendChild(node) { this.children.push(node); return node; },
+    };
+    return el;
+  }
+
+  function createVoiceHarness({ lang = 'en', speakLang = 'same', voiceEngine = 'os', voiceName = '', voices = [] } = {}) {
+    const els = {
+      'voice-select': createFakeEl('select'),
+      'missing-os-voice-notice': createFakeEl('div'),
+      'voice-engine-select': createFakeEl('select'),
+      'os-voice-tip': createFakeEl('p'),
+      'neural-voice-panel': createFakeEl('div'),
+      'neural-voice-select': createFakeEl('select'),
+      'neural-voice-status': createFakeEl('span'),
+      'btn-download-voice': createFakeEl('button'),
+      'btn-remove-voice': createFakeEl('button'),
+      'neural-download-progress': createFakeEl('div'),
+    };
+    const toasts = [];
+    let now = 10000;
+
+    const effectiveSrc = extractSection(appJs, 'function normalizeSpeakLang(', 'function getHistoryEntryText(')
+      + '\n' + extractSection(appJs, 'function getEffectiveSpeakLang()', 'const elGrid =')
+      + '\n' + extractSection(appJs, 'function normalizeBcp47(', 'function speakWithOS(')
+      + '\n' + extractSection(appJs, 'function getSelectedNeuralVoiceId(', 'function formatBytesMB(')
+      + '\n' + extractSection(appJs, 'function renderMissingOsVoiceNotice()', 'function updateDownloadProgressUI(')
+      + '\n' + extractSection(appJs, 'function renderNeuralVoiceUI()', 'function resolveHistoryReplay(');
+
+    const sandbox = {
+      prefs: {
+        lang,
+        speakLang,
+        voiceEngine,
+        voiceName,
+        kokoroVoiceId: 'af_heart',
+        piperVoiceId: 'en_US-hfc_female-medium',
+      },
+      allVoices: voices,
+      lastMissingVoiceToastKey: '',
+      lastMissingVoiceToastAt: 0,
+      isDownloadingVoice: false,
+      lastDownloadError: '',
+      SUPPORTED_LANGUAGES,
+      getLanguageMeta,
+      normalizeEngine,
+      getNeuralVoicesForLang,
+      getDefaultNeuralVoice,
+      neuralTTS: {
+        isVoiceCached: () => false,
+        getCachedVoices: () => [],
+        getBackend: () => null,
+      },
+      Date: { now: () => now },
+      window: {
+        speechSynthesis: { getVoices: () => voices },
+      },
+      document: {
+        getElementById: (id) => els[id] || null,
+        createElement: (tag) => createFakeEl(tag),
+      },
+      showToast: (msg) => toasts.push(msg),
+    };
+
+    vm.createContext(sandbox);
+    vm.runInContext(effectiveSrc, sandbox);
+
+    return {
+      sandbox,
+      els,
+      toasts,
+      advanceMs: (ms) => { now += ms; },
+      matchesLangPrefix: (vLang, code) => sandbox.matchesLangPrefix(vLang, code),
+      getMatchingOSVoices: (code) => Array.from(sandbox.getMatchingOSVoices(code)),
+      pickBestLocalVoice: (code) => sandbox.pickBestLocalVoice(code),
+      hasMissingOSVoice: (code) => sandbox.hasMissingOSVoice(code),
+      maybeToastMissingOSVoice: (code) => sandbox.maybeToastMissingOSVoice(code),
+      renderVoiceSelect: () => sandbox.renderVoiceSelect(),
+      renderNeuralVoiceUI: () => sandbox.renderNeuralVoiceUI(),
+    };
+  }
+
+  it('matches exact BCP-47 primary subtags and prefers pt-BR while gracefully falling back to pt-PT', () => {
+    const both = [
+      { name: 'Joana', lang: 'pt-PT', localService: true },
+      { name: 'Luciana', lang: 'pt-BR', localService: true },
+      { name: 'Fake', lang: 'pta-BR', localService: true },
+      { name: 'Western', lang: 'hyw-AM', localService: true },
+      { name: 'Eastern', lang: 'hy_AM', localService: true },
+      { name: 'English', lang: 'en-US', localService: true },
+    ];
+    const hBoth = createVoiceHarness({ lang: 'pt', voices: both });
+    assert.equal(hBoth.matchesLangPrefix('pt-BR', 'pt'), true);
+    assert.equal(hBoth.matchesLangPrefix('pt-PT', 'pt'), true);
+    assert.equal(hBoth.matchesLangPrefix('pt', 'pt'), true);
+    assert.equal(hBoth.matchesLangPrefix('pta-BR', 'pt'), false);
+    assert.equal(hBoth.matchesLangPrefix('hy_AM', 'hy'), true);
+    assert.equal(hBoth.matchesLangPrefix('hyw-AM', 'hy'), false);
+    assert.equal(hBoth.matchesLangPrefix('hmn', 'hmn'), true);
+    assert.equal(hBoth.matchesLangPrefix('hmn-US', 'hmn'), true);
+
+    assert.equal(hBoth.pickBestLocalVoice('pt').name, 'Luciana');
+    assert.equal(hBoth.pickBestLocalVoice('hy').name, 'Eastern');
+    assert.equal(hBoth.getMatchingOSVoices('pt').length, 2);
+
+    // Fallback to pt-PT when pt-BR is absent
+    const ptPtOnly = [
+      { name: 'Joana', lang: 'pt-PT', localService: true },
+      { name: 'English', lang: 'en-US', localService: true },
+    ];
+    const hPtPt = createVoiceHarness({ lang: 'pt', voices: ptPtOnly });
+    assert.equal(hPtPt.pickBestLocalVoice('pt').name, 'Joana');
+    assert.equal(hPtPt.hasMissingOSVoice('pt'), false);
+
+    // Respect explicit user choice of pt-PT when both exist
+    const hChosen = createVoiceHarness({ lang: 'pt', voiceName: 'Joana', voices: both });
+    assert.equal(hChosen.pickBestLocalVoice('pt').name, 'Joana');
+  });
+
+  it('shows non-blocking missing-OS-voice notice & throttled toast for hmn/hy and hides it in Two-Way Translation Mode', () => {
+    const enOnly = [{ name: 'Samantha', lang: 'en-US', localService: true }];
+
+    for (const code of ['hmn', 'hy']) {
+      const h = createVoiceHarness({ lang: code, speakLang: 'same', voiceEngine: 'os', voices: enOnly });
+      assert.equal(h.hasMissingOSVoice(code), true);
+      assert.equal(h.pickBestLocalVoice(code), null);
+
+      h.renderVoiceSelect();
+      assert.equal(h.els['missing-os-voice-notice'].hidden, false);
+      assert.match(h.els['missing-os-voice-notice'].textContent, /Two-Way Translation Mode/);
+      assert.match(h.els['missing-os-voice-notice'].textContent, /no offline neural voice is available/i);
+
+      // Throttled gentle toast when speaking
+      h.maybeToastMissingOSVoice(code);
+      h.maybeToastMissingOSVoice(code);
+      assert.equal(h.toasts.length, 1);
+      assert.match(h.toasts[0], /Two-Way Translation Mode/);
+
+      // Switch Speak Language to English (Two-Way Translation Mode) -> notice hides!
+      h.sandbox.prefs.speakLang = 'en';
+      h.renderVoiceSelect();
+      assert.equal(h.els['missing-os-voice-notice'].hidden, true);
+      assert.equal(h.pickBestLocalVoice('en').name, 'Samantha');
+    }
+  });
+
+  it('shows honest unavailable message in renderNeuralVoiceUI for hmn/hy instead of suggesting Piper', () => {
+    const enOnly = [{ name: 'Samantha', lang: 'en-US', localService: true }];
+
+    for (const code of ['hmn', 'hy']) {
+      for (const engine of ['kokoro', 'piper']) {
+        const h = createVoiceHarness({ lang: code, speakLang: 'same', voiceEngine: engine, voices: enOnly });
+        h.renderNeuralVoiceUI();
+        const optText = h.els['neural-voice-select'].children[0]?.textContent || '';
+        assert.match(optText, /No offline neural voice available/i);
+        assert.doesNotMatch(optText, /try Piper/i);
+        assert.equal(h.els['neural-voice-select'].disabled, true);
+        assert.equal(h.els['btn-download-voice'].disabled, true);
+        assert.equal(h.els['neural-voice-status'].dataset.state, 'unavailable');
+        assert.equal(h.els['missing-os-voice-notice'].hidden, false);
+      }
+    }
+
+    // For German on Kokoro, Piper IS available, so suggesting Piper is accurate
+    const hDe = createVoiceHarness({ lang: 'de', speakLang: 'same', voiceEngine: 'kokoro', voices: enOnly });
+    hDe.renderNeuralVoiceUI();
+    assert.match(hDe.els['neural-voice-select'].children[0]?.textContent || '', /try Piper/i);
+
+    // When hmn displays on screen and speakLang is 'en', renderNeuralVoiceUI binds to getEffectiveSpeakLang() ('en')
+    const hTrans = createVoiceHarness({ lang: 'hmn', speakLang: 'en', voiceEngine: 'kokoro', voices: enOnly });
+    hTrans.renderNeuralVoiceUI();
+    assert.equal(hTrans.els['neural-voice-select'].disabled, false);
+    assert.equal(hTrans.els['neural-voice-select'].children[0]?.value, 'af_heart');
+    assert.equal(hTrans.els['missing-os-voice-notice'].hidden, true);
+  });
+
+  it('does not toast or trigger futile OS speakOnTap when tapping hmn/hy words in Two-Way Translation Mode', () => {
+    const enOnly = [{ name: 'Samantha', lang: 'en-US', localService: true }];
+
+    function createTranslationTapHarness({ lang, speakLang, cachedNeural = false, speakOnTap = true }) {
+      const toasts = [];
+      const spokenCalls = [];
+      const synthSpoken = [];
+      let now = 20000;
+
+      const src = extractSection(appJs, 'function normalizeSpeakLang(', 'function getHistoryEntryText(')
+        + '\n' + extractSection(appJs, 'function getTokenTexts()', 'const elGrid =')
+        + '\n' + extractSection(appJs, 'function normalizeBcp47(', 'const neuralTTS =')
+        + '\n' + extractSection(appJs, 'function handleTileTap(', 'function handleSpeakSentence(');
+
+      function FakeUtterance(text) {
+        this.text = text;
+        this.lang = '';
+        this.rate = 1;
+        this.pitch = 1;
+        this.volume = 1;
+        this.voice = null;
+      }
+
+      const sandbox = {
+        prefs: {
+          lang,
+          speakLang,
+          speakOnTap,
+          rate: 0.92,
+          volume: 1.0,
+          voiceEngine: cachedNeural ? 'piper' : 'os',
+          voiceName: '',
+          kokoroVoiceId: 'af_heart',
+          piperVoiceId: 'en_US-hfc_female-medium',
+        },
+        tokenObjects: [],
+        activeTab: 'starters',
+        lastTapKey: '',
+        lastTapAt: 0,
+        allVoices: enOnly,
+        activeUtterance: null,
+        speakPulseTimeout: null,
+        lastMissingVoiceToastKey: '',
+        lastMissingVoiceToastAt: 0,
+        SUPPORTED_LANGUAGES,
+        getLanguageMeta,
+        normalizeEngine,
+        getSelectedNeuralVoiceId: () => (cachedNeural ? 'mock-voice' : ''),
+        neuralTTS: {
+          isVoiceCached: () => cachedNeural,
+        },
+        SpeechSynthesisUtterance: FakeUtterance,
+        window: {
+          speechSynthesis: {
+            paused: false,
+            speaking: false,
+            pending: false,
+            getVoices: () => enOnly,
+            resume: () => {},
+            cancel: () => {},
+            speak: (u) => synthSpoken.push(u),
+          },
+        },
+        Date: { now: () => now },
+        setTimeout,
+        clearTimeout,
+        normalizeKey: (s) => String(s || '').trim().toLowerCase(),
+        resetToFirstPage: () => {},
+        renderAll: () => {},
+        pulseSpeakButton: () => {},
+        clampVolume: (v) => (Number.isFinite(Number(v)) ? Math.max(0, Math.min(1, Number(v))) : 1),
+        handleSpeakSentence: () => {},
+        showToast: (msg) => toasts.push(msg),
+        speakText: (text, opts) => {
+          spokenCalls.push({ text, opts });
+          sandbox.speakWithOS(text, opts);
+        },
+      };
+
+      vm.createContext(sandbox);
+      vm.runInContext(src, sandbox);
+
+      return {
+        toasts,
+        spokenCalls,
+        synthSpoken,
+        getTokenTexts: () => Array.from(sandbox.getTokenTexts()),
+        tap(item) {
+          now += 500;
+          sandbox.handleTileTap(item);
+        },
+        speakWithOS: (text, opts) => sandbox.speakWithOS(text, opts),
+        maybeToastMissingOSVoice: (code) => sandbox.maybeToastMissingOSVoice(code),
+      };
+    }
+
+    // 1. hmn -> en and hy -> en: tapping display-language words emits no toast and skips futile OS speakOnTap
+    for (const [code, word] of [['hmn', 'Kuv'], ['hy', 'Ես']]) {
+      const h = createTranslationTapHarness({ lang: code, speakLang: 'en' });
+      h.tap({ text: word, conceptId: 'core.i' });
+      assert.deepEqual(h.getTokenTexts(), [word]);
+      assert.equal(h.spokenCalls.length, 0);
+      assert.equal(h.synthSpoken.length, 0);
+      assert.equal(h.toasts.length, 0);
+
+      // Even a direct speakWithOS / maybeToastMissingOSVoice call in the display language must not toast
+      h.speakWithOS(word, { lang: code, isFullSentence: false });
+      h.maybeToastMissingOSVoice(code);
+      assert.equal(h.toasts.length, 0);
+
+      // When a neural voice IS cached for the display language, speakOnTap still runs
+      const hCached = createTranslationTapHarness({ lang: code, speakLang: 'en', cachedNeural: true });
+      hCached.tap({ text: word, conceptId: 'core.i' });
+      assert.equal(hCached.spokenCalls.length, 1);
+      assert.equal(hCached.spokenCalls[0].opts.lang, code);
+      assert.equal(hCached.toasts.length, 0);
+    }
+
+    // 2. en -> hmn / en -> hy (reversed Two-Way Translation Mode where Speak Language lacks a voice):
+    // tapping English works normally, and missing-voice toast for the Speak Language suggests picking
+    // a Speak Language with a built-in voice (not "try Two-Way Translation Mode").
+    for (const code of ['hmn', 'hy']) {
+      const h = createTranslationTapHarness({ lang: 'en', speakLang: code });
+      h.tap({ text: 'I need', conceptId: 'core.i_need' });
+      assert.equal(h.spokenCalls.length, 1);
+      assert.equal(h.spokenCalls[0].opts.lang, 'en');
+      assert.equal(h.synthSpoken.length, 1);
+      assert.equal(h.synthSpoken[0].voice.name, 'Samantha');
+      assert.equal(h.toasts.length, 0);
+
+      h.speakWithOS('Water', { lang: code, isFullSentence: true });
+      assert.equal(h.toasts.length, 1);
+      assert.match(h.toasts[0], /choose a Speak Language with a built-in voice/i);
+      assert.doesNotMatch(h.toasts[0], /try Two-Way Translation Mode/i);
+    }
   });
 });

@@ -570,3 +570,65 @@ describe('Natural Neural TTS — 0ms Urgent Pre-Cache', () => {
     assert.equal(tts.getUrgentCacheSize(), 0);
   });
 });
+
+describe('Natural Neural TTS — Portuguese (pt-BR/pt-PT) & Hmong/Armenian Safe Fallback', () => {
+  it('resolves Portuguese Kokoro (pf_dora, pm_alex) and Piper (pt_BR-faber-medium) voices across pt, pt-BR, and pt-PT', () => {
+    for (const tag of ['pt', 'pt-BR', 'pt-PT']) {
+      const kokoro = getNeuralVoicesForLang('kokoro', tag).map(v => v.id);
+      assert.deepEqual(kokoro, ['pf_dora', 'pm_alex'], `Expected Kokoro pt voices for ${tag}`);
+      assert.equal(getDefaultNeuralVoice('kokoro', tag), 'pf_dora');
+
+      const piper = getNeuralVoicesForLang('piper', tag).map(v => v.id);
+      assert.deepEqual(piper, ['pt_BR-faber-medium'], `Expected Piper pt voice for ${tag}`);
+      assert.equal(getDefaultNeuralVoice('piper', tag), 'pt_BR-faber-medium');
+
+      const urgent = getUrgentPhrasesForLang(tag);
+      assert.equal(urgent.length, 4, `Expected 4 urgent phrases for ${tag}`);
+      assert.ok(urgent.every(u => u.text.length > 0));
+    }
+  });
+
+  it('safely handles hmn, hy, and hy-AM with no neural voices, zero exceptions, and clean OS fallback', async () => {
+    let loaderCalled = false;
+    const osCalls = [];
+    const tts = createNeuralTTS({
+      localStorage: createMemoryStorage(),
+      loadKokoro: async () => { loaderCalled = true; throw new Error('Should never load for hmn/hy'); },
+      loadPiper: async () => { loaderCalled = true; throw new Error('Should never load for hmn/hy'); },
+      osFallback: (text, opts) => osCalls.push({ text, opts }),
+    });
+
+    for (const tag of ['hmn', 'hy', 'hy-AM']) {
+      assert.deepEqual(getNeuralVoicesForLang('kokoro', tag), []);
+      assert.deepEqual(getNeuralVoicesForLang('piper', tag), []);
+      assert.equal(getDefaultNeuralVoice('kokoro', tag), null);
+      assert.equal(getDefaultNeuralVoice('piper', tag), null);
+      assert.equal(getUrgentPhrasesForLang(tag).length, 4);
+
+      for (const engine of ['kokoro', 'piper']) {
+        const speakRes = await tts.speak('Hello', { engine, lang: tag, volume: 0.9, rate: 0.9 });
+        assert.equal(speakRes.engine, 'os');
+        assert.equal(speakRes.fallback, true);
+        assert.equal(speakRes.reason, 'no-voice-for-lang');
+        assert.equal(speakRes.spoken, true);
+
+        const preRes = await tts.precacheUrgentPhrases({ lang: tag, engine });
+        assert.equal(preRes.skipped, true);
+        assert.equal(preRes.reason, 'no-voice-for-lang');
+        assert.equal(preRes.cachedCount, 0);
+      }
+
+      await assert.rejects(
+        () => tts.downloadAndEnableVoice({ engine: 'kokoro', lang: tag }),
+        /No kokoro voice available/i,
+      );
+      await assert.rejects(
+        () => tts.downloadAndEnableVoice({ engine: 'piper', lang: tag }),
+        /No piper voice available/i,
+      );
+    }
+
+    assert.equal(loaderCalled, false);
+    assert.equal(osCalls.length, 6);
+  });
+});
