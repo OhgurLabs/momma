@@ -2595,4 +2595,62 @@ describe('Deterministic 7-Board Chain Audit Gate & Adult 4-to-5 Word Target Chai
       }
     }
   });
+
+  it('prevents double-verb and yes/no rule leaks on "How is the <noun>" and "How is my <noun>" chains', () => {
+    const doubleVerbBanned = ['is coming', 'is here', 'is late', 'is on', 'called', 'said'];
+
+    // 'How is the doctor/nurse/game' and other 'how is the <noun>' nouns
+    for (const noun of ['doctor', 'nurse', 'game', 'weather', 'food', 'traffic', 'baby', 'dog', 'house', 'line', 'coffee', 'soup', 'test', 'pain', 'swelling', 'therapy']) {
+      const preds = getPredictions(['How', 'is', 'the', noun]);
+      const texts = preds.map(p => p.text.toLowerCase());
+      for (const bad of doubleVerbBanned) {
+        assert.ok(!texts.includes(bad), `Double-verb/declarative leak "${bad}" after How is the ${noun}: ${JSON.stringify(texts)}`);
+      }
+      assert.ok(!['please', 'now', 'right now', 'later'].includes(texts[0]), `Slot 0 for How is the ${noun} should not be generic fallback, got "${texts[0]}"`);
+    }
+    assert.ok(getPredictions(['How', 'is', 'the', 'doctor']).slice(0, 5).map(p => p.text).includes('doing'));
+    assert.ok(getPredictions(['How', 'is', 'the', 'nurse']).slice(0, 5).map(p => p.text).includes('doing'));
+    assert.ok(getPredictions(['How', 'is', 'the', 'game']).slice(0, 5).map(p => p.text).includes('going'));
+    assert.equal(formatSentence(['How', 'is', 'the', 'doctor', 'doing']), 'How is the doctor doing?');
+    assert.equal(formatSentence(['How', 'is', 'the', 'nurse', 'doing']), 'How is the nurse doing?');
+    assert.equal(formatSentence(['How', 'is', 'the', 'game', 'going']), 'How is the game going?');
+
+    // 'How was the game/doctor/nurse' also guarded against 'the <noun>' double-verb leaks
+    for (const noun of ['doctor', 'nurse', 'game']) {
+      const texts = getPredictions(['How', 'was', 'the', noun]).map(p => p.text.toLowerCase());
+      for (const bad of doubleVerbBanned) {
+        assert.ok(!texts.includes(bad), `Double-verb leak "${bad}" after How was the ${noun}: ${JSON.stringify(texts)}`);
+      }
+    }
+
+    // 'How is my dad/mom/family' must NOT be shadowed by yes/no 'is my ...' rules
+    for (const person of ['dad', 'mom', 'family']) {
+      const top5 = getPredictions(['How', 'is', 'my', person]).slice(0, 5).map(p => p.text.toLowerCase());
+      assert.ok(top5.includes('doing'), `Expected "doing" in top 5 of How is my ${person}, got ${JSON.stringify(top5)}`);
+      assert.ok(top5.includes('feeling'), `Expected "feeling" in top 5 of How is my ${person}, got ${JSON.stringify(top5)}`);
+      assert.ok(top5.includes('today'), `Expected "today" in top 5 of How is my ${person}, got ${JSON.stringify(top5)}`);
+      const all = getPredictions(['How', 'is', 'my', person]).map(p => p.text.toLowerCase());
+      for (const leak of ['here', 'coming', 'calling', 'available', 'outside', 'on the way']) {
+        assert.ok(!all.includes(leak), `Yes/no rule leak "${leak}" after How is my ${person}: ${JSON.stringify(all)}`);
+      }
+      assert.equal(formatSentence(['How', 'is', 'my', person, 'doing']), `How is my ${person} doing?`);
+    }
+
+    // Other 'how is my <noun>' nouns should not fall through to generic 'please' or yes/no rules
+    for (const noun of ['leg', 'back', 'head', 'heart', 'stomach', 'arm', 'chest', 'medicine', 'blood pressure', 'fever', 'pain', 'test', 'chart']) {
+      const texts = getPredictions(['How', 'is', 'my', noun]).map(p => p.text.toLowerCase());
+      assert.ok(!['please', 'now', 'right now', 'later'].includes(texts[0]), `Slot 0 for How is my ${noun} should not be generic fallback, got "${texts[0]}"`);
+      for (const bad of doubleVerbBanned) {
+        assert.ok(!texts.includes(bad), `Leak "${bad}" after How is my ${noun}: ${JSON.stringify(texts)}`);
+      }
+    }
+    assert.ok(getPredictions(['How', 'is', 'my', 'medicine']).slice(0, 3).map(p => p.text).includes('working'));
+    assert.ok(getPredictions(['How', 'is', 'my', 'test']).slice(0, 3).map(p => p.text).includes('looking'));
+
+    // Custom/renamed person under 'How is my <person>' also gets HOW_IS_PERSON_FOLLOW_UPS
+    const customPreds = getPredictions(['How', 'is', 'my', 'Pops'], { peopleList: ['Pops', 'Mom'] }).slice(0, 5).map(p => p.text.toLowerCase());
+    assert.ok(customPreds.includes('doing'));
+    assert.ok(customPreds.includes('feeling'));
+    assert.ok(customPreds.includes('today'));
+  });
 });

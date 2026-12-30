@@ -3105,11 +3105,127 @@ addRuleIfMissing('how is my', [
   'mom', 'family', 'medicine', 'blood pressure',
   'fever', 'pain', 'test', 'chart',
 ]);
+for (const noun of ['dad', 'mom', 'family']) {
+  addRuleIfMissing(`how is my ${noun}`, [
+    'doing', 'feeling', 'today', 'tonight',
+    'okay', 'holding up', 'better', 'good',
+    'sleeping', 'at home', 'this week', 'now',
+  ]);
+}
+for (const noun of ['leg', 'back', 'head', 'heart', 'stomach', 'arm', 'chest', 'pain']) {
+  addRuleIfMissing(`how is my ${noun}`, [
+    'feeling', 'doing', 'today', 'better',
+    'okay', 'hurting', 'tonight', 'now',
+    'still', 'worse', 'healing', 'right now',
+  ]);
+}
+addRuleIfMissing('how is my medicine', [
+  'working', 'helping', 'doing', 'today',
+  'ready', 'okay', 'coming', 'tonight',
+  'now', 'better', 'so far', 'almost done',
+]);
+addRuleIfMissing('how is my blood pressure', [
+  'today', 'now', 'doing', 'looking',
+  'okay', 'good', 'high', 'low',
+  'better', 'tonight', 'this morning', 'right now',
+]);
+addRuleIfMissing('how is my fever', [
+  'today', 'now', 'doing', 'better',
+  'down', 'gone', 'okay', 'tonight',
+  'breaking', 'this morning', 'right now', 'still high',
+]);
+addRuleIfMissing('how is my test', [
+  'looking', 'going', 'today', 'back',
+  'okay', 'good', 'ready', 'done',
+  'now', 'tonight', 'so far', 'coming along',
+]);
+addRuleIfMissing('how is my chart', [
+  'looking', 'today', 'okay', 'good',
+  'updated', 'ready', 'better', 'now',
+  'tonight', 'so far', 'this morning', 'right now',
+]);
 addRuleIfMissing('how is the', [
   'weather', 'game', 'food', 'doctor',
   'nurse', 'traffic', 'baby', 'dog',
   'house', 'line', 'coffee', 'soup',
   'test', 'pain', 'swelling', 'therapy',
+]);
+addRuleIfMissing('how is the weather', [
+  'today', 'outside', 'tonight', 'now',
+  'tomorrow', 'looking', 'good', 'bad',
+  'cold', 'hot', 'rainy', 'nice',
+]);
+addRuleIfMissing('how is the game', [
+  'going', 'looking', 'today', 'tonight',
+  'now', 'so far', 'close', 'good',
+  'over', 'almost over', 'still close', 'going today',
+]);
+addRuleIfMissing('how is the food', [
+  'today', 'tasting', 'here', 'good',
+  'okay', 'hot', 'cold', 'tonight',
+  'now', 'so far', 'looking', 'ready',
+]);
+for (const noun of ['doctor', 'nurse']) {
+  addRuleIfMissing(`how is the ${noun}`, [
+    'doing', 'today', 'feeling', 'okay',
+    'now', 'tonight', 'here', 'busy',
+    'good', 'better', 'this week', 'lately',
+  ]);
+}
+addRuleIfMissing('how is the traffic', [
+  'today', 'now', 'outside', 'looking',
+  'bad', 'good', 'heavy', 'light',
+  'tonight', 'this morning', 'so far', 'on the way',
+]);
+addRuleIfMissing('how is the baby', [
+  'doing', 'sleeping', 'today', 'feeling',
+  'eating', 'okay', 'tonight', 'growing',
+  'good', 'now', 'this week', 'at home',
+]);
+addRuleIfMissing('how is the dog', [
+  'doing', 'today', 'eating', 'feeling',
+  'okay', 'tonight', 'at home', 'good',
+  'now', 'this week', 'sleeping', 'missing me',
+]);
+addRuleIfMissing('how is the house', [
+  'looking', 'doing', 'holding up', 'today',
+  'okay', 'clean', 'warm', 'cold',
+  'good', 'tonight', 'now', 'this week',
+]);
+addRuleIfMissing('how is the line', [
+  'today', 'now', 'moving', 'long',
+  'short', 'bad', 'okay', 'good',
+  'looking', 'tonight', 'so far', 'outside',
+]);
+addRuleIfMissing('how is the coffee', [
+  'tasting', 'today', 'hot', 'cold',
+  'good', 'okay', 'strong', 'ready',
+  'now', 'tonight', 'this morning', 'fresh',
+]);
+addRuleIfMissing('how is the soup', [
+  'tasting', 'today', 'hot', 'cold',
+  'good', 'okay', 'warm', 'ready',
+  'now', 'tonight', 'fresh', 'nice',
+]);
+addRuleIfMissing('how is the test', [
+  'going', 'looking', 'today', 'back',
+  'okay', 'good', 'ready', 'done',
+  'now', 'tonight', 'so far', 'this morning',
+]);
+addRuleIfMissing('how is the pain', [
+  'today', 'now', 'feeling', 'better',
+  'worse', 'tonight', 'right now', 'still bad',
+  'in my head', 'in my back', 'in my leg', 'so far',
+]);
+addRuleIfMissing('how is the swelling', [
+  'today', 'now', 'looking', 'better',
+  'worse', 'down', 'okay', 'tonight',
+  'right now', 'this morning', 'so far', 'still there',
+]);
+addRuleIfMissing('how is the therapy', [
+  'going', 'today', 'helping', 'feeling',
+  'hard', 'okay', 'good', 'tonight',
+  'now', 'so far', 'this week', 'better',
 ]);
 addRuleIfMissing('how is he', [...HOW_IS_PERSON_FOLLOW_UPS]);
 addRuleIfMissing('how is she', [...HOW_IS_PERSON_FOLLOW_UPS]);
@@ -4681,11 +4797,21 @@ function shouldSkipPredictionRuleKey(key, words, { auxSubject, declSubjAux, objP
   }
 
   if (
-    (key === 'the doctor' || key === 'the nurse' || key === 'doctor' || key === 'nurse') &&
+    words.length > wordCount &&
+    /^(?:is|are|was|were)\s+/.test(key)
+  ) {
+    const prevBefore = words[words.length - wordCount - 1]?.toLowerCase() || '';
+    if (prevBefore === 'how') {
+      return true;
+    }
+  }
+
+  if (
+    (key === 'the doctor' || key === 'the nurse' || key === 'the game' || key === 'doctor' || key === 'nurse' || key === 'game') &&
     words.length > wordCount
   ) {
     let beforeIdx = words.length - wordCount - 1;
-    if ((key === 'doctor' || key === 'nurse') && beforeIdx >= 0 && words[beforeIdx].toLowerCase() === 'the') {
+    if ((key === 'doctor' || key === 'nurse' || key === 'game') && beforeIdx >= 0 && words[beforeIdx].toLowerCase() === 'the') {
       beforeIdx -= 1;
     }
     const prevBefore = beforeIdx >= 0 ? (words[beforeIdx]?.toLowerCase() || '') : '';
@@ -4699,7 +4825,8 @@ function shouldSkipPredictionRuleKey(key, words, { auxSubject, declSubjAux, objP
       prevBefore === 'help' ||
       (prev2Before === 'talk' && prevBefore === 'to') ||
       (prev2Before === 'check' && prevBefore === 'on') ||
-      (prev2Before === 'waiting' && prevBefore === 'for')
+      (prev2Before === 'waiting' && prevBefore === 'for') ||
+      (prev2Before === 'how' && (prevBefore === 'is' || prevBefore === 'are' || prevBefore === 'was' || prevBefore === 'were'))
     ) {
       return true;
     }
