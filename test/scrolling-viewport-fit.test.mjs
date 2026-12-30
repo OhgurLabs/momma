@@ -383,4 +383,61 @@ describe('updateScrollingGridMetrics behavioral matrix across viewports', () => 
     assert.match(stylesCss, /@media \(min-width:\s*721px\)\s*\{\s*\.nav-strip\s*\{\s*flex-wrap:\s*nowrap;\s*\}\s*\}/);
     assert.match(stylesCss, /@media \(max-width:\s*720px\)\s*\{[\s\S]*?\.nav-strip\s*\{[^}]*flex-wrap:\s*wrap;[^}]*\}[\s\S]*?\.tab-scroll\s*\{[^}]*flex:\s*1 1 0;[^}]*min-width:\s*0;[^}]*\}[\s\S]*?#btn-quick-edit-people,\s*#btn-back-topics\s*\{[^}]*flex:\s*0 0 100%;[^}]*width:\s*100%;[^}]*order:\s*3;/);
   });
+
+  it('adds compact landscape-phone (@media max-height: 520px and orientation: landscape) scroll-unlocked layout rules', () => {
+    const landscapeSection = extractSection(
+      stylesCss,
+      '@media (max-height: 520px) and (orientation: landscape)',
+      null
+    );
+
+    // Outer document scrolling unlocked so keyboard/Search can never trap scrolling
+    assert.match(
+      landscapeSection,
+      /html,\s*body\s*\{[^}]*height:\s*auto;[^}]*min-height:\s*100%;[^}]*overflow-y:\s*auto;[^}]*overflow-x:\s*hidden;/
+    );
+    assert.match(
+      landscapeSection,
+      /\.app-shell[\s\S]*?height:\s*auto;[\s\S]*?min-height:\s*100dvh;[\s\S]*?gap:\s*4px;/
+    );
+    assert.match(landscapeSection, /html:fullscreen \.app-shell,\s*html:-webkit-full-screen \.app-shell/);
+
+    // Compact top-bar and single-row nav-strip with inline quick-edit/back buttons even <= 720px
+    assert.match(landscapeSection, /\.top-bar[\s\S]*?min-height:\s*(?:3[89]|4[0-2])px;/);
+    assert.match(landscapeSection, /\.mode-badge\s*\{\s*display:\s*none;\s*\}/);
+    assert.match(landscapeSection, /\.nav-strip\s*\{[^}]*flex-wrap:\s*nowrap;[^}]*min-height:\s*(?:3[89]|40)px;/);
+    assert.match(
+      landscapeSection,
+      /#btn-quick-edit-people,\s*#btn-back-topics\s*\{[^}]*width:\s*auto;[^}]*flex:\s*0 0 auto;[^}]*order:\s*0;/
+    );
+
+    // Nested min-width: 560px keeps sentence bar + Speak / Undo / Clear on one horizontal row
+    const wideLandscape = extractSection(landscapeSection, '@media (min-width: 560px)', '/* Compact Search drawer');
+    assert.match(wideLandscape, /\.sentence-bar\s*\{[^}]*flex-direction:\s*row;[^}]*min-height:\s*4[2-6]px;/);
+    assert.match(wideLandscape, /\.inline-filter-wrap\s*\{/);
+    assert.match(wideLandscape, /\.sentence-actions\s*\{[^}]*flex:\s*0 0 auto;/);
+    assert.match(wideLandscape, /\.action-btn\s*\{[^}]*min-height:\s*4[2-6]px;/);
+
+    // Guaranteed touch-scrollable tile grid, tappable >= 54px tiles, and scrollable Topics hub
+    assert.match(
+      landscapeSection,
+      /\.tile-grid,\s*\.tile-grid\.is-scrolling:not\(\.is-topics-hub\)[\s\S]*?min-height:\s*180px;[\s\S]*?overflow-y:\s*auto;[\s\S]*?-webkit-overflow-scrolling:\s*touch;[\s\S]*?touch-action:\s*pan-y;[\s\S]*?overscroll-behavior-y:\s*contain;[\s\S]*?grid-template-rows:\s*none\s*!important;[\s\S]*?grid-auto-rows:\s*minmax\(58px,\s*auto\);[\s\S]*?align-content:\s*start;[\s\S]*?gap:\s*7px;/
+    );
+    assert.match(landscapeSection, /\.word-tile\s*\{[^}]*min-height:\s*54px;/);
+    assert.match(
+      landscapeSection,
+      /\.tile-grid\.is-topics-hub[\s\S]*?min-height:\s*180px;[\s\S]*?overflow-y:\s*auto;[\s\S]*?grid-template-rows:\s*none\s*!important;/
+    );
+
+    // Compact Search drawer, preview bar, and Essential/Standard support-level overrides
+    assert.match(landscapeSection, /#search-bar\s*\{/);
+    assert.match(landscapeSection, /#word-preview-bar\s*\{/);
+    assert.match(landscapeSection, /body\[data-support-level="essential"\]\s+\.top-actions\s+\.icon-btn/);
+    assert.match(landscapeSection, /body\[data-support-level="standard"\]\s+\.top-actions\s+\.icon-btn/);
+    assert.match(landscapeSection, /body\[data-support-level="essential"\]\s+\.word-tile\s*\{[^}]*min-height:\s*64px;/);
+    assert.doesNotMatch(
+      landscapeSection,
+      /body\[data-support-level="(?:standard|full)"\]\s+(?:\.inline-filter-wrap|#inline-letter-input|#btn-inline-filter-clear)/
+    );
+  });
 });
