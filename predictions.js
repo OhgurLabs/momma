@@ -1436,6 +1436,213 @@ export const PREDICTION_RULES = {
     'work', 'come', 'call', 'remember',
     'understand', 'feel okay', 'like it', 'help',
   ],
+
+  // === Modal / do-auxiliary + noun-phrase subject combinations ===
+  'when will the doctor': [
+    'come', 'be here', 'be back', 'call',
+    'check on me', 'talk to me', 'round', 'come by',
+    'tell us', 'give results', 'let me go home', 'finish',
+  ],
+  'will the doctor': [
+    'come', 'be here', 'be back', 'call',
+    'check on me', 'talk to me', 'order medicine', 'let me go home',
+    'change anything', 'tell us', 'give results', 'come by',
+  ],
+  'what will the doctor': [
+    'do', 'say', 'order', 'check',
+    'give me', 'recommend', 'tell us', 'change',
+    'do next', 'ask', 'need', 'find',
+  ],
+  'can the doctor': [
+    'come', 'help', 'call', 'check on me',
+    'talk to me', 'give me medicine', 'let me go home', 'fix this',
+    'explain', 'come by', 'see me', 'stop the pain',
+  ],
+  'when does the doctor': [
+    'come', 'be here', 'round', 'start',
+    'finish', 'call', 'leave', 'check on me',
+    'come back', 'work', 'talk to us', 'see me',
+  ],
+  'what did the doctor': [
+    'say', 'do', 'order', 'tell you',
+    'change', 'find', 'check', 'give me',
+    'recommend', 'ask', 'leave', 'mean',
+  ],
+  'when did the doctor': [
+    'come', 'come by', 'call', 'leave',
+    'say that', 'order it', 'check on me', 'talk to you',
+    'finish', 'start', 'see me', 'get here',
+  ],
+  'what does the doctor': [
+    'say', 'think', 'want', 'mean',
+    'recommend', 'order', 'plan', 'need',
+    'do', 'know', 'expect', 'see',
+  ],
+  'when will the nurse': [
+    'come', 'be here', 'be back', 'bring medicine',
+    'check on me', 'help me', 'call', 'talk to me',
+    'change shift', 'come by', 'finish', 'take my vitals',
+  ],
+  'will the nurse': [
+    'come', 'be here', 'be back', 'bring medicine',
+    'check on me', 'help me', 'call', 'talk to me',
+    'fix this', 'turn it off', 'bring water', 'come by',
+  ],
+  'what will the nurse': [
+    'do', 'bring', 'say', 'check',
+    'give me', 'help with', 'need', 'tell us',
+    'ask', 'change', 'do next', 'bring me',
+  ],
+  'can the nurse': [
+    'come', 'help', 'help me', 'bring medicine',
+    'bring water', 'check on me', 'fix my pillow', 'sit me up',
+    'turn off the alarm', 'call the doctor', 'stop the beeping', 'talk to me',
+  ],
+  'when does the nurse': [
+    'come', 'be here', 'bring medicine', 'change shift',
+    'check on me', 'finish', 'start', 'come back',
+    'call', 'leave', 'help me', 'take my vitals',
+  ],
+  'what did the nurse': [
+    'say', 'do', 'bring', 'tell you',
+    'give me', 'check', 'change', 'find',
+    'mean', 'ask', 'leave', 'call about',
+  ],
+  'when did the nurse': [
+    'come', 'come by', 'bring medicine', 'check on me',
+    'leave', 'call', 'change shift', 'talk to you',
+    'finish', 'start', 'say that', 'get here',
+  ],
+  'did the nurse': [
+    'come by', 'bring medicine', 'call', 'say anything',
+    'check on me', 'talk to you', 'take my vitals', 'change shift',
+    'leave notes', 'fix it', 'bring water', 'tell the doctor',
+  ],
+  'what does the nurse': [
+    'say', 'think', 'want', 'mean',
+    'recommend', 'need', 'do', 'know',
+    'bring', 'check', 'plan', 'see',
+  ],
+  'when will the medicine': [
+    'work', 'wear off', 'kick in', 'help',
+    'arrive', 'get here', 'be ready', 'start',
+    'stop', 'come', 'run out', 'be due',
+  ],
+  'when will medicine': [
+    'work', 'wear off', 'kick in', 'help',
+    'arrive', 'get here', 'be ready', 'start',
+    'stop', 'come', 'run out', 'be due',
+  ],
+  'when will my medicine': [
+    'work', 'wear off', 'kick in', 'help',
+    'arrive', 'get here', 'be ready', 'start',
+    'stop', 'come', 'run out', 'be due',
+  ],
+  'what does the medicine': [
+    'do', 'help', 'treat', 'mean',
+    'cost', 'taste like', 'cause', 'fix',
+    'stop', 'work for', 'need', 'look like',
+  ],
+  'when will the game': [
+    'start', 'be on', 'end', 'finish',
+    'come on', 'air', 'begin', 'resume',
+    'be over', 'play', 'tip off', 'start back',
+  ],
+  'when will therapy': [
+    'start', 'come', 'be here', 'begin',
+    'end', 'finish', 'be over', 'work',
+    'help', 'get here', 'call', 'happen',
+  ],
+  'when will the therapy': [
+    'start', 'come', 'be here', 'begin',
+    'end', 'finish', 'be over', 'work',
+    'help', 'get here', 'call', 'happen',
+  ],
+  'when will dinner': [
+    'come', 'get here', 'be ready', 'arrive',
+    'start', 'be served', 'be here', 'be up',
+    'come up', 'be over', 'finish', 'show up',
+  ],
+  'when will lunch': [
+    'come', 'get here', 'be ready', 'arrive',
+    'start', 'be served', 'be here', 'be up',
+    'come up', 'be over', 'finish', 'show up',
+  ],
+  'when will breakfast': [
+    'come', 'get here', 'be ready', 'arrive',
+    'start', 'be served', 'be here', 'be up',
+    'come up', 'be over', 'finish', 'show up',
+  ],
+  'when will the food': [
+    'come', 'get here', 'be ready', 'arrive',
+    'be served', 'be here', 'warm up', 'cool down',
+    'come up', 'be over', 'finish', 'show up',
+  ],
+  'when will the test': [
+    'start', 'be done', 'be over', 'happen',
+    'come back', 'be ready', 'begin', 'end',
+    'finish', 'take place', 'hurt', 'get here',
+  ],
+  'when will the results': [
+    'come back', 'be ready', 'get here', 'arrive',
+    'be in', 'be done', 'show up', 'come in',
+    'tell us', 'be back', 'finish', 'be out',
+  ],
+  'when will the pain': [
+    'stop', 'go away', 'get better', 'ease up',
+    'let up', 'calm down', 'fade', 'end',
+    'slow down', 'feel better', 'be gone', 'come back',
+  ],
+  'when will dad': [
+    'come', 'be here', 'be back', 'get here',
+    'call', 'arrive', 'visit', 'leave',
+    'know', 'talk to me', 'come by', 'wake up',
+  ],
+  'when will mom': [
+    'come', 'be here', 'be back', 'get here',
+    'call', 'arrive', 'visit', 'leave',
+    'know', 'talk to me', 'come by', 'wake up',
+  ],
+  'will dad': [
+    'come', 'be here', 'be back', 'get here',
+    'call', 'visit', 'stay', 'help',
+    'bring it', 'drive me', 'know', 'talk to me',
+  ],
+  'will mom': [
+    'come', 'be here', 'be back', 'get here',
+    'call', 'visit', 'stay', 'help',
+    'bring it', 'drive me', 'know', 'talk to me',
+  ],
+  'can dad': [
+    'come', 'help', 'call', 'visit',
+    'stay', 'drive me', 'bring it', 'check on',
+    'talk to me', 'get here', 'wait', 'pay',
+  ],
+  'can mom': [
+    'come', 'help', 'call', 'visit',
+    'stay', 'drive me', 'bring it', 'check on',
+    'talk to me', 'get here', 'wait', 'pay',
+  ],
+  'when is the game': [
+    'on', 'starting', 'over', 'tonight',
+    'today', 'tomorrow', 'playing', 'on TV',
+    'now', 'starting back', 'done', 'late',
+  ],
+  'when is therapy': [
+    'starting', 'coming', 'here', 'over',
+    'today', 'tomorrow', 'done', 'now',
+    'later', 'scheduled', 'ready', 'back',
+  ],
+  'when is dinner': [
+    'ready', 'coming', 'here', 'served',
+    'on the way', 'up', 'tonight', 'now',
+    'later', 'done', 'late', 'back',
+  ],
+  'when is lunch': [
+    'ready', 'coming', 'here', 'served',
+    'on the way', 'up', 'today', 'now',
+    'later', 'done', 'late', 'back',
+  ],
 };
 
 for (const personName of DEFAULT_PEOPLE) {
@@ -1518,6 +1725,33 @@ const GRAMMAR_ACTION_VERBS = [
   'lie down', 'watch', 'listen', 'wait', 'leave', 'pay',
 ];
 
+const GRAMMAR_NP_ACTION_VERBS = [
+  'come', 'be here', 'be back', 'start', 'call', 'be ready',
+  'help', 'work', 'arrive', 'stop', 'wear off', 'check on me',
+  'talk to me', 'finish', 'end', 'get better', 'happen', 'change',
+  'leave', 'get here', 'be done', 'show up', 'come by', 'tell us',
+];
+
+const GRAMMAR_WH_WORDS = new Set(['when', 'what', 'where', 'who', 'why', 'how']);
+const GRAMMAR_COPULA_COMPLETE_WH = new Set(['what', 'where', 'who', 'how']);
+
+const GRAMMAR_SUBJECT_NOUNS = new Set([
+  'doctor', 'nurse', 'therapist', 'pharmacist', 'staff', 'team',
+  'therapy', 'dinner', 'lunch', 'breakfast', 'food', 'meal', 'snack', 'coffee', 'juice', 'water', 'ice',
+  'medicine', 'meds', 'medication', 'pill', 'pills', 'iv',
+  'game', 'basketball', 'movie', 'music', 'news', 'tv', 'radio',
+  'test', 'tests', 'results', 'scan', 'xray', 'x-ray', 'lab', 'labs', 'report', 'chart',
+  'bill', 'bills', 'insurance', 'ride', 'bus', 'car', 'house', 'home',
+  'pain', 'fever', 'swelling', 'headache', 'nausea', 'bleeding', 'cough', 'dizziness',
+  'discharge', 'surgery', 'procedure', 'appointment', 'visitors', 'guests', 'family', 'kids',
+  'machine', 'alarm', 'monitor', 'lights', 'fan', 'ac', 'door', 'phone', 'remote', 'glasses', 'blanket', 'pillow', 'bed', 'chair', 'restroom',
+  'shift', 'weather', 'rain', 'package', 'mail',
+  'everyone', 'everybody', 'someone', 'somebody', 'anyone', 'anybody', 'nobody',
+  'everything', 'something', 'anything', 'nothing',
+  'this', 'that', 'these', 'those',
+  'girl', 'friend', 'dad', 'mom',
+]);
+
 const GRAMMAR_HAVE_PARTICIPLES = [
   'seen', 'called', 'checked on', 'eaten', 'had water', 'taken medicine',
   'heard', 'talked to', 'been waiting', 'asked', 'told them', 'paid',
@@ -1566,19 +1800,102 @@ const GRAMMAR_PL_AUXILIARIES = new Set([
   'are', 'were', "aren't", "weren't",
 ]);
 
-function getGrammarFallback(words) {
+function getAuxType(word) {
+  if (GRAMMAR_DO_MODAL_AUXILIARIES.has(word)) return 'do_modal';
+  if (GRAMMAR_HAVE_AUXILIARIES.has(word)) return 'have';
+  if (GRAMMAR_BE_AUXILIARIES.has(word)) return 'be';
+  return null;
+}
+
+function isInterrogativeAuxAt(words, auxIdx, auxType) {
+  const auxWord = words[auxIdx].toLowerCase();
+  const prev = auxIdx > 0 ? words[auxIdx - 1].toLowerCase() : '';
+  const first = words[0].toLowerCase();
+  if (auxWord.includes("n't") && auxIdx > 0 && !GRAMMAR_WH_WORDS.has(prev)) {
+    return false;
+  }
+  const inQuestionPos =
+    auxIdx === 0 ||
+    prev === 'please' ||
+    GRAMMAR_WH_WORDS.has(prev) ||
+    (GRAMMAR_WH_WORDS.has(first) && auxIdx <= 2);
+  if (!inQuestionPos) return false;
+  if (auxType === 'be' && (GRAMMAR_COPULA_COMPLETE_WH.has(prev) || GRAMMAR_COPULA_COMPLETE_WH.has(first))) {
+    return false;
+  }
+  return true;
+}
+
+function detectAuxSubjectContext(words, activePeopleSet = null) {
+  if (!Array.isArray(words) || words.length < 2) return null;
+  const lastWord = words[words.length - 1].toLowerCase();
+  const prevWord = words[words.length - 2].toLowerCase();
+
+  // Case 1: <aux> <subject pronoun> (e.g. "When will I", "Can he", "Did you")
+  const prevAuxType = getAuxType(prevWord);
+  if (prevAuxType && GRAMMAR_SUBJECT_PRONOUNS.has(lastWord)) {
+    return { type: prevAuxType, minRuleWords: 2, isNounPhrase: false };
+  }
+
+  // Case 2: <aux> <article/possessive> <noun> (e.g. "When will the doctor", "What did the nurse")
+  if (words.length >= 3 && GRAMMAR_ARTICLES_POSSESSIVES.has(prevWord)) {
+    const prev2Word = words[words.length - 3].toLowerCase();
+    const prev2AuxType = getAuxType(prev2Word);
+    const isNonNounTail =
+      GRAMMAR_ARTICLES_POSSESSIVES.has(lastWord) ||
+      GRAMMAR_PREPOSITIONS.has(lastWord) ||
+      GRAMMAR_AUXILIARIES.has(lastWord) ||
+      lastWord === 'and' ||
+      lastWord === 'or' ||
+      lastWord === 'not' ||
+      lastWord === 'please';
+    if (prev2AuxType && !isNonNounTail && isInterrogativeAuxAt(words, words.length - 3, prev2AuxType)) {
+      return { type: prev2AuxType, minRuleWords: 3, isNounPhrase: true };
+    }
+  }
+
+  // Case 3: <aux> <2-word person name> (e.g. "When will Aunt Bea")
+  if (words.length >= 3 && activePeopleSet) {
+    const prev2Word = words[words.length - 3].toLowerCase();
+    const prev2AuxType = getAuxType(prev2Word);
+    const lastTwoKey = normalizeKey(`${prevWord} ${lastWord}`);
+    if (prev2AuxType && activePeopleSet.has(lastTwoKey) && isInterrogativeAuxAt(words, words.length - 3, prev2AuxType)) {
+      return { type: prev2AuxType, minRuleWords: 3, isNounPhrase: true };
+    }
+  }
+
+  // Case 4: <aux> <single noun / person> (e.g. "When will Dad", "When will therapy", "When will dinner")
+  if (
+    prevAuxType &&
+    !GRAMMAR_ARTICLES_POSSESSIVES.has(lastWord) &&
+    !GRAMMAR_PREPOSITIONS.has(lastWord) &&
+    isInterrogativeAuxAt(words, words.length - 2, prevAuxType)
+  ) {
+    const isKnownPerson = Boolean(activePeopleSet && activePeopleSet.has(lastWord));
+    if (isKnownPerson || GRAMMAR_SUBJECT_NOUNS.has(lastWord)) {
+      return { type: prevAuxType, minRuleWords: 2, isNounPhrase: true };
+    }
+  }
+
+  return null;
+}
+
+function getGrammarFallback(words, activePeopleSet = null) {
   if (!Array.isArray(words) || words.length === 0) return null;
   const lastWord = words[words.length - 1].toLowerCase();
   const prevWord = words.length >= 2 ? words[words.length - 2].toLowerCase() : '';
 
-  if (prevWord && GRAMMAR_DO_MODAL_AUXILIARIES.has(prevWord) && GRAMMAR_SUBJECT_PRONOUNS.has(lastWord)) {
-    return GRAMMAR_ACTION_VERBS;
-  }
-  if (prevWord && GRAMMAR_HAVE_AUXILIARIES.has(prevWord) && GRAMMAR_SUBJECT_PRONOUNS.has(lastWord)) {
-    return GRAMMAR_HAVE_PARTICIPLES;
-  }
-  if (prevWord && GRAMMAR_BE_AUXILIARIES.has(prevWord) && GRAMMAR_SUBJECT_PRONOUNS.has(lastWord)) {
-    return GRAMMAR_BE_PREDICATES;
+  const auxSubject = detectAuxSubjectContext(words, activePeopleSet);
+  if (auxSubject) {
+    if (auxSubject.type === 'do_modal') {
+      return auxSubject.isNounPhrase ? GRAMMAR_NP_ACTION_VERBS : GRAMMAR_ACTION_VERBS;
+    }
+    if (auxSubject.type === 'have') {
+      return GRAMMAR_HAVE_PARTICIPLES;
+    }
+    if (auxSubject.type === 'be') {
+      return GRAMMAR_BE_PREDICATES;
+    }
   }
   if (lastWord === 'am') {
     return GRAMMAR_SUBJECTS_1SG;
@@ -1896,28 +2213,22 @@ export function getPredictions(tokens, options = {}) {
     }
   }
 
-  const lastWord = words[words.length - 1].toLowerCase();
-  const prevWord = words.length >= 2 ? words[words.length - 2].toLowerCase() : '';
-  const skipBarePronounRule =
-    Boolean(prevWord) &&
-    (GRAMMAR_DO_MODAL_AUXILIARIES.has(prevWord) ||
-      GRAMMAR_HAVE_AUXILIARIES.has(prevWord) ||
-      GRAMMAR_BE_AUXILIARIES.has(prevWord)) &&
-    GRAMMAR_SUBJECT_PRONOUNS.has(lastWord);
+  const auxSubject = detectAuxSubjectContext(words, activePeopleSet);
+  const minRuleWords = auxSubject ? auxSubject.minRuleWords : 0;
 
   for (const key of suffixKeys) {
-    if (skipBarePronounRule && !key.includes(' ')) continue;
+    if (minRuleWords > 0 && key.split(/\s+/).length < minRuleWords) continue;
     const list = PREDICTION_RULES[key];
     if (Array.isArray(list)) {
       for (const item of list) pushItem(item, null, 'rule');
     }
   }
 
-  if (isActivePerson && !PREDICTION_RULES[lastTileKey]) {
+  if (!auxSubject && isActivePerson && !PREDICTION_RULES[lastTileKey]) {
     for (const item of DEFAULT_PERSON_FOLLOW_UPS) pushItem(item, null, 'rule');
   }
 
-  const grammarFallback = getGrammarFallback(words);
+  const grammarFallback = getGrammarFallback(words, activePeopleSet);
   if (grammarFallback) {
     for (const item of grammarFallback) {
       if (results.length >= limit) break;

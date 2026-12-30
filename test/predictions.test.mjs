@@ -489,6 +489,78 @@ describe('Momma Voice Large-Button Predictive Engine', () => {
     }
   });
 
+  it('expands modal/do-auxiliary + subject-noun-phrase combinations to bare-infinitive verbs instead of declarative noun rules or NATURAL_ENDINGS', () => {
+    const declarativeBans = ['is coming', 'called', 'said', 'is here', 'is late', 'left', 'is on'];
+    const modalNounCases = [
+      { tokens: ['When', 'will', 'the', 'doctor'], expectAny: ['come', 'be here', 'be back', 'call', 'check on me', 'talk to me'] },
+      { tokens: ['When', 'will', 'the doctor'], expectAny: ['come', 'be here', 'be back', 'call', 'check on me', 'talk to me'] },
+      { tokens: ['Will', 'the', 'doctor'], expectAny: ['come', 'be here', 'be back', 'call', 'check on me', 'talk to me'] },
+      { tokens: ['What', 'will', 'the', 'doctor'], expectAny: ['do', 'say', 'order', 'check', 'give me', 'tell us'] },
+      { tokens: ['Can', 'the', 'doctor'], expectAny: ['come', 'help', 'call', 'check on me', 'talk to me'] },
+      { tokens: ['When', 'will', 'the', 'nurse'], expectAny: ['come', 'be here', 'be back', 'bring medicine', 'check on me'] },
+      { tokens: ['Will', 'the', 'nurse'], expectAny: ['come', 'be here', 'be back', 'bring medicine', 'check on me'] },
+      { tokens: ['What', 'did', 'the', 'nurse'], expectAny: ['say', 'do', 'bring', 'tell you', 'check'] },
+      { tokens: ['When', 'will', 'Dad'], expectAny: ['come', 'be here', 'be back', 'call', 'visit'] },
+      { tokens: ['When', 'will', 'Mom'], expectAny: ['come', 'be here', 'be back', 'call', 'visit'] },
+      { tokens: ['When', 'will', 'the', 'game'], expectAny: ['start', 'be on', 'end', 'finish'] },
+      { tokens: ['When', 'will', 'the', 'medicine'], expectAny: ['work', 'wear off', 'kick in', 'help', 'arrive'] },
+      { tokens: ['When', 'will', 'the', 'test'], expectAny: ['start', 'be done', 'be over', 'come back'] },
+      { tokens: ['When', 'will', 'the', 'results'], expectAny: ['come back', 'be ready', 'arrive'] },
+      { tokens: ['When', 'will', 'the', 'food'], expectAny: ['come', 'get here', 'be ready', 'arrive'] },
+      { tokens: ['When', 'will', 'the', 'therapy'], expectAny: ['start', 'come', 'be here', 'end'] },
+      { tokens: ['When', 'will', 'therapy'], expectAny: ['start', 'come', 'be here', 'end'] },
+      { tokens: ['When', 'will', 'dinner'], expectAny: ['come', 'get here', 'be ready', 'arrive'] },
+      { tokens: ['When', 'will', 'lunch'], expectAny: ['come', 'get here', 'be ready', 'arrive'] },
+      // Generalized fallback cases without dedicated explicit rules
+      { tokens: ['Will', 'the', 'scan'], expectAny: ['come', 'start', 'work', 'arrive', 'be ready'] },
+      { tokens: ['Can', 'the', 'therapist'], expectAny: ['come', 'help', 'call', 'start', 'be here'] },
+      { tokens: ['Does', 'the', 'machine'], expectAny: ['work', 'stop', 'start', 'help'] },
+      { tokens: ['When', 'will', 'Cindy'], expectAny: ['come', 'be here', 'be back', 'call', 'start'] },
+      { tokens: ['When', 'will', 'breakfast'], expectAny: ['come', 'get here', 'be ready', 'arrive'] },
+    ];
+
+    for (const { tokens, expectAny } of modalNounCases) {
+      const preds = getPredictions(tokens);
+      assert.equal(preds.length, 24, `Expected 24 predictions for ${JSON.stringify(tokens)}`);
+      assert.ok(
+        preds.every(p => p.source !== 'fallback'),
+        `Expected zero NATURAL_ENDINGS fallback for ${JSON.stringify(tokens)}, got ${JSON.stringify(preds.filter(p => p.source === 'fallback'))}`,
+      );
+      const texts = preds.map(p => p.text);
+      for (const expected of expectAny) {
+        assert.ok(texts.includes(expected), `Expected bare-infinitive "${expected}" for ${JSON.stringify(tokens)}, got ${JSON.stringify(texts)}`);
+      }
+      for (const bad of declarativeBans) {
+        assert.ok(!texts.includes(bad), `Unexpected declarative predicate "${bad}" for ${JSON.stringify(tokens)}: ${JSON.stringify(texts)}`);
+      }
+    }
+
+    // Custom single-word and multi-word people after modal/do auxiliaries skip DEFAULT_PERSON_FOLLOW_UPS
+    const customPeople = ['Pops', 'Aunt Bea'];
+    for (const tokens of [['When', 'will', 'Pops'], ['Will', 'Aunt', 'Bea'], ['Can', 'Aunt Bea']]) {
+      const preds = getPredictions(tokens, { peopleList: customPeople });
+      const texts = preds.map(p => p.text);
+      assert.ok(preds.every(p => p.source !== 'fallback'), `Fallback leaked for ${JSON.stringify(tokens)}`);
+      assert.ok(texts.includes('come') && texts.includes('call'), `Expected bare-infinitive verbs for ${JSON.stringify(tokens)}, got ${JSON.stringify(texts)}`);
+      assert.ok(!texts.includes('is coming') && !texts.includes('called'), `Declarative person follow-up leaked for ${JSON.stringify(tokens)}: ${JSON.stringify(texts)}`);
+    }
+
+    // Declarative sentences and complete copula WH-questions must NOT be overridden
+    const whenIsDoctor = getPredictions(['When', 'is', 'the', 'doctor']).map(p => p.text);
+    assert.ok(whenIsDoctor.includes('coming') && whenIsDoctor.includes('here'));
+    assert.ok(!whenIsDoctor.includes('is coming'), `Did not expect "is coming" after "When is the doctor": ${JSON.stringify(whenIsDoctor)}`);
+
+    const callHer = getPredictions(['Girl', 'call her']).map(p => p.text);
+    assert.equal(callHer[0], 'please');
+
+    const havePhone = getPredictions(['I', 'have', 'the', 'phone']);
+    assert.ok(havePhone.length === 24);
+    assert.ok(!havePhone.slice(0, 6).every(p => p.source === 'grammar' && p.text === 'seen'), 'Declarative "I have the phone" must not trigger question participle fallback');
+
+    const dontWant = getPredictions(["Don't", 'want']);
+    assert.equal(dontWant[0].text, 'to');
+  });
+
   it('paginates 24-item lists cleanly and clamps out-of-range pages', () => {
     const p1 = paginateItems(DEFAULT_STARTERS, 1, 12);
     assert.equal(p1.items.length, 12);
