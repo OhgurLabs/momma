@@ -2694,6 +2694,8 @@ function clearInlineFilter() {
 function shouldHighlightBeforeAdd(item) {
   if (!item) return false;
   if (item.role === 'urgent') return false;
+  // Urgent-board phrases such as "I need water" use role 'need'/'action', not 'urgent'.
+  if (item.instantSpeak || String(item.conceptId || '').startsWith('urgent.')) return false;
   if (item.insertText) return false; // explicit "Use <typed>" fallback commits in 1 tap
   const level = typeof normalizeSupportLevel === 'function'
     ? normalizeSupportLevel(prefs.supportLevel)

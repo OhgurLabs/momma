@@ -216,6 +216,7 @@ function loadSupportLevelHarness({
   const handleTileTapSrc = extractSection(appJs, 'function handleTileTap(', 'function handleSpeakSentence(');
   const handleUndoSrc = extractSection(appJs, 'function handleUndo()', 'function handleClear()');
   const shouldHighlightSrc = extractSection(appJs, 'function shouldHighlightBeforeAdd(', 'function handleTilePress(');
+  const handleTilePressSrc = extractSection(appJs, 'function handleTilePress(', 'function renderWordPreview(');
 
   const win = {
     innerWidth: width,
@@ -369,7 +370,7 @@ function loadSupportLevelHarness({
 
   vm.createContext(sandbox);
   vm.runInContext(
-    `${normalizeSpeakLangSrc}\n${normalizePrefsSrc}\n${getTokenTextsSrc}\n${colsSrc}\n${fullscreenSrc}\n${applySupportSrc}\n${topicHelpersSrc}\n${openSettingsSrc}\n${supportWireSrc}\n${exportImportSrc}\n${handleTileTapSrc}\n${handleUndoSrc}\n${shouldHighlightSrc}`,
+    `${normalizeSpeakLangSrc}\n${normalizePrefsSrc}\n${getTokenTextsSrc}\n${colsSrc}\n${fullscreenSrc}\n${applySupportSrc}\n${topicHelpersSrc}\n${openSettingsSrc}\n${supportWireSrc}\n${exportImportSrc}\n${handleTileTapSrc}\n${handleUndoSrc}\n${shouldHighlightSrc}\n${handleTilePressSrc}`,
     sandbox
   );
 
@@ -665,6 +666,102 @@ describe('Essential Home composition & 1-tap Urgent instant speak across all 3 l
       assert.equal(h.spokenCalls[0].text, urgentTile.speakText);
     }
   });
+
+  it('keeps Urgent-board tiles with non-urgent roles 1-tap instant speak when Preview is on', () => {
+    const h = loadSupportLevelHarness({ initialPrefs: { supportLevel: 'full' } });
+    h.sandbox.elBtnPreviewAdd = createFakeElement('button', 'btn-preview-add');
+    h.sandbox.elBtnPreviewHone = createFakeElement('button', 'btn-preview-hone');
+    h.sandbox.elWordPreviewLabel = createFakeElement('p', 'word-preview-label');
+    h.sandbox.elWordPreviewOptions = createFakeElement('div', 'word-preview-options');
+    vm.runInContext(
+      extractSection(appJs, 'function renderWordPreview()', 'function updateActiveLetterGroup('),
+      h.sandbox
+    );
+
+    const mismatchedIds = ['urgent.water', 'urgent.cold', 'urgent.hot', 'urgent.sit_up', 'urgent.lie_down', 'urgent.pillow'];
+    for (const lang of SUPPORTED_LANGUAGES) {
+      h.sandbox.prefs.supportLevel = 'full';
+      h.sandbox.previewMode = true;
+      const urgentItems = getLocalizedBoards(lang.code).urgent.items;
+      for (const conceptId of mismatchedIds) {
+        const tile = urgentItems.find(i => i.conceptId === conceptId);
+        assert.ok(tile, `${lang.code} missing ${conceptId}`);
+        assert.notEqual(tile.role, 'urgent', `${lang.code} ${conceptId} role`);
+        assert.equal(tile.instantSpeak, true, `${lang.code} ${conceptId} instantSpeak`);
+        assert.equal(
+          h.sandbox.shouldHighlightBeforeAdd(tile),
+          false,
+          `${lang.code} ${conceptId} (role ${tile.role}) must bypass Preview`
+        );
+      }
+      assert.ok(urgentItems.every(tile => h.sandbox.shouldHighlightBeforeAdd(tile) === false));
+    }
+
+    const enUrgent = getLocalizedBoards('en').urgent.items;
+    const water = enUrgent.find(i => i.conceptId === 'urgent.water');
+    assert.equal(water.role, 'need');
+    assert.equal(water.text, 'I need water');
+    const previewBar = h.els.get('word-preview-bar');
+
+    for (const level of ['essential', 'standard', 'full']) {
+      h.setLevel(level);
+      h.sandbox.previewMode = true;
+      h.sandbox.activeTab = 'urgent';
+      h.sandbox.selectedPreviewItem = null;
+      h.sandbox.tokenObjects = [];
+      h.spokenCalls.length = 0;
+      previewBar.hidden = false;
+      h.body.classList.add('has-word-preview');
+
+      h.advanceClock(500);
+      h.sandbox.handleTilePress(water);
+
+      assert.equal(h.sandbox.selectedPreviewItem, null, `${level}: Preview must not capture I need water`);
+      assert.equal(previewBar.hidden, true, `${level}: #word-preview-bar must stay closed`);
+      assert.equal(h.body.classList.contains('has-word-preview'), false, `${level}: has-word-preview must clear`);
+      assert.equal(h.spokenCalls.length, 1, `${level}: expected 1-tap instant speak`);
+      assert.equal(h.spokenCalls[0].full, true);
+      assert.equal(h.spokenCalls[0].text, water.speakText || water.text);
+    }
+
+    h.setLevel('full');
+    h.sandbox.previewMode = true;
+    h.sandbox.activeTab = 'urgent';
+    for (const conceptId of ['urgent.cold', 'urgent.hot', 'urgent.sit_up']) {
+      const tile = enUrgent.find(i => i.conceptId === conceptId);
+      h.sandbox.tokenObjects = [];
+      h.sandbox.selectedPreviewItem = null;
+      h.spokenCalls.length = 0;
+      previewBar.hidden = false;
+      h.advanceClock(500);
+      h.sandbox.handleTilePress(tile);
+      assert.equal(h.sandbox.selectedPreviewItem, null, conceptId);
+      assert.equal(previewBar.hidden, true, conceptId);
+      assert.equal(h.spokenCalls.length, 1, conceptId);
+      assert.equal(h.spokenCalls[0].full, true);
+      assert.equal(h.spokenCalls[0].text, tile.speakText || tile.text);
+    }
+
+    // Preview itself still highlights an ordinary non-instant starter in Full.
+    const starter = getLocalizedBoards('en').starters.items.find(i => i.conceptId === 'core.i');
+    h.sandbox.tokenObjects = [];
+    h.sandbox.selectedPreviewItem = null;
+    h.spokenCalls.length = 0;
+    previewBar.hidden = true;
+    h.body.classList.remove('has-word-preview');
+    h.sandbox.previewMode = true;
+    h.sandbox.handleTilePress(starter);
+    assert.equal(h.spokenCalls.length, 0);
+    assert.equal(h.sandbox.selectedPreviewItem, starter);
+    assert.equal(previewBar.hidden, false);
+    assert.equal(h.body.classList.contains('has-word-preview'), true);
+
+    h.sandbox.previewMode = true;
+    assert.equal(h.sandbox.shouldHighlightBeforeAdd({ text: 'Yes', instantSpeak: true, role: 'polite', conceptId: 'reply.yes' }), false);
+    assert.equal(h.sandbox.shouldHighlightBeforeAdd({ text: 'Water', role: 'need', conceptId: 'urgent.water' }), false);
+    assert.equal(h.sandbox.shouldHighlightBeforeAdd({ text: 'eat', role: 'next' }), true);
+    assert.equal(h.sandbox.shouldHighlightBeforeAdd(null), false);
+  });
 });
 
 describe('Downgrade active state cleanup', () => {
@@ -912,11 +1009,15 @@ describe('Settings Interface Level selector, gating & backup persistence', () =>
         const tile = boards.urgent.items.find(i => i.conceptId === conceptId);
         assert.ok(tile, `Missing urgent tile ${conceptId}`);
         assert.equal(tile.instantSpeak, true);
+        h.sandbox.previewMode = true;
+        h.sandbox.activeTab = 'urgent';
         h.sandbox.tokenObjects = [];
+        h.sandbox.selectedPreviewItem = null;
         h.spokenCalls.length = 0;
-        assert.equal(h.sandbox.shouldHighlightBeforeAdd(tile), false);
+        assert.equal(h.sandbox.shouldHighlightBeforeAdd(tile), false, `${conceptId} at ${level}`);
         h.advanceClock(500);
-        h.sandbox.handleTileTap(tile);
+        h.sandbox.handleTilePress(tile);
+        assert.equal(h.sandbox.selectedPreviewItem, null, `${conceptId} at ${level} must not open Preview`);
         assert.equal(h.spokenCalls.length, 1, `Expected instant speak for ${conceptId} at ${level}`);
         assert.equal(h.spokenCalls[0].full, true);
         assert.equal(h.spokenCalls[0].text, tile.speakText || tile.text);
