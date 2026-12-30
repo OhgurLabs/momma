@@ -3412,4 +3412,16 @@ describe('Expanded 24-Tile Replies Board & 12-Language Parity', () => {
       ['不用了', '不想', '不要', '不是', '不确定', '不饿', '不累', '不舒服', '不太好', '不行', '不能', '不一定'],
     );
   });
+
+  it('produces grammatical German continuations after de "Nicht" without "Nicht noch"', () => {
+    const preds = getLocalizedPredictions(['Nicht'], { lang: 'de' });
+    const top12 = preds.slice(0, 12).map(p => p.text);
+    assert.ok(!top12.includes('noch'), `Unexpected ungrammatical de "Nicht" continuation: "noch"`);
+    assert.equal(top12[1], 'so gut');
+    assert.equal(formatLocalizedSentence(['Nicht', top12[1]], 'de'), 'Nicht so gut');
+    for (const pred of top12) {
+      const composed = formatLocalizedSentence(['Nicht', pred], 'de');
+      assert.notEqual(composed, 'Nicht noch', `Ungrammatical German word order: "${composed}"`);
+    }
+  });
 });

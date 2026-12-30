@@ -1754,7 +1754,7 @@ export const LANGUAGE_PACKS = {
       { text: 'Gut', instantSpeak: true, role: 'polite', conceptId: 'reply.good' },
     ],
     rules: {
-      'nicht': ['jetzt', 'noch', 'wirklich', 'heute', 'sicher', 'hungrig', 'müde', 'bereit', 'das dort', 'wohl', 'mehr', 'vielleicht später'],
+      'nicht': ['jetzt', 'so gut', 'wirklich', 'heute', 'sicher', 'hungrig', 'müde', 'bereit', 'das dort', 'wohl', 'mehr', 'vielleicht später'],
       'vielleicht': ['später', 'morgen', 'heute Abend', 'bald', 'nach der Ruhe', 'nach dem Essen', 'können wir', 'Dad fragen', 'danke', 'bitte', 'nicht jetzt', 'ja'],
       'das klingt': ['gut', 'toll', 'nett', 'lustig', 'okay', 'zu laut', 'zu anstrengend', 'besser', 'vielleicht später', 'danke', 'bitte', 'ja'],
       'ich': ['brauche', 'möchte', 'habe', 'bin', 'fühle mich', 'will nicht', 'kann nicht', 'liebe', 'denke', 'warte', 'muss', 'schon'],
