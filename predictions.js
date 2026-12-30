@@ -6153,7 +6153,17 @@ export const EN_UI = {
   resetPeopleConfirm: 'Confirm Reset',
   save: 'Save',
   cancel: 'Cancel',
+  close: 'Close',
   emptyPeopleHint: 'No people saved yet. Add a name above.',
+  topicsHub: 'Topics',
+  topicsHubHint: 'Checked topics appear directly on the main tab bar. Unchecked topics stay cleanly inside Topics.',
+  pinToTabbar: 'Pin Favorite Topics to Tab Bar (This Device)',
+  unpinFromTabbar: 'Unpin from tab bar',
+  pinnedToTabbar: 'Pinned',
+  pinnedCount: '{count} pinned',
+  fullscreenEnter: 'Fullscreen',
+  fullscreenExit: 'Exit fullscreen',
+  fullscreenIosFallback: 'For Fullscreen on iPhone: tap Share → Add to Home Screen',
 };
 
 export function getUiStrings(langCode = 'en') {

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
+import { EN_UI, getUiStrings } from '../predictions.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
@@ -41,7 +42,7 @@ function createFakeElement() {
   };
 }
 
-function loadFullscreenHarness({ doc, win, nav, btnEl, iconEl, labelEl } = {}) {
+function loadFullscreenHarness({ doc, win, nav, btnEl, iconEl, labelEl, lang = 'en' } = {}) {
   const src = extractSection(
     appJs,
     '// ── Fullscreen Capability & Toggle ─────────────────────',
@@ -55,11 +56,14 @@ function loadFullscreenHarness({ doc, win, nav, btnEl, iconEl, labelEl } = {}) {
     elBtnFullscreen: btnEl ?? createFakeElement(),
     elFullscreenIcon: iconEl ?? createFakeElement(),
     elLblFullscreen: labelEl ?? createFakeElement(),
+    prefs: { lang },
+    getUiStrings,
     showToast: (msg, durationMs) => { tips.push({ msg, durationMs }); },
   };
   vm.createContext(sandbox);
   vm.runInContext(src, sandbox);
   return {
+    sandbox,
     isStandaloneMode: (w, n) => sandbox.isStandaloneMode(w, n),
     isIPhoneDevice: (n) => sandbox.isIPhoneDevice(n),
     getFullscreenElement: (d) => sandbox.getFullscreenElement(d),
@@ -71,7 +75,6 @@ function loadFullscreenHarness({ doc, win, nav, btnEl, iconEl, labelEl } = {}) {
     iconEl: sandbox.elFullscreenIcon,
     labelEl: sandbox.elLblFullscreen,
     constants: {
-      tip: vm.runInContext('FULLSCREEN_IPHONE_TIP', sandbox),
       expandSvg: vm.runInContext('FULLSCREEN_EXPAND_SVG', sandbox),
       compressSvg: vm.runInContext('FULLSCREEN_COMPRESS_SVG', sandbox),
     },
@@ -287,9 +290,9 @@ describe('toggleFullscreen and updateFullscreenUI (behavioral)', () => {
     h.updateFullscreenUI();
     assert.equal(h.btnEl.hidden, false);
     assert.equal(h.btnEl.getAttribute('aria-pressed'), 'false');
-    assert.equal(h.btnEl.getAttribute('aria-label'), 'Enter fullscreen');
+    assert.equal(h.btnEl.getAttribute('aria-label'), EN_UI.fullscreenEnter);
     assert.equal(h.iconEl.innerHTML, h.constants.expandSvg);
-    assert.equal(h.labelEl.textContent, 'Fullscreen');
+    assert.equal(h.labelEl.textContent, EN_UI.fullscreenEnter);
 
     const enterRes = await h.toggleFullscreen({ doc, win: makeWin(), nav: { userAgent: 'Android' } });
     assert.equal(enterRes, 'enter');
@@ -297,11 +300,11 @@ describe('toggleFullscreen and updateFullscreenUI (behavioral)', () => {
 
     h.updateFullscreenUI();
     assert.equal(h.btnEl.getAttribute('aria-pressed'), 'true');
-    assert.equal(h.btnEl.getAttribute('aria-label'), 'Exit fullscreen');
-    assert.equal(h.btnEl.title, 'Exit fullscreen');
+    assert.equal(h.btnEl.getAttribute('aria-label'), EN_UI.fullscreenExit);
+    assert.equal(h.btnEl.title, EN_UI.fullscreenExit);
     assert.equal(h.btnEl.classList.contains('is-active'), true);
     assert.equal(h.iconEl.innerHTML, h.constants.compressSvg);
-    assert.equal(h.labelEl.textContent, 'Exit');
+    assert.equal(h.labelEl.textContent, EN_UI.fullscreenExit);
 
     const exitRes = await h.toggleFullscreen({ doc, win: makeWin(), nav: { userAgent: 'Android' } });
     assert.equal(exitRes, 'exit');
@@ -402,5 +405,43 @@ describe('toggleFullscreen and updateFullscreenUI (behavioral)', () => {
     const r2 = await h.toggleFullscreen({ doc, win, nav: desktopNav });
     assert.equal(r2, 'error');
     assert.equal(h.getTipCalls().length, 1);
+  });
+
+  it('uses localized fullscreen enter/exit and iPhone fallback strings for non-English languages', async () => {
+    for (const lang of ['es', 'zh', 'ar', 'hy', 'hmn']) {
+      const ui = getUiStrings(lang);
+      const doc = {
+        fullscreenEnabled: true,
+        fullscreenElement: null,
+        documentElement: {
+          async requestFullscreen() { doc.fullscreenElement = doc.documentElement; },
+        },
+        async exitFullscreen() { doc.fullscreenElement = null; },
+      };
+      const h = loadFullscreenHarness({
+        doc,
+        win: makeWin({ standalone: false }),
+        nav: { userAgent: 'Mozilla/5.0 (Linux; Android 14) Chrome/120.0' },
+        lang,
+      });
+
+      h.updateFullscreenUI();
+      assert.equal(h.btnEl.getAttribute('aria-label'), ui.fullscreenEnter);
+      assert.equal(h.labelEl.textContent, ui.fullscreenEnter);
+
+      await h.toggleFullscreen({ doc, win: makeWin(), nav: { userAgent: 'Android' } });
+      h.updateFullscreenUI();
+      assert.equal(h.btnEl.getAttribute('aria-label'), ui.fullscreenExit);
+      assert.equal(h.labelEl.textContent, ui.fullscreenExit);
+
+      const iphoneDoc = { fullscreenEnabled: false, documentElement: {} };
+      const iphoneNav = { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X)' };
+      const hTip = loadFullscreenHarness({ doc: iphoneDoc, win: makeWin(), nav: iphoneNav, lang });
+      hTip.updateFullscreenUI();
+      assert.equal(hTip.btnEl.title, ui.fullscreenIosFallback);
+      const res = await hTip.toggleFullscreen({ doc: iphoneDoc, win: makeWin(), nav: iphoneNav });
+      assert.equal(res, 'tip');
+      assert.equal(hTip.getTipCalls()[0].msg, ui.fullscreenIosFallback);
+    }
   });
 });

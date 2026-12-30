@@ -673,6 +673,42 @@ describe('app.js Recent sentences replay & Translation Mode (behavioral)', () =>
   });
 });
 
+describe('v1.2 topic hub, pin labels, and fullscreen chrome', () => {
+  it('wires localized topic, pin, and fullscreen labels instead of hard-coded English', () => {
+    assert.match(indexHtml, /id="btn-fullscreen"/);
+    assert.match(indexHtml, /id="lbl-fullscreen"/);
+    assert.match(indexHtml, /id="btn-back-topics"/);
+    assert.match(indexHtml, /id="lbl-back-topics"/);
+    assert.match(indexHtml, /id="pinned-topics-group"/);
+    assert.match(indexHtml, /id="lbl-pin-to-tabbar"/);
+    assert.match(indexHtml, /id="lbl-topics-hub-hint"/);
+    assert.match(indexHtml, /id="pinned-topics-count"/);
+
+    for (const key of [
+      'fullscreenEnter', 'fullscreenExit', 'fullscreenIosFallback',
+      'pinToTabbar', 'pinnedToTabbar', 'pinnedCount', 'topicsHubHint',
+    ]) {
+      assert.match(appJs, new RegExp(`ui\\.${key}\\b`), `app.js must render ui.${key}`);
+    }
+    assert.match(appJs, /TOPIC_BOARD_IDS/);
+    assert.doesNotMatch(appJs, /['"]Sports & Games['"]/);
+    assert.doesNotMatch(appJs, /['"]Food & Drinks['"]/);
+    assert.doesNotMatch(appJs, /['"]Comfort & Body['"]/);
+    assert.doesNotMatch(appJs, /['"]TV, Music & Room['"]/);
+    assert.doesNotMatch(appJs, /['"]Feelings & Social['"]/);
+    assert.doesNotMatch(appJs, /['"]Time & Places['"]/);
+    assert.doesNotMatch(appJs, /['"]Pin to tab bar['"]/);
+    assert.doesNotMatch(appJs, /['"]Pin Favorite Topics to Tab Bar/);
+    assert.doesNotMatch(appJs, /['"]Exit fullscreen['"]/);
+    assert.doesNotMatch(appJs, /['"]Enter fullscreen['"]/);
+    assert.doesNotMatch(appJs, /For Fullscreen on iPhone/);
+    assert.doesNotMatch(appJs, /ui\.fullscreenEnter\s*\|\|/);
+    assert.doesNotMatch(appJs, /ui\.pinToTabbar\s*\|\|/);
+    assert.doesNotMatch(appJs, /ui\.tabs\.topics\s*\|\|/);
+    assert.doesNotMatch(appJs, /\$\{pinnedSet\.size\} pinned/);
+  });
+});
+
 describe('sw.js cache version', () => {
   it('bumps CACHE_NAME to momma-voice-v20', () => {
     assert.match(swJs, /const CACHE_NAME = 'momma-voice-v20';/);

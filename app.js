@@ -303,7 +303,6 @@ function showToast(msg, durationMs = 2400) {
 }
 
 // ── Fullscreen Capability & Toggle ─────────────────────
-const FULLSCREEN_IPHONE_TIP = 'For Fullscreen on iPhone: tap Share → Add to Home Screen';
 const FULLSCREEN_EXPAND_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>';
 const FULLSCREEN_COMPRESS_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>';
 
@@ -361,12 +360,13 @@ function getFullscreenCapability({ doc, win, nav } = {}) {
   }
 
   if (isIPhoneDevice(n)) {
+    const ui = getUiStrings(typeof prefs !== 'undefined' ? prefs.lang : 'en');
     return {
       mode: 'tip',
       visible: true,
       supported: false,
       isFullscreen: false,
-      tip: FULLSCREEN_IPHONE_TIP,
+      tip: ui.fullscreenIosFallback,
     };
   }
 
@@ -375,18 +375,19 @@ function getFullscreenCapability({ doc, win, nav } = {}) {
 
 function updateFullscreenUI() {
   if (!elBtnFullscreen) return;
+  const ui = getUiStrings(prefs.lang);
   const cap = getFullscreenCapability();
   elBtnFullscreen.hidden = !cap.visible;
   elBtnFullscreen.classList.toggle('is-active', cap.isFullscreen);
   elBtnFullscreen.setAttribute('aria-pressed', cap.isFullscreen ? 'true' : 'false');
-  const label = cap.isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen';
+  const label = cap.isFullscreen ? ui.fullscreenExit : ui.fullscreenEnter;
   elBtnFullscreen.setAttribute('aria-label', label);
   elBtnFullscreen.title = cap.mode === 'tip' ? cap.tip : label;
   if (elFullscreenIcon) {
     elFullscreenIcon.innerHTML = cap.isFullscreen ? FULLSCREEN_COMPRESS_SVG : FULLSCREEN_EXPAND_SVG;
   }
   if (elLblFullscreen) {
-    elLblFullscreen.textContent = cap.isFullscreen ? 'Exit' : 'Fullscreen';
+    elLblFullscreen.textContent = label;
   }
 }
 
@@ -419,7 +420,8 @@ async function toggleFullscreen({ doc = document, win = window, nav = navigator,
     return 'enter';
   } catch {
     if (isIPhoneDevice(nav) && typeof onTip === 'function') {
-      onTip(FULLSCREEN_IPHONE_TIP, 5000);
+      const ui = getUiStrings(typeof prefs !== 'undefined' ? prefs.lang : 'en');
+      onTip(ui.fullscreenIosFallback, 5000);
       return 'tip';
     }
     return 'error';
@@ -731,13 +733,17 @@ function applyLanguageAndTheme() {
   setTxt('lbl-clear', ui.clear);
   setTxt('lbl-quick-edit-people', ui.quickEditPeople || 'Quick Edit People');
   setTxt('lbl-settings-quick-people', ui.quickEditPeople || 'Quick Edit People');
-  setTxt('lbl-back-topics', ui.tabs.topics || 'Topics');
+  setTxt('lbl-back-topics', ui.tabs.topics);
+  setTxt('lbl-pin-to-tabbar', ui.pinToTabbar);
+  setTxt('lbl-topics-hub-hint', ui.topicsHubHint);
   if (elBtnQuickEditPeople) {
     elBtnQuickEditPeople.setAttribute('aria-label', ui.quickEditPeople || 'Quick Edit People');
   }
   if (elBtnBackTopics) {
-    elBtnBackTopics.setAttribute('aria-label', ui.tabs.topics || 'Topics');
+    elBtnBackTopics.setAttribute('aria-label', ui.tabs.topics);
   }
+  updateFullscreenUI();
+  renderPinnedTopicsSettings();
 
   const isNight = prefs.theme === 'night';
   document.body.classList.toggle('theme-night', isNight);
@@ -875,7 +881,7 @@ function renderTabs() {
   for (const id of pinnedTopics) {
     if (boards[id]) tabs.push({ id, label: boards[id].label });
   }
-  tabs.push({ id: 'topics', label: ui.tabs.topics || 'Topics' });
+  tabs.push({ id: 'topics', label: ui.tabs.topics });
 
   elTabs.innerHTML = '';
   for (const t of tabs) {
@@ -969,7 +975,7 @@ function renderTiles() {
 
   if (isTopicsHub) {
     renderPagination({ page: 1, totalPages: 1, hasPrev: false, hasNext: false }, false, ui);
-    elModeBadge.textContent = ui.tabs.topics || 'Topics';
+    elModeBadge.textContent = ui.tabs.topics;
     elGrid.innerHTML = '';
     for (const card of allItems) {
       const btn = document.createElement('button');
@@ -999,7 +1005,7 @@ function renderTiles() {
       if (card.pinned) {
         const pinBadge = document.createElement('span');
         pinBadge.className = 'topic-card-pin-badge';
-        pinBadge.setAttribute('aria-label', 'Pinned');
+        pinBadge.setAttribute('aria-label', ui.pinnedToTabbar);
         pinBadge.textContent = '★';
         meta.appendChild(pinBadge);
       }
@@ -1659,7 +1665,7 @@ function renderPinnedTopicsSettings() {
   const pinnedSet = new Set(getPinnedTopics());
   const countEl = document.getElementById('pinned-topics-count');
   if (countEl) {
-    countEl.textContent = `${pinnedSet.size} pinned`;
+    countEl.textContent = ui.pinnedCount.replace('{count}', String(pinnedSet.size));
   }
   for (const topicId of TOPIC_BOARD_IDS) {
     const checkbox = document.getElementById(`pin-topic-${topicId}`);
@@ -1668,7 +1674,7 @@ function renderPinnedTopicsSettings() {
     }
     const labelEl = document.querySelector(`[data-topic-label="${topicId}"]`);
     if (labelEl) {
-      labelEl.textContent = ui.tabs[topicId] || topicId;
+      labelEl.textContent = ui.tabs[topicId];
     }
   }
 }

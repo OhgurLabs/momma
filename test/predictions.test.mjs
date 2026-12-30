@@ -3606,4 +3606,106 @@ describe('Expanded 24-Tile Replies Board & 12-Language Parity', () => {
     assert.equal(formatLocalizedSentence(['いいえ…', '今は'], 'ja'), 'いいえ今は');
     assert.equal(formatLocalizedSentence(['Ոչ…', 'հիմա'], 'hy'), 'Ոչ հիմա');
   });
+
+  it('localizes v1.2 topic names, hub/pin chrome, and fullscreen strings across all 12 languages with zero English leaks', () => {
+    const tabIds = ['topics', ...TOPIC_BOARD_IDS];
+    const chromeKeys = [
+      'close',
+      'topicsHub',
+      'topicsHubHint',
+      'pinToTabbar',
+      'unpinFromTabbar',
+      'pinnedToTabbar',
+      'pinnedCount',
+      'fullscreenEnter',
+      'fullscreenExit',
+      'fullscreenIosFallback',
+    ];
+    const nativeScript = {
+      zh: /\p{Script=Han}/u,
+      ja: /\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}/u,
+      ko: /\p{Script=Hangul}/u,
+      ar: /\p{Script=Arabic}/u,
+      hi: /\p{Script=Devanagari}/u,
+      hy: /\p{Script=Armenian}/u,
+    };
+    const englishPhrases = [
+      'Sports & Games', 'Food & Drinks', 'Comfort & Body', 'TV, Music & Room',
+      'Feelings & Social', 'Time & Places', 'Pin Favorite Topics', 'Pin to tab bar',
+      'Unpin from tab bar', 'Exit fullscreen', 'For Fullscreen on iPhone',
+      'Home Screen', 'Checked topics appear',
+    ];
+
+    const enUi = getUiStrings('en');
+    assert.equal(enUi, EN_UI);
+    for (const id of tabIds) assert.ok(enUi.tabs[id], `Missing English tabs.${id}`);
+    for (const key of chromeKeys) assert.ok(enUi[key], `Missing English ui.${key}`);
+    assert.equal(enUi.topicsHub, enUi.tabs.topics);
+    assert.ok(enUi.pinnedCount.includes('{count}'), 'English pinnedCount must include {count}');
+
+    const enBoards = getLocalizedBoards('en');
+    for (const id of TOPIC_BOARD_IDS) {
+      assert.equal(enBoards[id].label, EN_UI.tabs[id], `English ${id} board label`);
+      assert.equal(enBoards[id].items.length, 24, `English ${id} board should have 24 tiles`);
+    }
+
+    assert.equal(SUPPORTED_LANGUAGES.length, 12);
+    for (const { code } of SUPPORTED_LANGUAGES) {
+      if (code === 'en') continue;
+      const packUi = LANGUAGE_PACKS[code].ui;
+      const ui = getUiStrings(code);
+      const values = [];
+
+      for (const id of tabIds) {
+        assert.ok(packUi.tabs[id], `${code} missing pack ui.tabs.${id}`);
+        assert.equal(ui.tabs[id], packUi.tabs[id], `${code} getUiStrings tabs.${id}`);
+        assert.notEqual(ui.tabs[id], EN_UI.tabs[id], `${code} tabs.${id} fell back to English`);
+        values.push(ui.tabs[id]);
+      }
+      for (const key of chromeKeys) {
+        assert.ok(packUi[key], `${code} missing pack ui.${key}`);
+        assert.equal(ui[key], packUi[key], `${code} getUiStrings ${key}`);
+        assert.notEqual(ui[key], EN_UI[key], `${code} ui.${key} fell back to English`);
+        values.push(ui[key]);
+      }
+
+      assert.equal(ui.topicsHub, ui.tabs.topics, `${code} topicsHub should match tabs.topics`);
+      assert.ok(ui.pinnedCount.includes('{count}'), `${code} pinnedCount must include {count}`);
+
+      const blob = values.join('\n');
+      for (const phrase of englishPhrases) {
+        assert.equal(blob.includes(phrase), false, `${code} leaked English phrase "${phrase}"`);
+      }
+
+      if (nativeScript[code]) {
+        for (const [idx, value] of values.entries()) {
+          const checkVal = value.replace('{count}', '');
+          assert.match(checkVal, nativeScript[code], `${code} copy should use its native script: ${value}`);
+          // Allow the standard international acronym "TV" only in the entertainment topic label
+          const isEntertainmentLabel = idx === tabIds.indexOf('entertainment');
+          const stripped = isEntertainmentLabel ? checkVal.replace(/TV/g, '') : checkVal;
+          assert.equal(/[A-Za-z]/.test(stripped), false, `${code} copy has unexpected Latin letters: ${value}`);
+        }
+      }
+      if (code === 'hmn') {
+        assert.equal(
+          /\b(Fullscreen|Topics|Pinned|Sports|Games|Food|Drinks|Comfort|Entertainment|Feelings|browser|iPhone|Home|Close)\b/.test(blob),
+          false,
+          `hmn leaked English word in v1.2 chrome: ${blob}`,
+        );
+      }
+      if (code === 'ar') {
+        assert.equal(getLanguageMeta(code).dir, 'rtl');
+      }
+
+      const boards = getLocalizedBoards(code);
+      for (const id of TOPIC_BOARD_IDS) {
+        assert.equal(boards[id].label, ui.tabs[id], `${code} board ${id} should use localized category name`);
+        assert.equal(boards[id].items.length, 24, `${code} ${id} board should have 24 tiles`);
+        for (const item of boards[id].items) {
+          assert.notEqual(item.text, EN_UI.tabs[id], `${code} ${id} tile leaked English category name`);
+        }
+      }
+    }
+  });
 });
