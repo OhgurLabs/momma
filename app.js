@@ -7,6 +7,7 @@ import {
   formatLocalizedSentence,
   recordLearnedSentence,
   normalizeKey,
+  paginateItems,
 } from './predictions.js';
 
 const STORAGE_KEY = 'momma-voice-state-v2';
@@ -19,6 +20,7 @@ const defaultPrefs = {
   voiceName: '',
   theme: 'classic',
   cols: 4,
+  navigationMode: 'paging',
   customPeople: [],
   customBoardWords: {}, // { [boardId]: [{ text, speakText?, instantSpeak?, role? }] } — strictly local to this device
   customRules: {},
@@ -35,6 +37,7 @@ function loadPrefs() {
       ...defaultPrefs,
       ...parsed,
       lang: SUPPORTED_LANGUAGES.some(l => l.code === parsed.lang) ? parsed.lang : 'en',
+      navigationMode: parsed.navigationMode === 'scrolling' ? 'scrolling' : 'paging',
       customPeople: Array.isArray(parsed.customPeople) ? parsed.customPeople : [],
       customBoardWords: parsed.customBoardWords && typeof parsed.customBoardWords === 'object' ? parsed.customBoardWords : {},
       customRules: parsed.customRules && typeof parsed.customRules === 'object' ? parsed.customRules : {},
@@ -49,6 +52,7 @@ function loadPrefs() {
 let prefs = loadPrefs();
 let tokens = [];
 let activeTab = 'starters';
+let currentPage = 1;
 let allVoices = [];
 let lastTapKey = '';
 let lastTapAt = 0;
@@ -75,7 +79,35 @@ const elBtnUndo = document.getElementById('btn-undo');
 const elBtnClear = document.getElementById('btn-clear');
 const elBtnTheme = document.getElementById('btn-theme');
 const elThemeIcon = document.getElementById('theme-icon');
+const elPaginationBar = document.getElementById('pagination-bar');
+const elBtnPrevPage = document.getElementById('btn-prev-page');
+const elBtnNextPage = document.getElementById('btn-next-page');
+const elLblPrevPage = document.getElementById('lbl-prev-page');
+const elLblNextPage = document.getElementById('lbl-next-page');
+const elPageIndicator = document.getElementById('page-indicator');
 const elToast = document.getElementById('toast');
+
+const phoneMediaQuery = typeof window.matchMedia === 'function'
+  ? window.matchMedia('(max-width: 720px)')
+  : null;
+
+function isPhoneViewport() {
+  return phoneMediaQuery ? phoneMediaQuery.matches : window.innerWidth <= 720;
+}
+
+function getActiveCols() {
+  return activeTab === 'momma' ? 5 : (prefs.cols === 5 ? 5 : 4);
+}
+
+function getPageSize() {
+  if (isPhoneViewport()) return 12;
+  return getActiveCols() === 5 ? 15 : 12;
+}
+
+function resetToFirstPage() {
+  currentPage = 1;
+  elGrid.scrollTop = 0;
+}
 
 let toastTimer = null;
 function showToast(msg) {
@@ -216,9 +248,13 @@ function applyLanguageAndTheme() {
     ? '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>'
     : '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
 
-  const useCols = activeTab === 'momma' ? 5 : (prefs.cols === 5 ? 5 : 4);
+  const useCols = getActiveCols();
   document.documentElement.style.setProperty('--cols', String(useCols));
   elGrid.classList.toggle('cols-5', useCols === 5);
+
+  const isPaging = prefs.navigationMode !== 'scrolling';
+  elGrid.classList.toggle('is-paging', isPaging);
+  elGrid.classList.toggle('is-scrolling', !isPaging);
 }
 
 function renderSentenceBar() {
@@ -265,6 +301,7 @@ function renderTabs() {
     btn.textContent = t.label;
     btn.addEventListener('click', () => {
       activeTab = t.id;
+      resetToFirstPage();
       renderAll();
     });
     elTabs.appendChild(btn);
@@ -276,11 +313,11 @@ function getCurrentTiles() {
     customBoardWords: prefs.customBoardWords,
     customPeople: prefs.customPeople,
   });
-  const baseLimit = activeTab === 'momma' ? 15 : (prefs.cols === 5 ? 15 : 12);
+  const TOTAL_LIMIT = 24;
   if (activeTab === 'next' && tokens.length > 0) {
     return getLocalizedPredictions(tokens, {
       lang: prefs.lang,
-      limit: baseLimit,
+      limit: TOTAL_LIMIT,
       customRules: prefs.customRules,
       learnedTransitions: prefs.learnedTransitions,
       customPeople: prefs.customPeople,
@@ -288,9 +325,27 @@ function getCurrentTiles() {
     });
   }
   const board = boards[activeTab] || boards.starters;
-  // Always show all user-added custom words on a board even if it exceeds 12!
+  // Always show all user-added custom words on a board even if it exceeds 24!
   const customCount = (prefs.customBoardWords?.[activeTab] || []).length;
-  return board.items.slice(0, Math.max(baseLimit, baseLimit + customCount));
+  return board.items.slice(0, Math.max(TOTAL_LIMIT, TOTAL_LIMIT + customCount));
+}
+
+function renderPagination(paged, isPaging, ui) {
+  if (!elPaginationBar) return;
+  const shouldShow = isPaging && paged.totalPages > 1;
+  elPaginationBar.hidden = !shouldShow;
+  if (!shouldShow) return;
+
+  if (elLblPrevPage) elLblPrevPage.textContent = ui.prevPage || 'Previous';
+  if (elLblNextPage) elLblNextPage.textContent = ui.nextPage || 'More Choices';
+  if (elPageIndicator) {
+    const template = ui.pageLabel || 'Page {page} / {total}';
+    elPageIndicator.textContent = template
+      .replace('{page}', String(paged.page))
+      .replace('{total}', String(paged.totalPages));
+  }
+  if (elBtnPrevPage) elBtnPrevPage.disabled = !paged.hasPrev;
+  if (elBtnNextPage) elBtnNextPage.disabled = !paged.hasNext;
 }
 
 function renderTiles() {
@@ -299,7 +354,19 @@ function renderTiles() {
     customBoardWords: prefs.customBoardWords,
     customPeople: prefs.customPeople,
   });
-  const items = getCurrentTiles();
+  const allItems = getCurrentTiles();
+  const isPaging = prefs.navigationMode !== 'scrolling';
+  let visibleItems = allItems;
+
+  if (isPaging) {
+    const paged = paginateItems(allItems, currentPage, getPageSize());
+    currentPage = paged.page;
+    visibleItems = paged.items;
+    renderPagination(paged, true, ui);
+  } else {
+    renderPagination({ page: 1, totalPages: 1, hasPrev: false, hasNext: false }, false, ui);
+  }
+
   const lastWord = tokens.length > 0 ? tokens[tokens.length - 1] : '';
   if (activeTab === 'next' && lastWord) {
     elModeBadge.textContent = `${ui.afterPrefix} "${lastWord}"`;
@@ -308,7 +375,7 @@ function renderTiles() {
   }
 
   elGrid.innerHTML = '';
-  for (const item of items) {
+  for (const item of visibleItems) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'word-tile';
@@ -351,6 +418,7 @@ function handleTileTap(item) {
   if (item.instantSpeak && tokens.length === 0) {
     tokens = [displayOrSpoken];
     activeTab = 'next';
+    resetToFirstPage();
     renderAll();
     handleSpeakSentence();
     return;
@@ -358,6 +426,7 @@ function handleTileTap(item) {
 
   tokens.push(item.text.trim());
   activeTab = 'next';
+  resetToFirstPage();
   if (prefs.speakOnTap) {
     speakText(item.text.trim(), { isFullSentence: false });
   }
@@ -378,12 +447,14 @@ function handleUndo() {
   if (tokens.length === 0) return;
   tokens.pop();
   activeTab = tokens.length === 0 ? 'starters' : 'next';
+  resetToFirstPage();
   renderAll();
 }
 
 function handleClear() {
   tokens = [];
   activeTab = 'starters';
+  resetToFirstPage();
   if ('speechSynthesis' in window) {
     try { window.speechSynthesis.cancel(); } catch {}
   }
@@ -532,6 +603,7 @@ function openSettingsModal() {
   document.getElementById('rate-value').textContent = `${Number(prefs.rate).toFixed(2)}×`;
   updateVolumeUI(prefs.volume);
   document.getElementById('toggle-speak-tap').checked = Boolean(prefs.speakOnTap);
+  document.getElementById('nav-mode-select').value = prefs.navigationMode === 'scrolling' ? 'scrolling' : 'paging';
   document.getElementById('grid-cols-select').value = String(prefs.cols === 5 ? 5 : 4);
   renderVoiceSelect();
   renderCaregiverLists();
@@ -543,6 +615,40 @@ elBtnSpeak.addEventListener('click', handleSpeakSentence);
 elSentenceDisplay.addEventListener('click', handleSpeakSentence);
 elBtnUndo.addEventListener('click', handleUndo);
 elBtnClear.addEventListener('click', handleClear);
+
+if (elBtnPrevPage) {
+  elBtnPrevPage.addEventListener('click', () => {
+    if (currentPage > 1) {
+      currentPage -= 1;
+      elGrid.scrollTop = 0;
+      renderTiles();
+    }
+  });
+}
+
+if (elBtnNextPage) {
+  elBtnNextPage.addEventListener('click', () => {
+    const allItems = getCurrentTiles();
+    const paged = paginateItems(allItems, currentPage, getPageSize());
+    if (paged.hasNext) {
+      currentPage = paged.page + 1;
+      elGrid.scrollTop = 0;
+      renderTiles();
+    }
+  });
+}
+
+if (phoneMediaQuery) {
+  const onViewportChange = () => {
+    resetToFirstPage();
+    renderAll();
+  };
+  if (typeof phoneMediaQuery.addEventListener === 'function') {
+    phoneMediaQuery.addEventListener('change', onViewportChange);
+  } else if (typeof phoneMediaQuery.addListener === 'function') {
+    phoneMediaQuery.addListener(onViewportChange);
+  }
+}
 
 elBtnTheme.addEventListener('click', () => {
   prefs.theme = prefs.theme === 'night' ? 'classic' : 'night';
@@ -573,6 +679,7 @@ document.getElementById('kbd-add-speak').addEventListener('click', () => {
   if (val) {
     tokens.push(val);
     activeTab = 'next';
+    resetToFirstPage();
     renderAll();
     handleSpeakSentence();
   }
@@ -588,6 +695,7 @@ document.getElementById('language-select').addEventListener('change', (e) => {
   prefs.voiceName = ''; // auto-pick matching voice for new language
   tokens = [];
   activeTab = 'starters';
+  resetToFirstPage();
   savePrefs();
   renderVoiceSelect();
   renderCaregiverLists();
@@ -630,8 +738,15 @@ document.getElementById('rate-slider').addEventListener('input', (e) => {
   savePrefs();
 });
 document.getElementById('toggle-speak-tap').addEventListener('change', (e) => { prefs.speakOnTap = e.target.checked; savePrefs(); });
+document.getElementById('nav-mode-select').addEventListener('change', (e) => {
+  prefs.navigationMode = e.target.value === 'scrolling' ? 'scrolling' : 'paging';
+  resetToFirstPage();
+  savePrefs();
+  renderAll();
+});
 document.getElementById('grid-cols-select').addEventListener('change', (e) => {
   prefs.cols = Number(e.target.value) === 5 ? 5 : 4;
+  resetToFirstPage();
   savePrefs();
   renderAll();
 });
@@ -702,7 +817,18 @@ document.getElementById('import-json-input').addEventListener('change', async (e
   if (!file) return;
   try {
     const parsed = JSON.parse(await file.text());
-    prefs = { ...defaultPrefs, ...parsed };
+    prefs = {
+      ...defaultPrefs,
+      ...parsed,
+      lang: SUPPORTED_LANGUAGES.some(l => l.code === parsed.lang) ? parsed.lang : 'en',
+      navigationMode: parsed.navigationMode === 'scrolling' ? 'scrolling' : 'paging',
+      customPeople: Array.isArray(parsed.customPeople) ? parsed.customPeople : [],
+      customBoardWords: parsed.customBoardWords && typeof parsed.customBoardWords === 'object' ? parsed.customBoardWords : {},
+      customRules: parsed.customRules && typeof parsed.customRules === 'object' ? parsed.customRules : {},
+      learnedTransitions: parsed.learnedTransitions && typeof parsed.learnedTransitions === 'object' ? parsed.learnedTransitions : {},
+      history: Array.isArray(parsed.history) ? parsed.history : [],
+    };
+    resetToFirstPage();
     savePrefs();
     renderLanguageSelect();
     renderVoiceSelect();
