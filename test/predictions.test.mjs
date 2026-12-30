@@ -17,10 +17,16 @@ import {
   removePerson,
   resetPeopleList,
   getPredictions,
+  getPredictionContextLabel,
   formatSentence,
   recordLearnedSentence,
   paginateItems,
 } from '../predictions.js';
+import {
+  generateAuditChains,
+  auditChainAnomalies,
+  TARGET_ADULT_CHAINS,
+} from '../scripts/audit-chains.mjs';
 
 describe('Momma Voice Large-Button Predictive Engine', () => {
   it('places Restroom, Get nurse, Pain, Water and core starters on Page 1 and 12 expanded starters on Page 2 of Home (24 tiles)', () => {
@@ -351,9 +357,9 @@ describe('Momma Voice Large-Button Predictive Engine', () => {
 
   it('applies defense-in-depth grammar-class fallbacks (source: grammar) before NATURAL_ENDINGS', () => {
     const cases = [
-      { tokens: ['Tomorrow', 'should'], expectAny: ['I', 'you', 'we', 'the', 'he', 'she', 'they'] },
+      { tokens: ['Tomorrow', 'should'], expectAny: ['be', 'be okay', 'be better', 'go', 'help', 'work'] },
       { tokens: ['When', 'might'], expectAny: ['I', 'you', 'we', 'the', 'the doctor', 'the nurse'] },
-      { tokens: ['They', 'must'], expectAny: ['I', 'you', 'we', 'the', 'he', 'she'] },
+      { tokens: ['They', 'must'], expectAny: ['be', 'be here', 'go', 'come', 'know', 'wait'] },
       { tokens: ['When', 'should', 'I'], expectAny: ['go home', 'eat', 'drink', 'know', 'get', 'see'] },
       { tokens: ['Can', 'he'], expectAny: ['go home', 'eat', 'drink', 'help', 'come back', 'call'] },
       { tokens: ['Where', 'is', 'her'], expectAny: ['doctor', 'nurse', 'phone', 'glasses', 'medicine'] },
@@ -675,6 +681,15 @@ describe('Momma Voice Large-Button Predictive Engine', () => {
 import {
   SUPPORTED_LANGUAGES,
   LANGUAGE_PACKS,
+  CONCEPT_PHRASES,
+  PAIN_LOCATION_CONCEPTS,
+  COMMON_CONCEPTS,
+  FRAGMENT_CONCEPTS,
+  REQUIRED_CONCEPT_IDS,
+  CONCEPT_TRANSLATIONS,
+  getConceptTranslation,
+  lookupConceptIdForText,
+  translateTokens,
   getLanguageMeta,
   getUiStrings,
   getLocalizedBoards,
@@ -682,14 +697,14 @@ import {
   formatLocalizedSentence,
 } from '../predictions.js';
 
-describe('Top 10 World Languages & Per-Device Custom Words', () => {
-  it('exposes all 10 world languages with localized tabs, pagination UI, 24-tile boards, and 24 unique predictions', () => {
-    assert.equal(SUPPORTED_LANGUAGES.length, 10);
+describe('World Languages (12) & Per-Device Custom Words', () => {
+  it('exposes all 12 languages with localized tabs, pagination UI, 24-tile boards, and 24 unique predictions', () => {
+    assert.equal(SUPPORTED_LANGUAGES.length, 12);
     const codes = SUPPORTED_LANGUAGES.map(l => l.code);
-    for (const c of ['en', 'es', 'zh', 'hi', 'ar', 'fr', 'pt', 'de', 'ja', 'ko']) {
+    for (const c of ['en', 'es', 'zh', 'hi', 'ar', 'fr', 'pt', 'de', 'ja', 'ko', 'hmn', 'hy']) {
       assert.ok(codes.includes(c), `Missing language: ${c}`);
       const meta = getLanguageMeta(c);
-      assert.ok(meta.bcp47.includes('-'), `Expected BCP-47 locale for ${c}`);
+      assert.match(meta.bcp47, /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/, `Expected valid BCP-47 tag for ${c}: ${meta.bcp47}`);
 
       const ui = getUiStrings(c);
       assert.ok(ui.speak && ui.undo && ui.clear && ui.testPhrase);
@@ -751,11 +766,14 @@ describe('Top 10 World Languages & Per-Device Custom Words', () => {
     assert.equal(getLanguageMeta('en').dir, 'ltr');
   });
 
-  it('wires non-English pack.statements and pack.questions into getLocalizedBoards without English leaks', () => {
-    for (const c of ['es', 'zh', 'hi', 'ar', 'fr', 'pt', 'de', 'ja', 'ko']) {
+  it('wires non-English pack.statements, pack.questions, and pack.momma into getLocalizedBoards without English leaks', () => {
+    for (const c of ['es', 'zh', 'hi', 'ar', 'fr', 'pt', 'de', 'ja', 'ko', 'hmn', 'hy']) {
       const boards = getLocalizedBoards(c);
       assert.deepEqual(boards.statements.items, LANGUAGE_PACKS[c].statements, `${c} statements should come from pack.statements`);
       assert.deepEqual(boards.questions.items, LANGUAGE_PACKS[c].questions, `${c} questions should come from pack.questions`);
+      if (LANGUAGE_PACKS[c].momma) {
+        assert.deepEqual(boards.momma.items, LANGUAGE_PACKS[c].momma, `${c} momma should come from pack.momma`);
+      }
     }
   });
 
@@ -783,7 +801,7 @@ describe('Top 10 World Languages & Per-Device Custom Words', () => {
   });
 });
 
-describe('Editable Per-Device peopleList & 10-Language Propagation', () => {
+describe('Editable Per-Device peopleList & 12-Language Propagation', () => {
   it('initializes from DEFAULT_PEOPLE and migrates legacy customPeople to the front without duplicates', () => {
     assert.deepEqual(resolvePeopleList(), DEFAULT_PEOPLE);
 
@@ -843,7 +861,7 @@ describe('Editable Per-Device peopleList & 10-Language Propagation', () => {
     assert.ok(list.includes('Pops'));
   });
 
-  it('renders resolved peopleList followed by localized Nurse and Doctor tiles and Quick Edit UI strings across all 10 languages', () => {
+  it('renders resolved peopleList followed by localized Nurse and Doctor tiles and Quick Edit UI strings across all 12 languages', () => {
     const customList = ['Pops', 'Nana'];
     const expectedExtras = {
       en: ['Nurse', 'Doctor'],
@@ -856,6 +874,8 @@ describe('Editable Per-Device peopleList & 10-Language Propagation', () => {
       de: ['Pflegekraft', 'Arzt'],
       ja: ['看護師さん', '先生'],
       ko: ['간호사', '의사'],
+      hmn: ['Neeg saib mob', 'Kws kho mob'],
+      hy: ['Բուժքույր', 'Բժիշկ'],
     };
 
     for (const [code, [nurse, doctor]] of Object.entries(expectedExtras)) {
@@ -913,7 +933,7 @@ describe('Editable Per-Device peopleList & 10-Language Propagation', () => {
     assert.ok(defaultAfterCall.includes('Friend'));
   });
 
-  it('propagates peopleList and excludes removed defaults across all 9 non-English trigger sets', () => {
+  it('propagates peopleList and excludes removed defaults across all 11 non-English trigger sets', () => {
     const expectedTriggers = {
       es: ['llamar', 'revisar', 'decir', 'preguntar'],
       zh: ['打电话', '看看', '告诉', '问'],
@@ -924,6 +944,8 @@ describe('Editable Per-Device peopleList & 10-Language Propagation', () => {
       de: ['anrufen', 'nachsehen', 'sagen', 'fragen'],
       ja: ['電話', '確認', '伝えて', '聞いて'],
       ko: ['전화', '확인', '말해줘요', '물어봐요'],
+      hmn: ['hu', 'saib xyuas', 'qhia', 'nug'],
+      hy: ['զանգել', 'ստուգել', 'ասել', 'հարցնել'],
     };
 
     const peopleList = ['Pops', 'Nana'];
@@ -942,7 +964,7 @@ describe('Editable Per-Device peopleList & 10-Language Propagation', () => {
     }
   });
 
-  it('returns natural dynamic follow-ups for custom/renamed people in English and all 9 localized languages', () => {
+  it('returns natural dynamic follow-ups for custom/renamed people in English and all 11 localized languages', () => {
     const peopleList = ['Pops', 'Aunt Bea', 'Mom'];
     const enFollowUps = getPredictions(['Pops'], { peopleList }).map(p => p.text);
     assert.equal(enFollowUps.length, 24);
@@ -951,7 +973,7 @@ describe('Editable Per-Device peopleList & 10-Language Propagation', () => {
     }
     assert.deepEqual(enFollowUps.slice(0, DEFAULT_PERSON_FOLLOW_UPS.length), DEFAULT_PERSON_FOLLOW_UPS);
 
-    for (const code of ['es', 'zh', 'hi', 'ar', 'fr', 'pt', 'de', 'ja', 'ko']) {
+    for (const code of ['es', 'zh', 'hi', 'ar', 'fr', 'pt', 'de', 'ja', 'ko', 'hmn', 'hy']) {
       const pack = LANGUAGE_PACKS[code];
       assert.ok(Array.isArray(pack.personFollowUps) && pack.personFollowUps.length >= 12, `Missing personFollowUps for ${code}`);
       const next = getLocalizedPredictions(['Pops'], { lang: code, peopleList });
@@ -971,5 +993,1119 @@ describe('Editable Per-Device peopleList & 10-Language Propagation', () => {
     assert.equal(formatLocalizedSentence(['اتصل بـ', 'pops'], 'ar', { peopleList }), 'اتصل بـ Pops');
     assert.equal(formatLocalizedSentence(['llamar', 'aunt bea'], 'es', { peopleList }), 'Llamar Aunt Bea');
     assert.equal(formatLocalizedSentence(['打电话', 'Pops'], 'zh', { peopleList }), '打电话Pops');
+  });
+});
+
+describe('Canonical Concept-ID Parity Across All 12 Languages', () => {
+  const BOARD_ORDER = ['urgent', 'tv', 'replies', 'statements', 'questions', 'starters', 'people'];
+
+  function buildConceptMap(langCode) {
+    const boards = getLocalizedBoards(langCode);
+    const map = new Map();
+    for (const [cid, table] of Object.entries(CONCEPT_PHRASES)) {
+      if (table[langCode]) map.set(cid, { text: table[langCode], speakText: table[langCode], board: 'phrases' });
+    }
+    for (const bid of BOARD_ORDER) {
+      for (const item of boards[bid].items) {
+        if (item.conceptId && !map.has(item.conceptId)) {
+          map.set(item.conceptId, {
+            text: item.text,
+            speakText: item.speakText || item.text,
+            board: bid,
+          });
+        }
+      }
+    }
+    for (const [cid, table] of Object.entries(PAIN_LOCATION_CONCEPTS)) {
+      map.set(cid, { text: table[langCode], speakText: table[langCode], board: 'pain' });
+    }
+    for (const [cid, table] of Object.entries(COMMON_CONCEPTS)) {
+      map.set(cid, { text: table[langCode], speakText: table[langCode], board: 'common' });
+    }
+    return map;
+  }
+
+  it('assigns non-empty conceptId to every built-in board item (or marks people-list proper names)', () => {
+    const defaultPeopleSet = new Set(DEFAULT_PEOPLE.map(n => n.toLowerCase()));
+    for (const { code } of SUPPORTED_LANGUAGES) {
+      const boards = getLocalizedBoards(code);
+      for (const bid of ['starters', 'statements', 'questions', 'urgent', 'tv', 'replies', 'momma']) {
+        for (const item of boards[bid].items) {
+          assert.ok(
+            typeof item.conceptId === 'string' && item.conceptId.trim().length > 0,
+            `Missing conceptId on ${code}.${bid}: "${item.text}"`,
+          );
+        }
+      }
+      for (const item of boards.people.items) {
+        const hasConcept = typeof item.conceptId === 'string' && item.conceptId.trim().length > 0;
+        const isDefaultPerson = item.role === 'person' && defaultPeopleSet.has(item.text.toLowerCase());
+        assert.ok(
+          hasConcept || isDefaultPerson,
+          `Untagged non-person item on ${code}.people: "${item.text}"`,
+        );
+      }
+      const peopleConceptIds = boards.people.items.map(i => i.conceptId).filter(Boolean);
+      assert.ok(peopleConceptIds.includes('people.nurse'), `Missing people.nurse in ${code}`);
+      assert.ok(peopleConceptIds.includes('people.doctor'), `Missing people.doctor in ${code}`);
+    }
+  });
+
+  it('translates MOMMA_BOARD tiles cleanly including Pain, Girl, Friend, Go, and Pay', () => {
+    const byText = Object.fromEntries(MOMMA_BOARD.map(item => [item.text, item]));
+    assert.equal(byText.Pain.conceptId, 'urgent.pain');
+    assert.equal(byText.Want.conceptId, 'core.want');
+    assert.equal(byText.Go.conceptId, 'core.go');
+    assert.equal(byText.Call.conceptId, 'core.call');
+    assert.equal(byText.I.conceptId, 'core.i');
+    assert.equal(byText.You.conceptId, 'core.you');
+    assert.equal(byText.Basketball.conceptId, 'tv.basketball');
+    assert.equal(byText.Girl.conceptId, 'people.girl');
+    assert.equal(byText.Friend.conceptId, 'people.friend');
+    assert.equal(byText.Pay.conceptId, 'core.pay');
+    assert.equal(byText['Check on'].conceptId, 'core.check_on');
+    assert.equal(byText.TV.conceptId, 'tv.tv');
+    assert.equal(byText.Watch.conceptId, 'tv.watch');
+    assert.equal(byText.Listen.conceptId, 'tv.listen');
+    assert.equal(byText['What up doc'].conceptId, 'reply.what_up_doc');
+
+    // One-tap Pain on Momma board translates en -> es cleanly
+    assert.deepEqual(translateTokens([byText.Pain], 'es'), {
+      translatedSentence: 'Tengo dolor',
+      hasUntranslated: false,
+      targetLangCode: 'es',
+    });
+
+    // Common nouns Girl and Friend translate (not treated as untranslated person names)
+    assert.deepEqual(translateTokens([byText.Girl], 'es'), {
+      translatedSentence: 'Chica',
+      hasUntranslated: false,
+      targetLangCode: 'es',
+    });
+    assert.deepEqual(translateTokens([byText.Friend], 'es'), {
+      translatedSentence: 'Amigo',
+      hasUntranslated: false,
+      targetLangCode: 'es',
+    });
+    assert.deepEqual(translateTokens([byText.Go], 'es'), {
+      translatedSentence: 'Ir',
+      hasUntranslated: false,
+      targetLangCode: 'es',
+    });
+    assert.deepEqual(translateTokens([byText.Pay], 'es'), {
+      translatedSentence: 'Pagar',
+      hasUntranslated: false,
+      targetLangCode: 'es',
+    });
+
+    // All Momma tiles translate cleanly except idioms/fragments with no faithful equivalent
+    for (const item of MOMMA_BOARD) {
+      for (const { code } of SUPPORTED_LANGUAGES) {
+        const result = translateTokens([item], code);
+        if (item.conceptId === 'reply.what_up_doc' && !['en', 'es'].includes(code)) {
+          assert.equal(result.hasUntranslated, true, `Expected hasUntranslated for ${item.text} -> ${code}`);
+          assert.equal(result.translatedSentence, 'What up doc');
+        } else if (item.conceptId === 'core.want' && code === 'ar') {
+          assert.equal(result.hasUntranslated, true, `Expected hasUntranslated for ${item.text} -> ${code}`);
+          assert.equal(result.translatedSentence, 'Want');
+        } else {
+          assert.equal(result.hasUntranslated, false, `Expected verified translation for MOMMA_BOARD "${item.text}" -> ${code}`);
+          assert.ok(result.translatedSentence.length > 0, `Empty translation for MOMMA_BOARD "${item.text}" -> ${code}`);
+        }
+      }
+    }
+  });
+
+  it('guarantees unique, non-empty native text for every required conceptId across all 12 languages', () => {
+    assert.ok(REQUIRED_CONCEPT_IDS.length >= 75);
+    assert.equal(new Set(REQUIRED_CONCEPT_IDS).size, REQUIRED_CONCEPT_IDS.length, 'REQUIRED_CONCEPT_IDS must have no duplicates');
+    assert.equal(Object.keys(PAIN_LOCATION_CONCEPTS).length, 12);
+
+    for (const { code } of SUPPORTED_LANGUAGES) {
+      const map = buildConceptMap(code);
+      const seenBoardTexts = new Map();
+      const seenPainTexts = new Map();
+
+      for (const cid of REQUIRED_CONCEPT_IDS) {
+        const entry = map.get(cid);
+        assert.ok(entry, `Missing required conceptId "${cid}" in ${code}`);
+        const text = String(entry.text || '').trim();
+        const speakText = String(entry.speakText || '').trim();
+        assert.ok(text.length > 0, `Empty text for ${code}:${cid}`);
+        assert.ok(speakText.length > 0, `Empty speakText for ${code}:${cid}`);
+
+        const isPain = cid.startsWith('pain.');
+        const keyVal = (cid.startsWith('urgent.') ? speakText : text).toLowerCase();
+        const targetSeen = isPain ? seenPainTexts : seenBoardTexts;
+        assert.ok(
+          !targetSeen.has(keyVal),
+          `Duplicate native text "${keyVal}" in ${code} for ${targetSeen.get(keyVal)} and ${cid}`,
+        );
+        targetSeen.set(keyVal, cid);
+      }
+    }
+  });
+
+  it('aligns conceptIds semantically rather than positionally across reordered boards (zh, hi, ar, ja, ko)', () => {
+    const maps = Object.fromEntries(SUPPORTED_LANGUAGES.map(({ code }) => [code, buildConceptMap(code)]));
+
+    // zh starters has '请' (reply.please) at index 8 and '谢谢' (reply.thank_you) at index 23
+    assert.equal(maps.zh.get('reply.please').text, '请');
+    assert.equal(maps.zh.get('reply.thank_you').text, '谢谢');
+    assert.equal(maps.zh.get('q.who').text, '谁');
+    assert.equal(maps.zh.get('q.where').text, '哪里');
+
+    // hi questions reorders when_is / where_is / how_long / how_much / what_time / did_doctor / have_you
+    assert.equal(maps.hi.get('q.when_is').text, 'कब है');
+    assert.equal(maps.hi.get('q.where_is').text, 'कहाँ है');
+    assert.equal(maps.hi.get('q.how_long').text, 'कितना समय');
+    assert.equal(maps.hi.get('q.how_much').text, 'कितना');
+    assert.equal(maps.hi.get('q.what_time').text, 'क्या समय');
+    assert.equal(maps.hi.get('q.did_doctor').text, 'क्या डॉक्टर ने');
+    assert.equal(maps.hi.get('q.have_you').text, 'क्या आपने');
+    assert.equal(maps.hi.get('core.i').text, 'मैं');
+    assert.equal(maps.hi.get('reply.okay').text, 'मैं ठीक हूँ');
+
+    // ar statements places 'أشعر' (core.i_feel) at index 1 and 'أنا بخير' (reply.okay) at index 5
+    assert.equal(maps.ar.get('core.i_feel').text, 'أشعر');
+    assert.equal(maps.ar.get('reply.okay').text, 'أنا بخير');
+    assert.equal(maps.ar.get('reply.say_again').text, 'أعد الكلام');
+    assert.equal(maps.ar.get('reply.understand').text, 'أفهم');
+    assert.equal(maps.ar.get('reply.not_now').text, 'ليس الآن');
+
+    // ja / ko semantic mappings on reordered starters and replies
+    assert.equal(maps.ja.get('q.when').text, 'いつ');
+    assert.equal(maps.ja.get('q.what').text, '何');
+    assert.equal(maps.ja.get('q.where').text, 'どこ');
+    assert.equal(maps.ja.get('reply.love_you').text, '愛してる');
+    assert.equal(maps.ja.get('reply.okay').text, '大丈夫です');
+    assert.equal(maps.ko.get('reply.say_again').text, '다시 말해줘요');
+    assert.equal(maps.ko.get('reply.understand').text, '알겠어요');
+    assert.equal(maps.ko.get('reply.not_now').text, '지금은 안돼요');
+
+    // Pain location concepts across key languages
+    assert.equal(PAIN_LOCATION_CONCEPTS['pain.head'].es, 'en la cabeza');
+    assert.equal(PAIN_LOCATION_CONCEPTS['pain.chest'].zh, '胸口疼');
+    assert.equal(PAIN_LOCATION_CONCEPTS['pain.stomach'].ar, 'في المعدة');
+    assert.equal(PAIN_LOCATION_CONCEPTS['pain.better'].ja, '良くなりました');
+    assert.equal(PAIN_LOCATION_CONCEPTS['pain.bad'].ko, '아주 아파요');
+  });
+});
+
+describe('Offline Canonical Two-Way Translation (12 x 12 pairs)', () => {
+  // [lang, tile text, reviewed English meaning (null = no faithful English phrase, must be flagged)]
+  const REVIEWED_TILE_MEANINGS = [
+    ['ja', '見ましたか', 'Have you seen'], ['ko', '보셨나요', 'Have you seen'],
+    ['pt', 'Você viu', 'Have you seen'], ['ar', 'هل رأيت', 'Have you seen'],
+    ['ar', 'هل سيأتي', 'Will he come'], ['ja', '来ますか', 'Will they come'], ['ko', '올까요', 'Will they come'],
+    ['hi', 'क्या होगा', 'What will happen'], ['fr', 'Va-t-il', 'Will he'],
+    ['ja', '手伝って', 'Help me'], ['ko', '도와줄래요', 'Will you help me'],
+    ['ar', 'هل تمانع', 'Would you mind'], ['hi', 'बता सकते हैं', 'Can you tell me'],
+    ['zh', '医生怎么说', 'What did the doctor say'], ['es', 'Dijo el doctor', 'Did the doctor say'],
+    ['fr', 'Le médecin', 'The doctor'], ['de', 'Der Arzt', 'The doctor'], ['ja', '先生は', 'The doctor'],
+    ['ja', 'いくら', 'How much does it cost'], ['ko', '얼마예요', 'How much does it cost'],
+    ['ja', 'どのくらい', 'How long or how much'], ['ar', 'متى سيأتي', 'When will he come'],
+    ['ja', 'ありますか', 'Is there'], ['zh', '有没有', 'Is there'], ['ar', 'هل يعمل', 'Does it work'],
+    ['es', 'Quiero', 'I want'], ['ar', 'أحتاج', 'I need'], ['ja', '見たい', 'I want to watch'],
+    ['ja', 'みんな', 'Everyone'], ['ar', 'لي', 'For me'], ['zh', '我很着急', "I'm anxious"],
+    ['hi', 'क्या आप', null], ['de', 'Sie alle', null], ['de', 'Geht es', null],
+  ];
+
+  it('translates tiles by their reviewed meaning, not by board position', () => {
+    for (const [lang, text, meaning] of REVIEWED_TILE_MEANINGS) {
+      const boards = getLocalizedBoards(lang);
+      const tiles = ['starters', 'statements', 'questions', 'tv', 'replies']
+        .flatMap(id => boards[id].items).filter(i => i.text === text);
+      assert.ok(tiles.length > 0, `Missing tile ${lang}: "${text}"`);
+      for (const tile of tiles) {
+        const { translatedSentence, hasUntranslated } = translateTokens([tile], 'en');
+        assert.equal(hasUntranslated, meaning === null, `${lang}: "${text}"`);
+        assert.equal(translatedSentence.replace(/\?$/, ''), meaning ?? text, `${lang}: "${text}"`);
+      }
+    }
+  });
+
+  it('flags English fragments that have no faithful equivalent instead of substituting a different phrase', () => {
+    const missing = {
+      'q.have_you': ['ar', 'pt', 'ja', 'ko'],
+      'q.will': ['hi', 'fr', 'ja', 'ko'],
+      'q.would_you': ['hi', 'ar', 'pt', 'ja', 'ko'],
+      'q.did_doctor': ['es', 'ar', 'pt', 'ja', 'ko'],
+      'core.my': ['ar'],
+      'core.lets': ['fr', 'ja', 'ko'],
+    };
+    const { statements, questions } = getLocalizedBoards('en');
+    for (const [cid, langs] of Object.entries(missing)) {
+      const tile = [...statements.items, ...questions.items].find(i => i.conceptId === cid);
+      for (const { code } of SUPPORTED_LANGUAGES) {
+        if (code === 'en') continue;
+        assert.equal(translateTokens([tile], code).hasUntranslated, langs.includes(code), `${cid} -> ${code}`);
+      }
+    }
+    assert.equal(translateTokens([questions.items.find(i => i.conceptId === 'q.did_doctor')], 'zh').translatedSentence, '医生有没有');
+  });
+
+  it('exposes complete CONCEPT_TRANSLATIONS and returns null for unknown/missing concepts without guessing', () => {
+    for (const { code } of SUPPORTED_LANGUAGES) {
+      assert.ok(CONCEPT_TRANSLATIONS[code], `Missing CONCEPT_TRANSLATIONS bucket for ${code}`);
+      for (const cid of REQUIRED_CONCEPT_IDS) {
+        const entry = getConceptTranslation(cid, code);
+        assert.ok(entry && entry.text && entry.speakText, `Missing translation for ${code}:${cid}`);
+      }
+    }
+    assert.equal(getConceptTranslation('does.not.exist', 'es'), null);
+    assert.equal(getConceptTranslation('', 'en'), null);
+    assert.equal(getConceptTranslation(null, 'en'), null);
+    // Optional concept absent in Hindi must return null instead of English fallback
+    assert.equal(getConceptTranslation('core.he', 'hi'), null);
+    assert.equal(lookupConceptIdForText('completely unknown custom phrase', 'en'), null);
+    assert.equal(lookupConceptIdForText('in my head', 'en', { preferPain: true }), 'pain.head');
+    assert.equal(lookupConceptIdForText('en la cabeza', 'es', { preferPain: true }), 'pain.head');
+    assert.equal(lookupConceptIdForText('胸口疼', 'zh', { preferPain: true }), 'pain.chest');
+  });
+
+  it('handles empty inputs and invalid targetLangCode safely', () => {
+    assert.deepEqual(translateTokens([], 'es'), {
+      translatedSentence: '',
+      hasUntranslated: false,
+      targetLangCode: 'es',
+    });
+    assert.deepEqual(translateTokens([{ text: '   ' }], 'zh'), {
+      translatedSentence: '',
+      hasUntranslated: false,
+      targetLangCode: 'zh',
+    });
+    assert.deepEqual(translateTokens(null, 'invalid-code'), {
+      translatedSentence: '',
+      hasUntranslated: false,
+      targetLangCode: 'en',
+    });
+  });
+
+  it('translates es -> en, zh -> en, ar -> en, and en -> es across urgent, starters, questions, pain locations, TV, and replies', () => {
+    const cases = [
+      // es -> en
+      { tokens: [{ text: 'Baño', speakText: 'Necesito ir al baño', conceptId: 'urgent.restroom', instantSpeak: true }], target: 'en', expected: 'I need to use the restroom' },
+      { tokens: [{ text: 'Enfermera', speakText: 'Por favor llame a la enfermera', conceptId: 'urgent.nurse', instantSpeak: true }], target: 'en', expected: 'Please get the nurse' },
+      { tokens: [{ text: 'Yo', conceptId: 'core.i' }], target: 'en', expected: 'I' },
+      { tokens: [{ text: 'Cuándo es', conceptId: 'q.when_is' }], target: 'en', expected: 'When is' },
+      { tokens: [{ text: 'Qué hora', conceptId: 'q.what_time' }], target: 'en', expected: 'What time?' },
+      { tokens: [{ text: 'Tengo dolor', conceptId: 'urgent.pain', instantSpeak: true }, { text: 'en la cabeza', conceptId: 'pain.head' }], target: 'en', expected: 'I am in pain in my head' },
+      { tokens: [{ text: 'Subir volumen', conceptId: 'tv.volume_up', instantSpeak: true }], target: 'en', expected: 'Volume up' },
+      { tokens: [{ text: 'Repite', speakText: 'Por favor repite eso', conceptId: 'reply.say_again', instantSpeak: true }], target: 'en', expected: 'Please say that again' },
+      // zh -> en
+      { tokens: [{ text: '洗手间', speakText: '我需要去洗手间', conceptId: 'urgent.restroom', instantSpeak: true }], target: 'en', expected: 'I need to use the restroom' },
+      { tokens: [{ text: '喝水', speakText: '我想喝水', conceptId: 'urgent.water', instantSpeak: true }], target: 'en', expected: 'I need water' },
+      { tokens: [{ text: '我们', conceptId: 'core.we' }], target: 'en', expected: 'We' },
+      { tokens: [{ text: '多久', conceptId: 'q.how_long' }], target: 'en', expected: 'How long?' },
+      { tokens: [{ text: '我很疼', conceptId: 'urgent.pain', instantSpeak: true }, { text: '胸口疼', conceptId: 'pain.chest' }], target: 'en', expected: 'I am in pain in my chest' },
+      { tokens: [{ text: '打开电视', conceptId: 'tv.turn_on', instantSpeak: true }], target: 'en', expected: 'Turn on TV' },
+      { tokens: [{ text: '请再说一遍', conceptId: 'reply.say_again', instantSpeak: true }], target: 'en', expected: 'Please say that again' },
+      // ar -> en
+      { tokens: [{ text: 'الحمّام', speakText: 'أحتاج إلى الذهاب للحمام', conceptId: 'urgent.restroom', instantSpeak: true }], target: 'en', expected: 'I need to use the restroom' },
+      { tokens: [{ text: 'نادِ الطبيب', speakText: 'من فضلك نادِ الطبيب', conceptId: 'urgent.doctor', instantSpeak: true }], target: 'en', expected: 'Please call the doctor' },
+      { tokens: [{ text: 'أنا', conceptId: 'core.i' }], target: 'en', expected: 'I' },
+      { tokens: [{ text: 'أين', conceptId: 'q.where' }], target: 'en', expected: 'Where' },
+      { tokens: [{ text: 'أشعر بألم', conceptId: 'urgent.pain', instantSpeak: true }, { text: 'في المعدة', conceptId: 'pain.stomach' }], target: 'en', expected: 'I am in pain in my stomach' },
+      { tokens: [{ text: 'هدوء', conceptId: 'tv.quiet', instantSpeak: true }], target: 'en', expected: 'Quiet please' },
+      { tokens: [{ text: 'أفهم', conceptId: 'reply.understand', instantSpeak: true }], target: 'en', expected: 'I understand' },
+      // en -> es
+      { tokens: [{ text: 'Restroom', speakText: 'I need to use the restroom', conceptId: 'urgent.restroom', instantSpeak: true }], target: 'es', expected: 'Necesito ir al baño' },
+      { tokens: [{ text: 'I', conceptId: 'core.i' }], target: 'es', expected: 'Yo' },
+      { tokens: [{ text: 'Where is', conceptId: 'q.where_is' }], target: 'es', expected: 'Dónde está' },
+      { tokens: [{ text: 'I am in pain', conceptId: 'urgent.pain', instantSpeak: true }, { text: 'in my back', conceptId: 'pain.back' }], target: 'es', expected: 'Tengo dolor en la espalda' },
+      { tokens: [{ text: 'Turn off TV', conceptId: 'tv.turn_off', instantSpeak: true }], target: 'es', expected: 'Apagar TV' },
+      { tokens: [{ text: 'Thank you', conceptId: 'reply.thank_you', instantSpeak: true }], target: 'es', expected: 'Gracias' },
+      // hmn -> en
+      { tokens: [{ text: 'Chav dej', speakText: 'Kuv xav mus chav dej', conceptId: 'urgent.restroom', instantSpeak: true }], target: 'en', expected: 'I need to use the restroom' },
+      { tokens: [{ text: 'Hu neeg saib mob', speakText: 'Thov hu tus neeg saib mob', conceptId: 'urgent.nurse', instantSpeak: true }], target: 'en', expected: 'Please get the nurse' },
+      { tokens: [{ text: 'Kuv', conceptId: 'core.i' }], target: 'en', expected: 'I' },
+      { tokens: [{ text: 'Thaum twg yog', conceptId: 'q.when_is' }], target: 'en', expected: 'When is' },
+      { tokens: [{ text: 'Ntev npaum li cas', conceptId: 'q.how_long' }], target: 'en', expected: 'How long?' },
+      { tokens: [{ text: 'Kuv mob', conceptId: 'urgent.pain', instantSpeak: true }, { text: 'hauv kuv lub taub hau', conceptId: 'pain.head' }], target: 'en', expected: 'I am in pain in my head' },
+      { tokens: [{ text: 'Qhib TV', conceptId: 'tv.turn_on', instantSpeak: true }], target: 'en', expected: 'Turn on TV' },
+      { tokens: [{ text: 'Hais dua', speakText: 'Thov hais dua ib zaug', conceptId: 'reply.say_again', instantSpeak: true }], target: 'en', expected: 'Please say that again' },
+      // en -> hmn
+      { tokens: [{ text: 'Restroom', speakText: 'I need to use the restroom', conceptId: 'urgent.restroom', instantSpeak: true }], target: 'hmn', expected: 'Kuv xav mus chav dej' },
+      { tokens: [{ text: 'I am in pain', conceptId: 'urgent.pain', instantSpeak: true }, { text: 'in my head', conceptId: 'pain.head' }], target: 'hmn', expected: 'Kuv mob hauv kuv lub taub hau' },
+      { tokens: [{ text: 'Thank you', conceptId: 'reply.thank_you', instantSpeak: true }], target: 'hmn', expected: 'Ua tsaug' },
+      // hy -> en
+      { tokens: [{ text: 'Զուգարան', speakText: 'Ինձ պետք է գնալ զուգարան', conceptId: 'urgent.restroom', instantSpeak: true }], target: 'en', expected: 'I need to use the restroom' },
+      { tokens: [{ text: 'Կանչեք բուժքույրին', speakText: 'Խնդրում եմ կանչեք բուժքույրին', conceptId: 'urgent.nurse', instantSpeak: true }], target: 'en', expected: 'Please get the nurse' },
+      { tokens: [{ text: 'Ես', conceptId: 'core.i' }], target: 'en', expected: 'I' },
+      { tokens: [{ text: 'Ե՞րբ է', conceptId: 'q.when_is' }], target: 'en', expected: 'When is' },
+      { tokens: [{ text: 'Որքա՞ն ժամանակ', conceptId: 'q.how_long' }], target: 'en', expected: 'How long?' },
+      { tokens: [{ text: 'Ես ցավ ունեմ', conceptId: 'urgent.pain', instantSpeak: true }, { text: 'գլխումս', conceptId: 'pain.head' }], target: 'en', expected: 'I am in pain in my head' },
+      { tokens: [{ text: 'Միացրեք հեռուստացույցը', conceptId: 'tv.turn_on', instantSpeak: true }], target: 'en', expected: 'Turn on TV' },
+      { tokens: [{ text: 'Կրկնեք', speakText: 'Խնդրում եմ կրկնեք մեկ անգամ էլ', conceptId: 'reply.say_again', instantSpeak: true }], target: 'en', expected: 'Please say that again' },
+      // en -> hy
+      { tokens: [{ text: 'Restroom', speakText: 'I need to use the restroom', conceptId: 'urgent.restroom', instantSpeak: true }], target: 'hy', expected: 'Ինձ պետք է գնալ զուգարան' },
+      { tokens: [{ text: 'I am in pain', conceptId: 'urgent.pain', instantSpeak: true }, { text: 'in my head', conceptId: 'pain.head' }], target: 'hy', expected: 'Ես ցավ ունեմ գլխումս' },
+      { tokens: [{ text: 'Thank you', conceptId: 'reply.thank_you', instantSpeak: true }], target: 'hy', expected: 'Շնորհակալություն' },
+      // noSpaces (zh/ja) and RTL (ar) formatting
+      { tokens: [{ text: 'I am in pain', conceptId: 'urgent.pain', instantSpeak: true }, { text: 'in my head', conceptId: 'pain.head' }], target: 'zh', expected: '我很疼头疼' },
+      { tokens: [{ text: 'I am in pain', conceptId: 'urgent.pain', instantSpeak: true }, { text: 'in my head', conceptId: 'pain.head' }], target: 'ja', expected: '痛いです頭が痛い' },
+      { tokens: [{ text: 'I am in pain', conceptId: 'urgent.pain', instantSpeak: true }, { text: 'in my stomach', conceptId: 'pain.stomach' }], target: 'ar', expected: 'أشعر بألم في المعدة' },
+    ];
+
+    for (const { tokens, target, expected } of cases) {
+      const result = translateTokens(tokens, target);
+      assert.equal(result.targetLangCode, target);
+      assert.equal(result.hasUntranslated, false, `Expected no untranslated flag for ${JSON.stringify(tokens)} -> ${target}`);
+      assert.equal(result.translatedSentence, expected, `Unexpected translation for ${target}`);
+    }
+  });
+
+  it('supports lossless round-trip translation across all 12 x 12 language pairs for every required conceptId', () => {
+    const codes = SUPPORTED_LANGUAGES.map(l => l.code);
+    for (const cid of REQUIRED_CONCEPT_IDS) {
+      for (const src of codes) {
+        const srcEntry = getConceptTranslation(cid, src);
+        for (const dst of codes) {
+          if (src === dst) continue;
+          const forward = translateTokens(
+            [{ text: srcEntry.text, speakText: srcEntry.speakText, conceptId: cid }],
+            dst,
+          );
+          assert.equal(forward.hasUntranslated, false, `Missing concept ${cid} for ${src} -> ${dst}`);
+          assert.equal(forward.targetLangCode, dst);
+          assert.ok(forward.translatedSentence.length > 0, `Empty translation ${cid} ${src} -> ${dst}`);
+
+          const back = translateTokens(
+            [{ text: forward.translatedSentence, conceptId: cid }],
+            src,
+          );
+          assert.equal(back.hasUntranslated, false, `Round-trip untranslated for ${cid} ${dst} -> ${src}`);
+          const expectedBack = translateTokens(
+            [{ text: srcEntry.text, speakText: srcEntry.speakText, conceptId: cid }],
+            src,
+          );
+          assert.equal(back.translatedSentence, expectedBack.translatedSentence, `Round-trip mismatch for ${cid} ${src} <-> ${dst}`);
+        }
+      }
+    }
+  });
+
+  it('preserves person names verbatim without marking hasUntranslated', () => {
+    assert.deepEqual(
+      translateTokens(
+        [{ text: 'Llamar', conceptId: 'core.call' }, { text: 'Michael', isPerson: true }],
+        'en',
+      ),
+      { translatedSentence: 'Call Michael', hasUntranslated: false, targetLangCode: 'en' },
+    );
+    assert.deepEqual(
+      translateTokens(
+        [{ text: 'Call', conceptId: 'core.call' }, { text: 'Michael', isPerson: true }],
+        'es',
+      ),
+      { translatedSentence: 'Llamar Michael', hasUntranslated: false, targetLangCode: 'es' },
+    );
+    assert.deepEqual(
+      translateTokens(
+        [{ text: 'Call', conceptId: 'core.call' }, { text: 'Pops', isPerson: true }],
+        'zh',
+        { peopleList: ['Pops'] },
+      ),
+      { translatedSentence: '打电话Pops', hasUntranslated: false, targetLangCode: 'zh' },
+    );
+    assert.deepEqual(
+      translateTokens(
+        [{ text: 'Call', conceptId: 'core.call' }, { text: 'Michael', isPerson: true }],
+        'ar',
+      ),
+      { translatedSentence: 'اتصل بـ Michael', hasUntranslated: false, targetLangCode: 'ar' },
+    );
+  });
+
+  it('enforces clinical safety guardrail by passing custom/free-typed/unmapped tokens verbatim with hasUntranslated: true', () => {
+    // Mixed verified + free-typed custom token
+    assert.deepEqual(
+      translateTokens(
+        [{ text: 'Quiero', conceptId: 'core.i_want' }, { text: 'mint tea', isCustom: true }],
+        'en',
+      ),
+      { translatedSentence: 'I want mint tea', hasUntranslated: true, targetLangCode: 'en' },
+    );
+    // Custom flag overrides conceptId — never fake-translate caregiver custom words
+    assert.deepEqual(
+      translateTokens(
+        [{ text: 'Restroom', conceptId: 'urgent.restroom', isCustom: true }],
+        'es',
+      ),
+      { translatedSentence: 'Restroom', hasUntranslated: true, targetLangCode: 'es' },
+    );
+    // Token with no conceptId and not marked isPerson
+    assert.deepEqual(
+      translateTokens(
+        [{ text: 'Call', conceptId: 'core.call' }, { text: 'pharmacy' }],
+        'es',
+      ),
+      { translatedSentence: 'Llamar pharmacy', hasUntranslated: true, targetLangCode: 'es' },
+    );
+    // Plain string tokens
+    assert.deepEqual(
+      translateTokens(['blue blanket'], 'es'),
+      { translatedSentence: 'Blue blanket', hasUntranslated: true, targetLangCode: 'es' },
+    );
+    // Concept absent in target language (core.he missing in hi)
+    assert.deepEqual(
+      translateTokens([{ text: 'He', conceptId: 'core.he' }], 'hi'),
+      { translatedSentence: 'He', hasUntranslated: true, targetLangCode: 'hi' },
+    );
+  });
+
+  it('attaches conceptId and isPerson to getPredictions and getLocalizedPredictions including pain-location follow-ups', () => {
+    // English Pain -> in my head -> translates cleanly to es
+    const enPainNext = getPredictions(['Pain']);
+    const inMyHead = enPainNext.find(p => p.text === 'in my head');
+    assert.equal(inMyHead?.conceptId, 'pain.head');
+    assert.equal(enPainNext.find(p => p.text === 'is bad')?.conceptId, 'pain.bad');
+    assert.equal(enPainNext.find(p => p.text === 'is better')?.conceptId, 'pain.better');
+    assert.equal(enPainNext.find(p => p.text === 'get the nurse')?.conceptId, 'pain.get_nurse');
+    const enPainToEs = translateTokens(
+      [DEFAULT_STARTERS.find(s => s.conceptId === 'urgent.pain'), inMyHead],
+      'es',
+    );
+    assert.deepEqual(enPainToEs, {
+      translatedSentence: 'Tengo dolor en la cabeza',
+      hasUntranslated: false,
+      targetLangCode: 'es',
+    });
+
+    // Spanish Tengo dolor -> en la cabeza -> translates cleanly to en
+    const esPainNext = getLocalizedPredictions(['Tengo dolor'], { lang: 'es' });
+    const enLaCabeza = esPainNext.find(p => p.text === 'en la cabeza');
+    assert.equal(enLaCabeza?.conceptId, 'pain.head');
+    assert.equal(esPainNext.find(p => p.text === 'es fuerte')?.conceptId, 'pain.bad');
+    const esPainToEn = translateTokens(
+      [LANGUAGE_PACKS.es.urgent.find(u => u.conceptId === 'urgent.pain'), enLaCabeza],
+      'en',
+    );
+    assert.deepEqual(esPainToEn, {
+      translatedSentence: 'I am in pain in my head',
+      hasUntranslated: false,
+      targetLangCode: 'en',
+    });
+
+    // Mandarin 我身上疼 -> 胸口疼 -> translates cleanly to en
+    const zhPainNext = getLocalizedPredictions(['我身上疼'], { lang: 'zh' });
+    const chestZh = zhPainNext.find(p => p.text === '胸口疼');
+    assert.equal(chestZh?.conceptId, 'pain.chest');
+    const zhPainToEn = translateTokens(
+      [LANGUAGE_PACKS.zh.urgent.find(u => u.conceptId === 'urgent.pain'), chestZh],
+      'en',
+    );
+    assert.deepEqual(zhPainToEn, {
+      translatedSentence: 'I am in pain in my chest',
+      hasUntranslated: false,
+      targetLangCode: 'en',
+    });
+
+    // Hmong Kuv mob -> hauv kuv lub taub hau -> translates cleanly to en
+    const hmnPainNext = getLocalizedPredictions(['Kuv mob'], { lang: 'hmn' });
+    const headHmn = hmnPainNext.find(p => p.text === 'hauv kuv lub taub hau');
+    assert.equal(headHmn?.conceptId, 'pain.head');
+    assert.equal(hmnPainNext.find(p => p.text === 'mob heev')?.conceptId, 'pain.bad');
+    assert.equal(hmnPainNext.find(p => p.text === 'zoo dua lawm')?.conceptId, 'pain.better');
+    assert.equal(hmnPainNext.find(p => p.text === 'hu neeg saib mob')?.conceptId, 'pain.get_nurse');
+    const hmnPainToEn = translateTokens(
+      [LANGUAGE_PACKS.hmn.urgent.find(u => u.conceptId === 'urgent.pain'), headHmn],
+      'en',
+    );
+    assert.deepEqual(hmnPainToEn, {
+      translatedSentence: 'I am in pain in my head',
+      hasUntranslated: false,
+      targetLangCode: 'en',
+    });
+
+    // Armenian Ես ցավ ունեմ -> գլխումս -> translates cleanly to en
+    const hyPainNext = getLocalizedPredictions(['Ես ցավ ունեմ'], { lang: 'hy' });
+    const headHy = hyPainNext.find(p => p.text === 'գլխումս');
+    assert.equal(headHy?.conceptId, 'pain.head');
+    assert.equal(hyPainNext.find(p => p.text === 'շատ ուժեղ է')?.conceptId, 'pain.bad');
+    assert.equal(hyPainNext.find(p => p.text === 'ավելի լավ է')?.conceptId, 'pain.better');
+    assert.equal(hyPainNext.find(p => p.text === 'կանչեք բուժքույրին')?.conceptId, 'pain.get_nurse');
+    const hyPainToEn = translateTokens(
+      [LANGUAGE_PACKS.hy.urgent.find(u => u.conceptId === 'urgent.pain'), headHy],
+      'en',
+    );
+    assert.deepEqual(hyPainToEn, {
+      translatedSentence: 'I am in pain in my head',
+      hasUntranslated: false,
+      targetLangCode: 'en',
+    });
+
+    // Person names in predictions carry isPerson: true and NO conceptId
+    const callEn = getPredictions(['Call']);
+    const michaelEn = callEn.find(p => p.text === 'Michael');
+    assert.equal(michaelEn?.isPerson, true);
+    assert.equal(michaelEn?.conceptId, undefined);
+    assert.deepEqual(
+      translateTokens([DEFAULT_STARTERS.find(s => s.conceptId === 'core.call'), michaelEn], 'es'),
+      { translatedSentence: 'Llamar Michael', hasUntranslated: false, targetLangCode: 'es' },
+    );
+
+    // Custom rule entries never receive conceptId
+    const customPreds = getPredictions(['I'], { customRules: { i: ['water'] } });
+    assert.equal(customPreds[0].source, 'custom');
+    assert.equal(customPreds[0].conceptId, undefined);
+  });
+
+  it('keeps FRAGMENT_CONCEPTS unique and non-empty across all 12 languages', () => {
+    const fragmentIds = Object.keys(FRAGMENT_CONCEPTS);
+    assert.ok(fragmentIds.length >= 9);
+    for (const { code } of SUPPORTED_LANGUAGES) {
+      const seen = new Set();
+      for (const cid of fragmentIds) {
+        const val = String(FRAGMENT_CONCEPTS[cid][code] || '').trim();
+        assert.ok(val.length > 0, `Empty fragment translation for ${code}:${cid}`);
+        const norm = val.toLowerCase();
+        assert.ok(!seen.has(norm), `Duplicate fragment text "${val}" in ${code}`);
+        seen.add(norm);
+        const entry = getConceptTranslation(cid, code);
+        assert.deepEqual(entry, { text: val, speakText: val });
+      }
+    }
+  });
+
+  it('never tags prediction fragments with standalone urgent.* or full-sentence concepts across all 12 languages', () => {
+    const bannedPredictionConcepts = new Set([
+      'reply.wait',
+      'reply.say_again',
+      'reply.not_now',
+      'reply.okay',
+      'reply.frustrated',
+      'reply.understand',
+      'reply.what_up_doc',
+      'tv.quiet',
+    ]);
+    for (const { code } of SUPPORTED_LANGUAGES) {
+      const boards = getLocalizedBoards(code);
+      const seen = new Set();
+      for (const bid of ['starters', 'statements', 'questions', 'urgent', 'people', 'tv', 'replies']) {
+        for (const starter of boards[bid].items) {
+          if (seen.has(starter.text)) continue;
+          seen.add(starter.text);
+          const preds = getLocalizedPredictions([starter.text], { lang: code });
+          for (const pred of preds) {
+            if (!pred.conceptId) continue;
+            assert.ok(
+              !pred.conceptId.startsWith('urgent.'),
+              `Prediction "${pred.text}" after "${starter.text}" (${code}) leaked urgent concept "${pred.conceptId}"`,
+            );
+            assert.ok(
+              !bannedPredictionConcepts.has(pred.conceptId),
+              `Prediction "${pred.text}" after "${starter.text}" (${code}) leaked standalone concept "${pred.conceptId}"`,
+            );
+          }
+        }
+      }
+    }
+
+    // Standalone urgent board buttons still keep their urgent.* conceptId and full-sentence translation
+    const esRestroom = getLocalizedBoards('es').urgent.items.find(u => u.conceptId === 'urgent.restroom');
+    assert.deepEqual(translateTokens([esRestroom], 'en'), {
+      translatedSentence: 'I need to use the restroom',
+      hasUntranslated: false,
+      targetLangCode: 'en',
+    });
+    const dePillow = getLocalizedBoards('de').urgent.items.find(u => u.conceptId === 'urgent.pillow');
+    assert.deepEqual(translateTokens([dePillow], 'en'), {
+      translatedSentence: 'Please adjust my pillow',
+      hasUntranslated: false,
+      targetLangCode: 'en',
+    });
+  });
+
+  it('translates multi-tap predictions from getLocalizedPredictions after core.i_need and core.i_want accurately in all 12 languages', () => {
+    const cases = [
+      // en -> es
+      { lang: 'en', target: 'es', starterCid: 'core.i_need', predText: 'water',       expected: 'Necesito agua',        hasUntranslated: false },
+      { lang: 'en', target: 'es', starterCid: 'core.i_need', predText: 'medicine',    expected: 'Necesito medicina',    hasUntranslated: false },
+      { lang: 'en', target: 'es', starterCid: 'core.i_need', predText: 'help',        expected: 'Necesito ayuda',       hasUntranslated: false },
+      { lang: 'en', target: 'es', starterCid: 'core.i_need', predText: 'to sit up',   expected: 'Necesito sentarme',    hasUntranslated: false },
+      { lang: 'en', target: 'es', starterCid: 'core.i_need', predText: 'to lie down', expected: 'Necesito acostarme',   hasUntranslated: false },
+      { lang: 'en', target: 'es', starterCid: 'core.i_want', predText: 'water',       expected: 'Quiero agua',          hasUntranslated: false },
+      // es -> en
+      { lang: 'es', target: 'en', starterCid: 'core.i_need', predText: 'agua',        expected: 'I need water',         hasUntranslated: false },
+      { lang: 'es', target: 'en', starterCid: 'core.i_need', predText: 'medicina',    expected: 'I need medicine',      hasUntranslated: false },
+      { lang: 'es', target: 'en', starterCid: 'core.i_need', predText: 'ayuda',       expected: 'I need help',          hasUntranslated: false },
+      { lang: 'es', target: 'en', starterCid: 'core.i_need', predText: 'sentarme',    expected: 'I need to sit up',     hasUntranslated: false },
+      { lang: 'es', target: 'en', starterCid: 'core.i_need', predText: 'acostarme',   expected: 'I need to lie down',   hasUntranslated: false },
+      { lang: 'es', target: 'en', starterCid: 'core.i_want', predText: 'agua',        expected: 'I want water',         hasUntranslated: false },
+      // zh -> en
+      { lang: 'zh', target: 'en', starterCid: 'core.i_need', predText: '喝水',        expected: 'I need to drink water', hasUntranslated: false },
+      { lang: 'zh', target: 'en', starterCid: 'core.i_need', predText: '帮助',        expected: 'I need help',           hasUntranslated: false },
+      { lang: 'zh', target: 'en', starterCid: 'core.i_need', predText: '坐起来',      expected: 'I need to sit up',      hasUntranslated: false },
+      { lang: 'zh', target: 'en', starterCid: 'core.i_need', predText: '躺下',        expected: 'I need to lie down',    hasUntranslated: false },
+      { lang: 'zh', target: 'en', starterCid: 'core.i_want', predText: '喝水',        expected: 'I want to drink water', hasUntranslated: false },
+      // hi -> en
+      { lang: 'hi', target: 'en', starterCid: 'core.i_need', predText: 'पानी',        expected: 'I need water',          hasUntranslated: false },
+      { lang: 'hi', target: 'en', starterCid: 'core.i_need', predText: 'बाथरूम',      expected: 'I need restroom',       hasUntranslated: false },
+      { lang: 'hi', target: 'en', starterCid: 'core.i_need', predText: 'दवाई',        expected: 'I need medicine',       hasUntranslated: false },
+      { lang: 'hi', target: 'en', starterCid: 'core.i_need', predText: 'मदद',         expected: 'I need help',           hasUntranslated: false },
+      { lang: 'hi', target: 'en', starterCid: 'core.i_need', predText: 'तकिया',       expected: 'I need pillow',         hasUntranslated: false },
+      { lang: 'hi', target: 'en', starterCid: 'core.i_want', predText: 'पानी पीना',   expected: 'I want to drink water', hasUntranslated: false },
+      { lang: 'hi', target: 'en', starterCid: 'core.i_want', predText: 'बैठना',       expected: 'I want to sit up',      hasUntranslated: false },
+      { lang: 'hi', target: 'en', starterCid: 'core.i_want', predText: 'लेटना',       expected: 'I want to lie down',    hasUntranslated: false },
+      // ar -> en
+      { lang: 'ar', target: 'en', starterCid: 'core.i_need', predText: 'ماء',         expected: 'I need water',          hasUntranslated: false },
+      { lang: 'ar', target: 'en', starterCid: 'core.i_need', predText: 'الحمّام',     expected: 'I need restroom',       hasUntranslated: false },
+      { lang: 'ar', target: 'en', starterCid: 'core.i_need', predText: 'دواء',        expected: 'I need medicine',       hasUntranslated: false },
+      { lang: 'ar', target: 'en', starterCid: 'core.i_need', predText: 'مساعدة',      expected: 'I need help',           hasUntranslated: false },
+      { lang: 'ar', target: 'en', starterCid: 'core.i_need', predText: 'الجلوس',      expected: 'I need to sit up',      hasUntranslated: false },
+      { lang: 'ar', target: 'en', starterCid: 'core.i_need', predText: 'الاستلقاء',   expected: 'I need to lie down',    hasUntranslated: false },
+      { lang: 'ar', target: 'en', starterCid: 'core.i_want', predText: 'ماء',         expected: 'I want water',          hasUntranslated: false },
+      // fr -> en (unverified prepositional fragments pass through honestly with hasUntranslated: true)
+      { lang: 'fr', target: 'en', starterCid: 'core.i_need', predText: 'd’eau',       expected: 'I need d’eau',          hasUntranslated: true },
+      { lang: 'fr', target: 'en', starterCid: 'core.i_want', predText: "de l'eau",    expected: "I want de l'eau",       hasUntranslated: true },
+      // pt -> en
+      { lang: 'pt', target: 'en', starterCid: 'core.i_need', predText: 'sentar',      expected: 'I need to sit up',      hasUntranslated: false },
+      { lang: 'pt', target: 'en', starterCid: 'core.i_need', predText: 'deitar',      expected: 'I need to lie down',    hasUntranslated: false },
+      { lang: 'pt', target: 'en', starterCid: 'core.i_want', predText: 'água',        expected: 'I want water',          hasUntranslated: false },
+      // de -> en
+      { lang: 'de', target: 'en', starterCid: 'core.i_need', predText: 'Wasser',      expected: 'I need water',          hasUntranslated: false },
+      { lang: 'de', target: 'en', starterCid: 'core.i_need', predText: 'Medikamente', expected: 'I need medicine',       hasUntranslated: false },
+      { lang: 'de', target: 'en', starterCid: 'core.i_need', predText: 'Kissen',      expected: 'I need pillow',         hasUntranslated: false },
+      { lang: 'de', target: 'en', starterCid: 'core.i_need', predText: 'Hilfe',       expected: 'I need help',           hasUntranslated: false },
+      { lang: 'de', target: 'en', starterCid: 'core.i_want', predText: 'Wasser',      expected: 'I want water',          hasUntranslated: false },
+      { lang: 'de', target: 'en', starterCid: 'core.i_want', predText: 'aufsetzen',   expected: 'I want to sit up',      hasUntranslated: false },
+      { lang: 'de', target: 'en', starterCid: 'core.i_want', predText: 'hinlegen',    expected: 'I want to lie down',    hasUntranslated: false },
+      // ja -> en (including untagged whole-phrase candidates)
+      { lang: 'ja', target: 'en', starterCid: 'core.i_need', predText: 'もう一度',    expected: 'I need もう一度',       hasUntranslated: true },
+      { lang: 'ja', target: 'en', starterCid: 'core.i_need', predText: '待って',      expected: 'I need 待って',         hasUntranslated: true },
+      { lang: 'ja', target: 'en', starterCid: 'core.i_need', predText: '大丈夫',      expected: 'I need 大丈夫',         hasUntranslated: true },
+      { lang: 'ja', target: 'en', starterCid: 'core.i_want', predText: 'お水',        expected: 'I want water',          hasUntranslated: false },
+      { lang: 'ja', target: 'en', starterCid: 'core.i_want', predText: 'お薬',        expected: 'I want medicine',       hasUntranslated: false },
+      { lang: 'ja', target: 'en', starterCid: 'core.i_want', predText: '枕',          expected: 'I want pillow',         hasUntranslated: false },
+      { lang: 'ja', target: 'en', starterCid: 'core.i_want', predText: '助け',        expected: 'I want help',           hasUntranslated: false },
+      // ko -> en
+      { lang: 'ko', target: 'en', starterCid: 'core.i_need', predText: '화장실',      expected: 'I need restroom',       hasUntranslated: false },
+      { lang: 'ko', target: 'en', starterCid: 'core.i_need', predText: '물',          expected: 'I need water',          hasUntranslated: false },
+      { lang: 'ko', target: 'en', starterCid: 'core.i_need', predText: '약',          expected: 'I need medicine',       hasUntranslated: false },
+      { lang: 'ko', target: 'en', starterCid: 'core.i_need', predText: '도움',        expected: 'I need help',           hasUntranslated: false },
+      { lang: 'ko', target: 'en', starterCid: 'core.i_need', predText: '베개',        expected: 'I need pillow',         hasUntranslated: false },
+      { lang: 'ko', target: 'en', starterCid: 'core.i_want', predText: '물',          expected: 'I want water',          hasUntranslated: false },
+      // hmn -> en
+      { lang: 'hmn', target: 'en', starterCid: 'core.i_need', predText: 'dej',       expected: 'I need water',          hasUntranslated: false },
+      { lang: 'hmn', target: 'en', starterCid: 'core.i_need', predText: 'chav dej',  expected: 'I need restroom',       hasUntranslated: false },
+      { lang: 'hmn', target: 'en', starterCid: 'core.i_need', predText: 'tshuaj',    expected: 'I need medicine',       hasUntranslated: false },
+      { lang: 'hmn', target: 'en', starterCid: 'core.i_need', predText: 'kev pab',   expected: 'I need help',           hasUntranslated: false },
+      { lang: 'hmn', target: 'en', starterCid: 'core.i_need', predText: 'hauv ncoo', expected: 'I need pillow',         hasUntranslated: false },
+      { lang: 'hmn', target: 'en', starterCid: 'core.i_want', predText: 'haus dej',  expected: 'I want to drink water', hasUntranslated: false },
+      { lang: 'hmn', target: 'en', starterCid: 'core.i_want', predText: 'zaum',      expected: 'I want to sit up',      hasUntranslated: false },
+      { lang: 'hmn', target: 'en', starterCid: 'core.i_want', predText: 'pw',        expected: 'I want to lie down',    hasUntranslated: false },
+      // hy -> en
+      { lang: 'hy', target: 'en', starterCid: 'core.i_need', predText: 'ջուր',       expected: 'I need water',          hasUntranslated: false },
+      { lang: 'hy', target: 'en', starterCid: 'core.i_need', predText: 'զուգարան',   expected: 'I need restroom',       hasUntranslated: false },
+      { lang: 'hy', target: 'en', starterCid: 'core.i_need', predText: 'դեղ',        expected: 'I need medicine',       hasUntranslated: false },
+      { lang: 'hy', target: 'en', starterCid: 'core.i_need', predText: 'օգնություն', expected: 'I need help',           hasUntranslated: false },
+      { lang: 'hy', target: 'en', starterCid: 'core.i_need', predText: 'բարձ',       expected: 'I need pillow',         hasUntranslated: false },
+      { lang: 'hy', target: 'en', starterCid: 'core.i_want', predText: 'ջուր խմել',  expected: 'I want to drink water', hasUntranslated: false },
+      { lang: 'hy', target: 'en', starterCid: 'core.i_want', predText: 'նստել',      expected: 'I want to sit up',      hasUntranslated: false },
+      { lang: 'hy', target: 'en', starterCid: 'core.i_want', predText: 'պառկել',     expected: 'I want to lie down',    hasUntranslated: false },
+    ];
+
+    // Confirm all 12 languages are covered by both starter assertions
+    const coveredLangs = new Set(cases.map(c => c.lang));
+    assert.equal(coveredLangs.size, 12);
+    for (const { code } of SUPPORTED_LANGUAGES) {
+      assert.ok(cases.some(c => c.lang === code && c.starterCid === 'core.i_need'), `Missing core.i_need test for ${code}`);
+      assert.ok(cases.some(c => c.lang === code && c.starterCid === 'core.i_want'), `Missing core.i_want test for ${code}`);
+    }
+
+    for (const { lang, target, starterCid, predText, expected, hasUntranslated } of cases) {
+      const starter = getLocalizedBoards(lang).statements.items.find(i => i.conceptId === starterCid);
+      assert.ok(starter, `Missing ${starterCid} in ${lang}`);
+      const pred = getLocalizedPredictions([starter.text], { lang }).find(p => p.text === predText);
+      assert.ok(pred, `Missing prediction "${predText}" after "${starter.text}" in ${lang}`);
+      const result = translateTokens([starter, pred], target);
+      assert.deepEqual(
+        result,
+        { translatedSentence: expected, hasUntranslated, targetLangCode: target },
+        `Wrong multi-tap translation for ${lang}->${target}: "${starter.text}" + "${predText}"`,
+      );
+    }
+  });
+});
+
+describe('Declarative vs Interrogative Rules, Object-Pronoun Guards, Duplicates & Context Labels', () => {
+  it('prevents question-inversion collisions on all declarative Subject + Copula pairs', () => {
+    const invertedQuestionLeaks = new Set([
+      'you', 'we', 'they', 'i', 'he', 'she', 'it', 'the',
+      'you okay', 'you coming', 'you staying', 'you leaving',
+      'we ready', 'we leaving', 'they coming', 'they okay',
+      'my glasses here', 'there visitors', 'the doctor here', 'the nurse coming',
+    ]);
+    const copulaPairs = [
+      { tokens: ['You', 'are'], mustInclude: ['going to', 'the best', 'okay', 'right'] },
+      { tokens: ['We', 'are'], mustInclude: ['waiting', 'going to', 'ready', 'here'] },
+      { tokens: ['They', 'are'], mustInclude: ['coming', 'here', 'late', 'okay'] },
+      { tokens: ['He', 'is'], mustInclude: ['coming', 'here', 'okay', 'late'] },
+      { tokens: ['She', 'is'], mustInclude: ['coming', 'here', 'okay', 'late'] },
+      { tokens: ['It', 'is'], mustInclude: ['good', 'bad', 'cold', 'hot'] },
+      { tokens: ['That', 'is'], mustInclude: ['good', 'fine', 'right', 'okay'] },
+      { tokens: ['This', 'is'], mustInclude: ['good', 'fine', 'better', 'okay'] },
+      { tokens: ['I', 'am'], mustInclude: ['okay', 'tired', 'cold', 'in pain'] },
+      { tokens: ['I', 'was'], mustInclude: ['sleeping', 'waiting', 'tired', 'okay'] },
+      { tokens: ['You', 'were'], mustInclude: ['right', 'here', 'late', 'okay'] },
+      { tokens: ['We', 'were'], mustInclude: ['waiting', 'watching', 'ready', 'here'] },
+      { tokens: ['They', 'were'], mustInclude: ['here', 'late', 'nice', 'waiting'] },
+      { tokens: ['This', 'was'], mustInclude: ['good', 'nice', 'helpful', 'okay'] },
+      { tokens: ['Dad', 'is'], mustInclude: ['coming', 'here', 'okay', 'late'] },
+      { tokens: ['Mom', 'is'], mustInclude: ['coming', 'here', 'okay', 'late'] },
+      { tokens: ['Pops', 'is'], opts: { peopleList: ['Pops', 'Dad'] }, mustInclude: ['okay', 'here', 'ready', 'coming'] },
+      { tokens: ['Pops', 'was'], opts: { peopleList: ['Pops', 'Dad'] }, mustInclude: ['here', 'okay', 'tired', 'fine'] },
+      { tokens: ['The', 'doctor', 'is'], mustInclude: ['coming', 'here', 'back', 'late'] },
+      { tokens: ['The', 'nurse', 'is'], mustInclude: ['coming', 'here', 'back', 'late'] },
+      { tokens: ['The', 'therapist', 'is'], mustInclude: ['okay', 'here', 'ready', 'coming'] },
+      { tokens: ['The', 'results', 'are'], mustInclude: ['back', 'ready', 'good', 'fine'] },
+      { tokens: ['There', 'is'], mustInclude: ['a problem', 'pain', 'water', 'time'] },
+      { tokens: ['There', 'are'], mustInclude: ['visitors', 'messages', 'questions', 'results'] },
+    ];
+
+    for (const { tokens, opts = {}, mustInclude } of copulaPairs) {
+      const preds = getPredictions(tokens, opts);
+      assert.equal(preds.length, 24, `Expected 24 predictions for ${JSON.stringify(tokens)}`);
+      assert.ok(
+        preds.every(p => p.source !== 'fallback'),
+        `Unexpected fallback after declarative ${JSON.stringify(tokens)}: ${JSON.stringify(preds.filter(p => p.source === 'fallback'))}`,
+      );
+      const texts = preds.map(p => p.text);
+      const norms = texts.map(t => t.toLowerCase());
+      assert.equal(new Set(norms).size, 24, `Duplicate tiles for ${JSON.stringify(tokens)}`);
+      for (const norm of norms) {
+        assert.ok(
+          !invertedQuestionLeaks.has(norm),
+          `Inverted question tile "${norm}" leaked into declarative ${JSON.stringify(tokens)}: ${JSON.stringify(texts)}`,
+        );
+      }
+      for (const expected of mustInclude) {
+        assert.ok(texts.includes(expected), `Missing "${expected}" in ${JSON.stringify(tokens)} -> ${JSON.stringify(texts)}`);
+      }
+    }
+  });
+
+  it('routes all declarative Subject + Modal, Have, and Do pairs cleanly without question-inversion rules', () => {
+    const bareSubjects = new Set(['i', 'you', 'we', 'they', 'he', 'she', 'the', 'you get nurse', 'you help me', 'you know']);
+    const declPairs = [
+      ['I', 'can'], ['You', 'can'], ['We', 'can'], ['They', 'can'], ['He', 'can'], ['She', 'can'], ['It', 'can'],
+      ['I', 'could'], ['You', 'could'], ['We', 'could'], ['They', 'could'], ['He', 'could'], ['She', 'could'], ['It', 'could'],
+      ['I', 'will'], ['You', 'will'], ['We', 'will'], ['They', 'will'], ['He', 'will'], ['She', 'will'], ['It', 'will'],
+      ['I', 'would'], ['You', 'would'], ['We', 'would'], ['They', 'would'], ['He', 'would'], ['She', 'would'], ['It', 'would'],
+      ['I', 'should'], ['You', 'should'], ['We', 'should'], ['They', 'should'], ['He', 'should'], ['She', 'should'], ['It', 'should'],
+      ['I', 'have'], ['You', 'have'], ['We', 'have'], ['They', 'have'], ['He', 'has'], ['She', 'has'], ['It', 'has'],
+      ['I', 'had'], ['You', 'had'], ['We', 'had'], ['They', 'had'], ['He', 'had'], ['She', 'had'], ['It', 'had'],
+      ['I', 'do'], ['You', 'do'], ['We', 'do'], ['They', 'do'], ['He', 'does'], ['She', 'does'], ['It', 'does'],
+      ['I', 'did'], ['You', 'did'], ['We', 'did'], ['They', 'did'], ['He', 'did'], ['She', 'did'], ['It', 'did'],
+      ['Dad', 'can'], ['The', 'doctor', 'will'], ['The', 'nurse', 'should'], ['The', 'medicine', 'does'],
+      ['Pops', 'can'], ['Aunt', 'Bea', 'will'], ['They', 'must'], ['Tomorrow', 'should'],
+    ];
+    const opts = { peopleList: ['Pops', 'Aunt Bea', 'Dad'] };
+
+    for (const tokens of declPairs) {
+      const preds = getPredictions(tokens, opts);
+      assert.equal(preds.length, 24, `Expected 24 predictions for ${JSON.stringify(tokens)}`);
+      assert.ok(
+        preds.every(p => p.source !== 'fallback'),
+        `Unexpected fallback after ${JSON.stringify(tokens)}: ${JSON.stringify(preds.filter(p => p.source === 'fallback'))}`,
+      );
+      const norms = preds.map(p => p.text.toLowerCase());
+      assert.equal(new Set(norms).size, 24, `Duplicate tiles for ${JSON.stringify(tokens)}`);
+      for (const bad of bareSubjects) {
+        assert.ok(!norms.includes(bad), `Question-inversion subject "${bad}" leaked into declarative ${JSON.stringify(tokens)}: ${JSON.stringify(norms)}`);
+      }
+    }
+
+    // Subject-specific agreement sanity for "do" complements
+    assert.ok(!getPredictions(['I', 'do']).map(p => p.text).includes('their best'));
+    assert.ok(!getPredictions(['You', 'do']).map(p => p.text).includes('my best'));
+  });
+
+  it('keeps clause-start and WH+aux inverted auxiliary questions working properly', () => {
+    const auxStarters = [
+      'are', 'is', 'am', 'was', 'were',
+      'can', 'could', 'will', 'would', 'should',
+      'do', 'does', 'did',
+      'have', 'has', 'had',
+    ];
+    for (const aux of auxStarters) {
+      const preds = getPredictions([aux]);
+      assert.equal(preds.length, 24, `Expected 24 predictions for clause-start "${aux}"`);
+      assert.ok(
+        preds.every(p => p.source !== 'fallback'),
+        `Clause-start "${aux}" must not fall back to NATURAL_ENDINGS`,
+      );
+    }
+
+    // Explicit interrogative checks
+    assert.ok(getPredictions(['Are']).map(p => p.text).includes('you'));
+    assert.ok(getPredictions(['Is']).map(p => p.text).includes('it'));
+    assert.ok(getPredictions(['Am']).map(p => p.text).includes('I'));
+    assert.ok(getPredictions(['When', 'will']).map(p => p.text).includes('I'));
+    assert.ok(getPredictions(['When', 'might']).map(p => p.text).includes('I'));
+    assert.ok(getPredictions(['What', 'time', 'will']).map(p => p.text).includes('the'));
+    assert.ok(getPredictions(['How', 'long', 'is']).map(p => p.text).includes('it'));
+    assert.ok(getPredictions(['Can', 'he']).map(p => p.text).includes('come'));
+  });
+
+  it('guards object-position pronouns from matching 1-word subject-starter rules', () => {
+    const bannedVerbStarters = new Set(['are', 'is', 'am', 'was', 'were', 'can', 'could', 'will', 'would', 'should', 'did', 'does', 'need to', 'have to']);
+    const objectCases = [
+      ['I', 'want', 'to', 'tell', 'you'],
+      ['Can', 'you', 'help', 'me'],
+      ['Please', 'call', 'you'],
+      ['Please', 'ask', 'him'],
+      ['Please', 'ask', 'her'],
+      ['Please', 'tell', 'them'],
+      ['Please', 'tell', 'us'],
+      ['Come', 'with', 'me'],
+      ['Wait', 'for', 'us'],
+      ['Talk', 'to', 'you'],
+      ['I', 'love', 'you'],
+      ['I', 'miss', 'you'],
+      ['I', 'want', 'to', 'see', 'them'],
+      ['Thank', 'you'],
+      ['I', 'need', 'you'],
+    ];
+
+    for (const tokens of objectCases) {
+      const preds = getPredictions(tokens);
+      assert.equal(preds.length, 24, `Expected 24 predictions for ${JSON.stringify(tokens)}`);
+      const norms = preds.map(p => p.text.toLowerCase());
+      for (const bad of bannedVerbStarters) {
+        assert.ok(
+          !norms.includes(bad),
+          `Object pronoun ${JSON.stringify(tokens)} matched subject-starter verb "${bad}": ${JSON.stringify(norms)}`,
+        );
+      }
+      assert.ok(
+        preds.every(p => p.source !== 'fallback'),
+        `Unexpected fallback after object pronoun ${JSON.stringify(tokens)}`,
+      );
+    }
+  });
+
+  it('filters adjacent duplicate-word suggestions across all built-in rules', () => {
+    const cases = [
+      ['I', 'want', 'to'],
+      ['I', 'want', 'to', 'go', 'to'],
+      ['the'],
+      ['When', 'will', 'the'],
+      ['You'],
+      ['You', 'are'],
+      ['When', 'is'],
+      ['I'],
+      ['a'],
+      ['in'],
+    ];
+
+    for (const tokens of cases) {
+      const words = tokens.join(' ').trim().toLowerCase().split(/\s+/);
+      const lastWord = words[words.length - 1];
+      const preds = getPredictions(tokens);
+      for (const pred of preds) {
+        const firstCandWord = pred.text.trim().toLowerCase().split(/\s+/)[0];
+        assert.notEqual(
+          firstCandWord,
+          lastWord,
+          `Adjacent duplicate "${lastWord} ${firstCandWord}" offered for ${JSON.stringify(tokens)} via tile "${pred.text}"`,
+        );
+      }
+    }
+  });
+
+  it('exports accurate getPredictionContextLabel matching multi-word phrases and grammar contexts', () => {
+    assert.equal(getPredictionContextLabel([]), '');
+    assert.equal(getPredictionContextLabel(['are']), 'are');
+    assert.equal(getPredictionContextLabel(['You', 'are']), 'You are');
+    assert.equal(getPredictionContextLabel(['We', 'are']), 'We are');
+    assert.equal(getPredictionContextLabel(['When', 'will', 'I']), 'When will I');
+    assert.equal(getPredictionContextLabel(['When', 'will', 'the', 'doctor']), 'When will the doctor');
+    assert.equal(getPredictionContextLabel(['What', 'did', 'the']), 'What did the');
+    assert.equal(getPredictionContextLabel(['What', 'time', 'will']), 'What time will');
+    assert.equal(getPredictionContextLabel(['When', 'might']), 'When might');
+    assert.equal(getPredictionContextLabel(['I', 'want', 'to', 'tell', 'you']), 'tell you');
+    assert.equal(getPredictionContextLabel(['Can', 'you', 'help', 'me']), 'Can you help me');
+    assert.equal(getPredictionContextLabel(['Please', 'ask', 'him']), 'ask him');
+    assert.equal(getPredictionContextLabel(['Come', 'with', 'me']), 'with me');
+    assert.equal(getPredictionContextLabel(['Pops', 'is'], { peopleList: ['Pops', 'Dad'] }), 'Pops is');
+    assert.equal(getPredictionContextLabel(['The', 'therapist', 'is']), 'The therapist is');
+    assert.equal(getPredictionContextLabel(['They', 'must']), 'They must');
+    assert.equal(getPredictionContextLabel(['I', 'want', 'to', 'call']), 'to call');
+    assert.equal(getPredictionContextLabel(['You', 'are'], { customRules: { 'you are': ['wonderful'] } }), 'You are');
+    assert.equal(getPredictionContextLabel(['Yo', 'necesito'], { lang: 'es' }), 'necesito');
+  });
+
+  it('supports smooth 4-to-5 word declarative and interrogative target completions', () => {
+    const assertChain = (steps, expectedSentence) => {
+      const built = [];
+      for (let i = 0; i < steps.length; i++) {
+        if (i > 0) {
+          const preds = getPredictions(built).map(p => p.text.toLowerCase());
+          assert.ok(
+            preds.includes(steps[i].toLowerCase()),
+            `Chain broken at ${JSON.stringify(built)} -> expected "${steps[i]}", got ${JSON.stringify(preds)}`,
+          );
+        }
+        built.push(steps[i]);
+      }
+      assert.equal(formatSentence(built), expectedSentence);
+    };
+
+    assertChain(['You', 'are', 'going to', 'be okay'], 'You are going to be okay');
+    assertChain(['You', 'are', 'the best', 'thank you'], 'You are the best thank you');
+    assertChain(['We', 'are', 'waiting', 'for the doctor'], 'We are waiting for the doctor');
+    assertChain(['She', 'is', 'coming', 'back', 'soon'], 'She is coming back soon');
+    assertChain(['When', 'will', 'I', 'go home', 'from here'], 'When will I go home from here?');
+    assertChain(['When', 'will', 'the', 'doctor', 'come'], 'When will the doctor come?');
+    assertChain(['Can', 'you', 'help me', 'sit up', 'please'], 'Can you help me sit up please?');
+    assertChain(['I', 'want', 'to', 'call', 'Dad', 'tonight'], 'I want to call Dad tonight');
+    assertChain(['What', 'did', 'the', 'doctor say'], 'What did the doctor say?');
+  });
+});
+
+describe('Deterministic 7-Board Chain Audit Gate & Adult 4-to-5 Word Target Chains', () => {
+  it('passes the full deterministic 4-to-5 word chain anomaly gate with zero anomalies', () => {
+    const auditResult = generateAuditChains();
+    assert.ok(auditResult.stats.uniqueStarters >= 90, `Expected >= 90 unique starters, got ${auditResult.stats.uniqueStarters}`);
+    assert.ok(auditResult.stats.totalChains >= 800, `Expected >= 800 generated chains, got ${auditResult.stats.totalChains}`);
+    assert.equal(auditResult.boards.length, 7);
+
+    const anomalies = auditChainAnomalies(auditResult);
+    assert.deepEqual(
+      anomalies,
+      [],
+      `Expected 0 anomalies, found ${anomalies.length}: ${JSON.stringify(anomalies.slice(0, 10), null, 2)}`,
+    );
+  });
+
+  it('supports every exact target 4-to-5 word adult conversational chain', () => {
+    for (const target of TARGET_ADULT_CHAINS) {
+      const built = [target.steps[0]];
+      for (let i = 1; i < target.steps.length; i++) {
+        const preds = getPredictions(built).map(p => p.text.toLowerCase());
+        assert.ok(
+          preds.includes(target.steps[i].toLowerCase()),
+          `Target chain broken at ${JSON.stringify(built)} -> expected "${target.steps[i]}", got ${JSON.stringify(preds)}`,
+        );
+        built.push(target.steps[i]);
+      }
+      assert.equal(formatSentence(built), target.expected);
+    }
+  });
+
+  it('disambiguates WH+be+pronoun/demonstrative questions and verb+person object follow-ups', () => {
+    assert.equal(getPredictionContextLabel(['What', 'are', 'you']), 'What are you');
+    assert.ok(getPredictions(['What', 'are', 'you']).map(p => p.text).includes('doing'));
+    assert.equal(getPredictionContextLabel(['What', 'is', 'that']), 'What is that');
+    assert.ok(getPredictions(['What', 'is', 'that']).map(p => p.text).includes('noise'));
+    assert.equal(getPredictionContextLabel(['What', 'time', 'is', 'it']), 'What time is it');
+    assert.ok(getPredictions(['What', 'time', 'is', 'it']).map(p => p.text).includes('right now'));
+    assert.equal(getPredictionContextLabel(["Let's", 'watch', 'TV']), 'watch TV');
+    assert.ok(!getPredictions(["Let's", 'watch', 'TV']).map(p => p.text).includes('off'));
+
+    for (const phrase of [['Please', 'tell', 'Dad'], ['Call', 'Dad'], ['Check on', 'Dad'], ['Ask', 'Dad']]) {
+      const preds = getPredictions(phrase).map(p => p.text.toLowerCase());
+      assert.ok(!preds.includes('called'), `Object-position ${JSON.stringify(phrase)} must not offer "called"`);
+      assert.ok(!preds.includes('is coming'), `Object-position ${JSON.stringify(phrase)} must not offer "is coming"`);
+    }
+
+    assert.equal(formatSentence(['Why', 'did', 'you', 'check on']), 'Why did you check on');
+    assert.equal(formatSentence(['Did', 'you', 'check on']), 'Did you check on');
+    assert.equal(formatSentence(['Did', 'the', 'doctor', 'come by']), 'Did the doctor come by?');
+  });
+
+  it('includes object pronouns after tell, ask, and call while keeping active people first', () => {
+    const afterTell = getPredictions(['I', 'want', 'to', 'tell']).map(p => p.text);
+    assert.equal(afterTell[0], 'Dad');
+    for (const p of ['you', 'him', 'her', 'them', 'us', 'me', 'everyone']) {
+      assert.ok(afterTell.includes(p), `Missing "${p}" after I -> want -> to -> tell`);
+    }
+    const exactYou = getPredictions(['I', 'want', 'to', 'tell']).find(p => p.text === 'you');
+    assert.equal(exactYou?.source, 'rule');
+    assert.equal(getPredictionContextLabel(['I', 'want', 'to', 'tell', 'you']), 'tell you');
+    assert.equal(formatSentence(['I', 'want', 'to', 'tell', 'you', 'something']), 'I want to tell you something');
+
+    const afterTellEveryone = getPredictions(['I', 'want', 'to', 'tell', 'everyone']);
+    assert.ok(afterTellEveryone.slice(0, 12).every(p => p.source === 'rule'));
+
+    const afterAsk = getPredictions(['Please', 'ask']).map(p => p.text);
+    assert.equal(afterAsk[0], 'Dad');
+    for (const p of ['you', 'him', 'her', 'them', 'us', 'me', 'everyone']) {
+      assert.ok(afterAsk.includes(p), `Missing "${p}" after Please -> ask`);
+    }
+
+    const afterAskEveryone = getPredictions(['Please', 'ask', 'everyone']);
+    assert.ok(afterAskEveryone.slice(0, 12).every(p => p.source === 'rule'));
+
+    for (const tokens of [['Call'], ['I', 'want', 'to', 'call']]) {
+      const afterCall = getPredictions(tokens).map(p => p.text);
+      assert.equal(afterCall[0], 'Dad');
+      for (const p of ['you', 'him', 'her', 'them', 'me']) {
+        assert.ok(afterCall.includes(p), `Missing "${p}" after ${JSON.stringify(tokens)}`);
+      }
+    }
+  });
+
+  it('expands incomplete transitive verbs adjust, get, and see with natural object/complement continuations', () => {
+    const cases = [
+      {
+        tokens: ['Can', 'you', 'adjust'],
+        ctx: 'adjust',
+        mustInclude: ['my pillow', 'the bed', 'the blanket', 'the TV', 'the volume', 'the light', 'the AC', 'the heat', 'my chair', 'the fan', 'it', 'that'],
+      },
+      {
+        tokens: ['I', 'need', 'you', 'to', 'adjust'],
+        ctx: 'adjust',
+        mustInclude: ['my pillow', 'the bed', 'the blanket', 'the light'],
+      },
+      {
+        tokens: ['When', 'will', 'I', 'get'],
+        ctx: 'get',
+        mustInclude: ['water', 'medicine', 'the nurse', 'the doctor', 'my phone', 'my glasses', 'a blanket', 'a pillow', 'some rest', 'better', 'home', 'up', 'food', 'ice'],
+      },
+      {
+        tokens: ['Can', 'you', 'get'],
+        ctx: 'get',
+        mustInclude: ['water', 'medicine', 'the nurse', 'the doctor', 'my phone', 'my glasses'],
+      },
+      {
+        tokens: ['When', 'will', 'I', 'see'],
+        ctx: 'see',
+        mustInclude: ['the doctor', 'the nurse', 'Dad', 'Mom', 'my family', 'you', 'him', 'her', 'them', 'the results', 'it', 'that', 'better', 'clearly'],
+      },
+      {
+        tokens: ['I', 'want', 'to', 'see'],
+        ctx: 'see',
+        mustInclude: ['the doctor', 'the nurse', 'Dad', 'Mom', 'my family', 'you', 'the results'],
+      },
+      {
+        tokens: ['Can', 'you', 'see'],
+        ctx: 'see',
+        mustInclude: ['the doctor', 'the nurse', 'it', 'that', 'better', 'clearly'],
+      },
+    ];
+
+    for (const { tokens, ctx, mustInclude } of cases) {
+      const preds = getPredictions(tokens);
+      assert.equal(preds.length, 24, `Expected 24 predictions for ${JSON.stringify(tokens)}`);
+      assert.ok(
+        preds.slice(0, 12).every(p => p.source === 'rule'),
+        `Expected Page 1 (top 12) for ${JSON.stringify(tokens)} to be rule predictions, got ${JSON.stringify(preds.slice(0, 12))}`,
+      );
+      assert.equal(getPredictionContextLabel(tokens), ctx, `Unexpected context label for ${JSON.stringify(tokens)}`);
+      const texts = preds.map(p => p.text);
+      for (const expected of mustInclude) {
+        assert.ok(texts.includes(expected), `Missing "${expected}" after ${JSON.stringify(tokens)}: ${JSON.stringify(texts)}`);
+      }
+      assert.ok(!['please', 'now', 'right now', 'later'].includes(texts[0]), `Slot 0 for ${JSON.stringify(tokens)} should not be a generic NATURAL_ENDINGS word, got "${texts[0]}"`);
+    }
+
+    assert.equal(formatSentence(['Can', 'you', 'adjust', 'my pillow']), 'Can you adjust my pillow?');
+    assert.equal(formatSentence(['When', 'will', 'I', 'get', 'home']), 'When will I get home?');
+    assert.equal(formatSentence(['When', 'will', 'I', 'see', 'the doctor']), 'When will I see the doctor?');
+    assert.equal(formatSentence(['I', 'want', 'to', 'see', 'my family']), 'I want to see my family');
   });
 });
