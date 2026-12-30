@@ -379,7 +379,7 @@ body.is-filtering .inline-letter-input {
 
 .inline-filter-wrap:focus-within .inline-letter-input::placeholder,
 body.is-filtering .inline-letter-input::placeholder {
-  color: #6B5D5F;
+  color: #4A3C3E;
 }
 
 body.theme-night .inline-filter-wrap:focus-within .inline-letter-input::placeholder,
@@ -395,8 +395,8 @@ body.theme-night.is-filtering .inline-letter-input::placeholder {
 
 .inline-filter-clear-btn {
   flex: 0 0 auto;
-  min-width: 34px;
-  min-height: 36px;
+  min-width: 44px;
+  min-height: 44px;
   padding: 0;
   border-radius: 10px;
   border: 2px solid var(--clear-border);
@@ -1925,9 +1925,9 @@ body.theme-night .topic-card-icon {
   }
 
   .inline-filter-clear-btn {
-    min-width: 32px;
-    min-height: 34px;
-    font-size: 15px;
+    min-width: 44px;
+    min-height: 44px;
+    font-size: 18px;
   }
 
   .sentence-display {
@@ -3119,6 +3119,21 @@ body.has-word-preview .tile-grid:not(.is-topics-hub) {
   #search-bar .search-input-row,
   #search-bar .search-letter-groups {
     display: none;
+  }
+
+  /* Prev/next arrows eat the only row and hide the large letters. The strip still scrolls. */
+  #search-bar .letter-scroll-btn {
+    display: none;
+  }
+
+  #search-bar .search-letter-strip {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  #search-bar .search-ctrl-btn {
+    min-width: 44px;
+    padding: 0 10px;
   }
 }
 

@@ -631,4 +631,51 @@ describe('app.js inline letter filter behavioral tests', () => {
     assert.equal(h.elInlineLetterInput.blurred, true);
     assert.equal(h.bodyClassList.contains('is-filtering'), false);
   });
+
+  it('A–Z chooser adds a match in 1 tap by default and opens #word-preview-bar only when Preview is on', () => {
+    const instant = loadInlineFilterHarness({ supportLevel: 'full', previewMode: false });
+    instant.sandbox.searchOpen = true;
+    instant.elSearchBar.hidden = false;
+    instant.bodyClassList.add('is-searching');
+    instant.type('ma');
+    assert.equal(instant.getSearchOpen(), true);
+    assert.equal(instant.elSearchInput.value, 'ma');
+    assert.equal(instant.elInlineLetterInput.value, 'ma');
+    assert.equal(instant.sandbox.shouldHighlightBeforeAdd({ text: 'make', role: 'next' }), false);
+
+    const makeIdx = instant.getTileLabels().findIndex(l => l.toLowerCase() === 'make');
+    assert.ok(makeIdx !== -1, `Expected "make" in A–Z results: ${instant.getTileLabels().slice(0, 8).join(', ')}`);
+    const added = instant.getTileLabels()[makeIdx];
+    instant.tapTileAt(makeIdx);
+
+    assert.deepEqual(instant.getTokenTexts(), [added]);
+    assert.equal(instant.getSearchQuery(), '');
+    assert.equal(instant.getSearchOpen(), false);
+    assert.equal(instant.elSearchBar.hidden, true);
+    assert.equal(instant.elInlineLetterInput.value, '');
+    assert.equal(instant.elBtnInlineFilterClear.hidden, true);
+    assert.equal(instant.bodyClassList.contains('is-filtering'), false);
+    assert.equal(instant.getActiveTab(), 'next');
+
+    const preview = loadInlineFilterHarness({
+      supportLevel: 'full',
+      previewMode: true,
+      withWordPreview: true,
+    });
+    preview.sandbox.searchOpen = true;
+    preview.elSearchBar.hidden = false;
+    preview.type('ma');
+    const previewIdx = preview.getTileLabels().findIndex(l => l.toLowerCase() === 'make');
+    assert.ok(previewIdx !== -1);
+    assert.equal(preview.sandbox.shouldHighlightBeforeAdd({ text: 'make', role: 'next' }), true);
+    preview.tapTileAt(previewIdx);
+
+    assert.deepEqual(preview.getTokenTexts(), [], 'Preview ON must not append on the first A–Z tile tap');
+    assert.equal(preview.getSearchQuery(), 'ma');
+    assert.equal(preview.elWordPreviewBar.hidden, false);
+    assert.equal(preview.bodyClassList.contains('has-word-preview'), true);
+    assert.equal(preview.elSearchBar.hidden, false, 'chooser stays open while confirming Preview');
+    const selected = preview.elGrid.children.filter(btn => btn.classList.contains('is-selected'));
+    assert.equal(selected.length, 1);
+  });
 });
