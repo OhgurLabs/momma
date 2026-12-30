@@ -2,6 +2,7 @@
 // Momma Voice — Reproducible 4-to-5 Word Chain Generator, Linguistic Anomaly Gate & Visual Browser Audit
 // Full run (default --visual): node scripts/audit-chains.mjs
 // Fast deterministic run:      node scripts/audit-chains.mjs --no-browser
+// Inline letter-filter chain:  node scripts/audit-chains.mjs --inline-filter-only
 // Reusable exports are imported directly by test/predictions.test.mjs.
 
 import { spawn } from 'node:child_process';
@@ -52,6 +53,18 @@ export const SCROLL_FIT_VIEWPORTS = [
 
 export const SCROLL_FIT_MAX_BOTTOM_GAP_PX = 8;
 export const SCROLL_FIT_MIN_ROW_HEIGHT_PX = 110;
+
+// Bedside inline letter filter: phone, unfolded Z Fold, and laptop.
+// ≤820px must not show the stacked A–I/J–R/S–Z strip or the duplicate Find input.
+export const INLINE_FILTER_VIEWPORTS = [
+  { name: 'phone-390', label: 'Phone (390×690)', width: 390, height: 690, deviceScaleFactor: 2, mobile: true },
+  { name: 'zfold-768', label: 'Z Fold (768×820)', width: 768, height: 820, deviceScaleFactor: 1, mobile: false },
+  { name: 'laptop-1366', label: 'Laptop (1366×768)', width: 1366, height: 768, deviceScaleFactor: 1, mobile: false },
+];
+// Phone filter rows are minmax(58px) with a 54px tile floor. Wider screens keep the large scroll rows.
+export const INLINE_FILTER_MIN_TILE_PX = 54;
+export const INLINE_FILTER_MIN_WIDE_TILE_PX = 100;
+export const INLINE_FILTER_CHROME_MAX_WIDTH = 820;
 
 export const VISUAL_THEMES = [
   { id: 'classic', label: 'Classic' },
@@ -2872,6 +2885,242 @@ export async function runScrollFitAudit({ cdp, viewports = SCROLL_FIT_VIEWPORTS,
   return checks;
 }
 
+async function inspectInlineFilterDom(cdp) {
+  return evalJson(cdp, `(() => {
+    const shown = (el) => {
+      if (!el) return false;
+      let node = el;
+      while (node && node.nodeType === 1) {
+        if (node.hidden) return false;
+        const cs = getComputedStyle(node);
+        if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+        node = node.parentElement;
+      }
+      const r = el.getBoundingClientRect();
+      return r.width > 1 && r.height > 1;
+    };
+    const grid = document.getElementById('tile-grid');
+    const tiles = [...document.querySelectorAll('#tile-grid .word-tile')];
+    const labels = tiles.map(t => (t.querySelector('.word-tile-label')?.textContent || '').trim());
+    const rects = tiles.map(t => t.getBoundingClientRect());
+    const heights = rects.map(r => r.height);
+    const widths = rects.map(r => r.width);
+    const inline = document.getElementById('inline-letter-input');
+    const clearBtn = document.getElementById('btn-inline-filter-clear');
+    const preview = document.getElementById('word-preview-bar');
+    const searchBar = document.getElementById('search-bar');
+    const groups = document.getElementById('search-letter-groups');
+    const findRow = document.querySelector('#search-bar .search-input-row');
+    const findInput = document.getElementById('word-search-input');
+    const sentenceBtn = document.getElementById('sentence-display');
+    const sentence = (document.getElementById('sentence-content')?.textContent || '').trim();
+    const inlineRect = inline ? inline.getBoundingClientRect() : null;
+    return {
+      inlineValue: inline ? inline.value : null,
+      inlineShown: shown(inline),
+      inlineHeight: inlineRect ? Number(inlineRect.height.toFixed(2)) : 0,
+      wordSearchValue: findInput ? findInput.value : null,
+      filtering: document.body.classList.contains('is-filtering'),
+      searching: document.body.classList.contains('is-searching'),
+      badge: (document.getElementById('mode-badge')?.textContent || '').trim(),
+      tileCount: tiles.length,
+      labels,
+      minTileHeight: heights.length ? Number(Math.min(...heights).toFixed(2)) : 0,
+      minTileWidth: widths.length ? Number(Math.min(...widths).toFixed(2)) : 0,
+      view: grid?.dataset.view || '',
+      activeTab: document.querySelector('#category-tabs .tab-btn.is-active')?.dataset.tabId || '',
+      sentence,
+      sentenceIsButton: sentenceBtn?.tagName === 'BUTTON',
+      previewVisible: shown(preview),
+      searchBarVisible: shown(searchBar),
+      searchBarHidden: Boolean(!searchBar || searchBar.hidden),
+      groupsVisible: shown(groups),
+      findRowVisible: shown(findRow),
+      findInputVisible: shown(findInput),
+      clearVisible: shown(clearBtn),
+      clearHidden: Boolean(!clearBtn || clearBtn.hidden),
+      innerWidth: window.innerWidth,
+      innerHeight: window.innerHeight,
+      docScrollWidth: document.documentElement.scrollWidth,
+    };
+  })()`);
+}
+
+export async function runInlineLetterFilterAudit({
+  cdp,
+  viewports = INLINE_FILTER_VIEWPORTS,
+  captureScreenshots = true,
+} = {}) {
+  const checks = [];
+  const needed = [
+    [390, 690],
+    [768, 820],
+    [1366, 768],
+  ];
+  for (const [width, height] of needed) {
+    if (!viewports.some(vp => vp.width === width && vp.height === height)) {
+      throw new Error(`Inline filter audit missing ${width}×${height} viewport`);
+    }
+  }
+
+  for (const vp of viewports) {
+    const errors = [];
+    console.log(`inline_filter audit: ${vp.label}`);
+    await evalJson(cdp, `(() => { localStorage.clear(); return true; })()`);
+    await applyViewport(cdp, vp);
+    await reloadReady(cdp, vp);
+    await setAuditTheme(cdp, 'classic');
+    await setLanguageSelect(cdp, 'en');
+    await closeSearchViaUi(cdp);
+    await clearSentence(cdp);
+    await hideToast(cdp);
+    await evalJson(cdp, `(() => {
+      const btn = document.getElementById('btn-preview-mode');
+      if (btn && btn.getAttribute('aria-pressed') === 'true') btn.click();
+      return true;
+    })()`);
+    await clickTabById(cdp, 'starters');
+    await settleLayout(cdp);
+
+    const typed = await evalJson(cdp, `(() => {
+      const inp = document.getElementById('inline-letter-input');
+      if (!inp) return { ok: false, reason: 'missing' };
+      inp.focus();
+      inp.value = 'e';
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+      return { ok: true, value: inp.value, focused: document.activeElement === inp };
+    })()`);
+    await settleLayout(cdp);
+    const filtered = await inspectInlineFilterDom(cdp);
+
+    if (!typed?.ok) errors.push('Could not focus #inline-letter-input');
+    if (filtered?.inlineValue !== 'e') {
+      errors.push(`#inline-letter-input expected "e", got ${JSON.stringify(filtered?.inlineValue)}`);
+    }
+    if (!filtered?.inlineShown || (filtered?.inlineHeight || 0) < 44) {
+      errors.push(`#inline-letter-input not a large bedside target (shown=${filtered?.inlineShown}, height=${filtered?.inlineHeight})`);
+    }
+    if ((filtered?.tileCount || 0) < 8) {
+      errors.push(`Expected a page of large e tiles, got ${filtered?.tileCount || 0}`);
+    }
+    const labels = Array.isArray(filtered?.labels) ? filtered.labels : [];
+    const notE = labels.filter(label => !String(label).toLowerCase().startsWith('e'));
+    if (notE.length > 0) {
+      errors.push(`#tile-grid labels do not all start with e: ${JSON.stringify(notE.slice(0, 6))}`);
+    }
+    const minTilePx = vp.width <= 720 ? INLINE_FILTER_MIN_TILE_PX : INLINE_FILTER_MIN_WIDE_TILE_PX;
+    if ((filtered?.minTileHeight || 0) < minTilePx || (filtered?.minTileWidth || 0) < 80) {
+      errors.push(`e tiles are not large: minHeight=${filtered?.minTileHeight}px (need >= ${minTilePx}), minWidth=${filtered?.minTileWidth}px`);
+    }
+    if (filtered?.previewVisible) errors.push('#word-preview-bar opened while typing the inline filter');
+    if (filtered?.searchBarVisible) errors.push('#search-bar opened while typing the inline filter');
+    if (filtered?.badge !== 'Find: "e"') {
+      errors.push(`Expected Find badge, got ${JSON.stringify(filtered?.badge)}`);
+    }
+    if (!filtered?.clearVisible) errors.push('#btn-inline-filter-clear stayed hidden after typing e');
+    if (vp.width <= INLINE_FILTER_CHROME_MAX_WIDTH) {
+      if (filtered?.groupsVisible) {
+        errors.push(`A–I/J–R/S–Z strip (#search-letter-groups) visible at ${vp.width}px (≤${INLINE_FILTER_CHROME_MAX_WIDTH})`);
+      }
+      if (filtered?.findRowVisible || filtered?.findInputVisible) {
+        errors.push(`Duplicate Find input visible at ${vp.width}px (≤${INLINE_FILTER_CHROME_MAX_WIDTH})`);
+      }
+    }
+    if (filtered && filtered.docScrollWidth > filtered.innerWidth + 1) {
+      errors.push(`Horizontal overflow while filtering: scrollWidth=${filtered.docScrollWidth} > innerWidth=${filtered.innerWidth}`);
+    }
+    if (captureScreenshots) {
+      await captureScreenshot(cdp, path.join(SCREENSHOTS_DIR, `inline_filter__${vp.name}__typed-e.png`));
+    }
+
+    const tapped = await evalJson(cdp, `(() => {
+      const tiles = [...document.querySelectorAll('#tile-grid .word-tile')];
+      const btn = tiles.find(el => ((el.querySelector('.word-tile-label')?.textContent || '').trim().toLowerCase().startsWith('e')));
+      if (!btn) return null;
+      const text = (btn.querySelector('.word-tile-label')?.textContent || '').trim();
+      btn.click();
+      return text;
+    })()`);
+    await settleLayout(cdp);
+    const after = await inspectInlineFilterDom(cdp);
+    const tappedKey = normalizeKey(tapped || '');
+    const sentenceKey = normalizeKey(after?.sentence || '');
+
+    if (!tapped) {
+      errors.push('No e tile available to tap');
+    } else if (!sentenceKey.includes(tappedKey)) {
+      errors.push(`Tapped "${tapped}" was not appended on #sentence-display (got ${JSON.stringify(after?.sentence)})`);
+    }
+    if (after?.sentenceIsButton !== true) errors.push('#sentence-display is no longer a button');
+    if (after?.inlineValue) errors.push(`Inline filter not cleared after tap: ${JSON.stringify(after.inlineValue)}`);
+    if (after?.wordSearchValue) {
+      errors.push(`searchQuery not cleared after tap (#word-search-input=${JSON.stringify(after.wordSearchValue)})`);
+    }
+    if (after?.filtering) errors.push('body.is-filtering stayed on after the 1-tap add');
+    if (after?.clearVisible) errors.push('#btn-inline-filter-clear stayed visible after the filter cleared');
+    if (after?.searchBarVisible || after?.searchBarHidden === false) {
+      errors.push('#search-bar did not stay closed after the 1-tap add');
+    }
+    if (after?.previewVisible) errors.push('#word-preview-bar opened on 1-tap add (Preview is off)');
+    if (after?.view !== 'next' || after?.activeTab !== 'next') {
+      errors.push(`#tile-grid did not return to next-word predictions (view=${JSON.stringify(after?.view)}, tab=${JSON.stringify(after?.activeTab)})`);
+    }
+    if (!String(after?.badge || '').startsWith('After "')) {
+      errors.push(`Expected next-word After badge, got ${JSON.stringify(after?.badge)}`);
+    }
+    if ((after?.tileCount || 0) < 1) errors.push('Next-word #tile-grid is empty after the add');
+    const filterSet = new Set(labels);
+    const afterLabels = Array.isArray(after?.labels) ? after.labels : [];
+    const stillFilter = afterLabels.length > 0
+      && afterLabels.length === labels.length
+      && afterLabels.every(label => filterSet.has(label));
+    if (stillFilter) errors.push('#tile-grid still showing the e-filter results instead of next-word predictions');
+
+    if (captureScreenshots) {
+      await captureScreenshot(cdp, path.join(SCREENSHOTS_DIR, `inline_filter__${vp.name}__added.png`));
+    }
+
+    checks.push({
+      id: `inline_filter:${vp.name}`,
+      theme: 'classic',
+      viewport: vp.name,
+      kind: 'inline_filter',
+      passed: errors.length === 0,
+      errors,
+      metrics: {
+        tapped,
+        filtered: filtered ? {
+          tileCount: filtered.tileCount,
+          minTileHeight: filtered.minTileHeight,
+          minTileWidth: filtered.minTileWidth,
+          badge: filtered.badge,
+          sample: labels.slice(0, 8),
+          previewVisible: filtered.previewVisible,
+          searchBarVisible: filtered.searchBarVisible,
+          groupsVisible: filtered.groupsVisible,
+          findRowVisible: filtered.findRowVisible,
+          findInputVisible: filtered.findInputVisible,
+          inlineHeight: filtered.inlineHeight,
+        } : null,
+        after: after ? {
+          sentence: after.sentence,
+          inlineValue: after.inlineValue,
+          wordSearchValue: after.wordSearchValue,
+          badge: after.badge,
+          view: after.view,
+          activeTab: after.activeTab,
+          tileCount: after.tileCount,
+          sample: afterLabels.slice(0, 8),
+          searchBarVisible: after.searchBarVisible,
+          previewVisible: after.previewVisible,
+        } : null,
+      },
+    });
+  }
+
+  return checks;
+}
+
 export async function runV12FeatureAudit({ cdp, viewports = VISUAL_VIEWPORTS, scrollFitViewports = SCROLL_FIT_VIEWPORTS } = {}) {
   const checks = [];
   const push = (entry) => checks.push(entry);
@@ -3197,6 +3446,9 @@ export async function runV12FeatureAudit({ cdp, viewports = VISUAL_VIEWPORTS, sc
 
   const scrollFitChecks = await runScrollFitAudit({ cdp, viewports: scrollFitViewports });
   checks.push(...scrollFitChecks);
+
+  const inlineFilterChecks = await runInlineLetterFilterAudit({ cdp });
+  checks.push(...inlineFilterChecks);
 
   return {
     checks,
@@ -3666,6 +3918,39 @@ async function main() {
   }
 
   console.log(`PASS: 0 anomalies across all ${auditResult.boards.length} v1.2 boards, declarative pairs, interrogative triples, object-pronoun chains, target adult chains, matrix generalization chains, answer-starter flows, and ${auditResult.multilingual.languagesChecked}-language family/clinical/answer-starter/topic chains.`);
+  if (args.has('--inline-filter-only')) {
+    const chromePath = findChromiumBinary();
+    fs.mkdirSync(SCREENSHOTS_DIR, { recursive: true });
+    const server = await startStaticServer(ROOT_DIR);
+    const browser = await launchChromium(chromePath);
+    try {
+      await browser.cdp.send('Page.enable');
+      await browser.cdp.send('Runtime.enable');
+      const loadDone = new Promise((resolve) => {
+        const handler = () => {
+          browser.cdp.off('Page.loadEventFired', handler);
+          resolve();
+        };
+        browser.cdp.on('Page.loadEventFired', handler);
+      });
+      await browser.cdp.send('Page.navigate', { url: server.url });
+      await loadDone;
+      await waitForAppReady(browser.cdp);
+      const checks = await runInlineLetterFilterAudit({ cdp: browser.cdp });
+      const failed = checks.filter(check => !check.passed);
+      for (const check of checks) {
+        console.log(`${check.passed ? 'PASS' : 'FAIL'} ${check.id}${check.errors.length ? `: ${check.errors.join(' | ')}` : ''}`);
+      }
+      if (failed.length > 0) {
+        throw new Error(`${failed.length} inline-filter chain anomaly(ies)`);
+      }
+      console.log(`PASS: inline letter-filter chain, 0 anomalies across ${checks.length} viewports (390×690, 768×820, 1366×768).`);
+    } finally {
+      await browser.shutdown();
+      await server.close();
+    }
+    return;
+  }
   if (noBrowser) return;
 
   const v12Only = args.has('--v12-only');
