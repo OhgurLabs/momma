@@ -246,6 +246,174 @@ export const REPLIES_BOARD = [
   { text: 'What up doc', instantSpeak: true, role: 'phrase', conceptId: 'reply.what_up_doc' },
 ];
 
+// Unlockable English topic hubs. Kept off the Home tab list; later localization
+// merges these boards into getLocalizedBoards without adding them to Home.
+function topicBoard(entries) {
+  return entries.map(([text, conceptId]) => ({ text, role: 'topic', conceptId }));
+}
+
+export const SPORTS_BOARD = topicBoard([
+  ['Basketball', 'tv.basketball'],
+  ['Football', 'topic.sports.football'],
+  ['Baseball', 'topic.sports.baseball'],
+  ['Golf', 'topic.sports.golf'],
+  ['Tennis', 'topic.sports.tennis'],
+  ['Cards', 'topic.sports.cards'],
+  ['Board game', 'topic.sports.board_game'],
+  ['Puzzle', 'topic.sports.puzzle'],
+  ['Trivia', 'topic.sports.trivia'],
+  ['Crossword', 'topic.sports.crossword'],
+  ['Play a game', 'topic.sports.play_a_game'],
+  ['Watch the game', 'topic.sports.watch_the_game'],
+  ['Who won', 'topic.sports.who_won'],
+  ["What's the score", 'topic.sports.whats_the_score'],
+  ['Team', 'topic.sports.team'],
+  ['Halftime', 'topic.sports.halftime'],
+  ['Overtime', 'topic.sports.overtime'],
+  ['Next game', 'topic.sports.next_game'],
+  ['Win', 'topic.sports.win'],
+  ['Lose', 'topic.sports.lose'],
+  ['Cheer', 'topic.sports.cheer'],
+  ['Friends', 'topic.sports.friends'],
+  ['Couch', 'topic.sports.couch'],
+  ['Snacks', 'topic.sports.snacks'],
+]);
+
+export const FOOD_BOARD = topicBoard([
+  ['Water', 'topic.food.water'],
+  ['Ice', 'topic.food.ice'],
+  ['Coffee', 'topic.food.coffee'],
+  ['Tea', 'topic.food.tea'],
+  ['Juice', 'topic.food.juice'],
+  ['Soda', 'topic.food.soda'],
+  ['Soup', 'topic.food.soup'],
+  ['Toast', 'topic.food.toast'],
+  ['Fruit', 'topic.food.fruit'],
+  ['Yogurt', 'topic.food.yogurt'],
+  ['Pudding', 'topic.food.pudding'],
+  ['Crackers', 'topic.food.crackers'],
+  ['Chicken', 'topic.food.chicken'],
+  ['Pasta', 'topic.food.pasta'],
+  ['Salad', 'topic.food.salad'],
+  ['Sandwich', 'topic.food.sandwich'],
+  ['Breakfast', 'topic.food.breakfast'],
+  ['Lunch', 'topic.food.lunch'],
+  ['Dinner', 'topic.food.dinner'],
+  ['Snack', 'topic.food.snack'],
+  ['Hungry', 'topic.food.hungry'],
+  ['Thirsty', 'topic.food.thirsty'],
+  ['Full', 'topic.food.full'],
+  ['No thanks', 'topic.food.no_thanks'],
+]);
+
+export const COMFORT_BOARD = topicBoard([
+  ['Head', 'topic.comfort.head'],
+  ['Neck', 'topic.comfort.neck'],
+  ['Back', 'topic.comfort.back'],
+  ['Arm', 'topic.comfort.arm'],
+  ['Hand', 'topic.comfort.hand'],
+  ['Leg', 'topic.comfort.leg'],
+  ['Foot', 'topic.comfort.foot'],
+  ['Chest', 'topic.comfort.chest'],
+  ['Stomach', 'topic.comfort.stomach'],
+  ['Throat', 'topic.comfort.throat'],
+  ['Eyes', 'topic.comfort.eyes'],
+  ['Glasses', 'topic.comfort.glasses'],
+  ['Hearing aid', 'topic.comfort.hearing_aid'],
+  ['Blanket', 'topic.comfort.blanket'],
+  ['Pillow', 'topic.comfort.pillow'],
+  ['Socks', 'topic.comfort.socks'],
+  ['Gown', 'topic.comfort.gown'],
+  ['Lip balm', 'topic.comfort.lip_balm'],
+  ['Tissue', 'topic.comfort.tissue'],
+  ['Cold', 'topic.comfort.cold'],
+  ['Hot', 'topic.comfort.hot'],
+  ['Itchy', 'topic.comfort.itchy'],
+  ['Dizzy', 'topic.comfort.dizzy'],
+  ['Tired', 'topic.comfort.tired'],
+]);
+
+export const ENTERTAINMENT_BOARD = topicBoard([
+  ['TV', 'tv.tv'],
+  ['Music', 'tv.music'],
+  ['Radio', 'topic.entertainment.radio'],
+  ['Movie', 'topic.entertainment.movie'],
+  ['News', 'topic.entertainment.news'],
+  ['Show', 'topic.entertainment.show'],
+  ['Book', 'topic.entertainment.book'],
+  ['Phone', 'topic.entertainment.phone'],
+  ['Charger', 'topic.entertainment.charger'],
+  ['Volume up', 'tv.volume_up'],
+  ['Volume down', 'tv.volume_down'],
+  ['Change channel', 'tv.change_channel'],
+  ['Turn on', 'topic.entertainment.turn_on'],
+  ['Turn off', 'topic.entertainment.turn_off'],
+  ['Lights', 'topic.entertainment.lights'],
+  ['Window', 'topic.entertainment.window'],
+  ['Curtains', 'topic.entertainment.curtains'],
+  ['Door', 'topic.entertainment.door'],
+  ['Quiet', 'topic.entertainment.quiet'],
+  ['Too loud', 'topic.entertainment.too_loud'],
+  ['Bright', 'topic.entertainment.bright'],
+  ['Dark', 'topic.entertainment.dark'],
+  ['Sit up', 'topic.entertainment.sit_up'],
+  ['Lie down', 'topic.entertainment.lie_down'],
+]);
+
+export const FEELINGS_BOARD = topicBoard([
+  ['Happy', 'topic.feelings.happy'],
+  ['Sad', 'topic.feelings.sad'],
+  ['Worried', 'topic.feelings.worried'],
+  ['Scared', 'topic.feelings.scared'],
+  ['Frustrated', 'topic.feelings.frustrated'],
+  ['Grateful', 'topic.feelings.grateful'],
+  ['Proud', 'topic.feelings.proud'],
+  ['Bored', 'topic.feelings.bored'],
+  ['Lonely', 'topic.feelings.lonely'],
+  ['Confused', 'topic.feelings.confused'],
+  ['Calm', 'topic.feelings.calm'],
+  ['Overwhelmed', 'topic.feelings.overwhelmed'],
+  ['Love you', 'topic.feelings.love_you'],
+  ['Miss you', 'topic.feelings.miss_you'],
+  ['Thank you', 'reply.thank_you'],
+  ['Sorry', 'reply.sorry'],
+  ['Good morning', 'topic.feelings.good_morning'],
+  ['Good night', 'topic.feelings.good_night'],
+  ["Glad you're here", 'topic.feelings.glad_youre_here'],
+  ['Visit', 'topic.feelings.visit'],
+  ['Hug', 'topic.feelings.hug'],
+  ['Smile', 'topic.feelings.smile'],
+  ['Laugh', 'topic.feelings.laugh'],
+  ['Pray', 'topic.feelings.pray'],
+]);
+
+export const PLACES_BOARD = topicBoard([
+  ['Home', 'topic.places.home'],
+  ['Room', 'topic.places.room'],
+  ['Hallway', 'topic.places.hallway'],
+  ['Outside', 'topic.places.outside'],
+  ['Chair', 'topic.places.chair'],
+  ['Bed', 'topic.places.bed'],
+  ['Hospital', 'topic.places.hospital'],
+  ['Therapy', 'topic.places.therapy'],
+  ['Today', 'topic.places.today'],
+  ['Tonight', 'topic.places.tonight'],
+  ['Tomorrow', 'topic.places.tomorrow'],
+  ['Later', 'topic.places.later'],
+  ['Soon', 'topic.places.soon'],
+  ['Now', 'topic.places.now'],
+  ['Morning', 'topic.places.morning'],
+  ['Afternoon', 'topic.places.afternoon'],
+  ['Evening', 'topic.places.evening'],
+  ['Night', 'topic.places.night'],
+  ['Weekend', 'topic.places.weekend'],
+  ['Yesterday', 'topic.places.yesterday'],
+  ['Next week', 'topic.places.next_week'],
+  ['Wait', 'topic.places.wait'],
+  ['Early', 'topic.places.early'],
+  ['Late', 'topic.places.late'],
+]);
+
 export const CATEGORY_BOARDS = {
   starters: { label: 'Home', items: DEFAULT_STARTERS },
   statements: { label: 'Statements', items: STATEMENTS_BOARD },
@@ -290,6 +458,12 @@ export const CATEGORY_BOARDS = {
     label: 'Replies',
     items: REPLIES_BOARD,
   },
+  sports: { label: 'Sports & Games', items: SPORTS_BOARD },
+  food: { label: 'Food & Drinks', items: FOOD_BOARD },
+  comfort: { label: 'Comfort & Body', items: COMFORT_BOARD },
+  entertainment: { label: 'TV, Music & Room', items: ENTERTAINMENT_BOARD },
+  feelings: { label: 'Feelings & Social', items: FEELINGS_BOARD },
+  places: { label: 'Time & Places', items: PLACES_BOARD },
 };
 
 // Multi-step contextual expansion rules (normalized lowercase keys).
@@ -501,6 +675,7 @@ export const PREDICTION_RULES = {
     'game', 'is on', 'tonight', 'now',
     'please', 'turn it on', 'who is playing', 'who won',
     'what channel', 'score', 'on TV', 'with you',
+    "what's the score",
   ],
   'tv': [
     'on', 'off', 'volume up', 'volume down',
@@ -4501,6 +4676,198 @@ addRuleIfMissing('i understand', [
   'right now', 'that makes sense', 'please', 'maybe later',
   'let me think', 'now', 'good', 'all right',
 ]);
+
+// Topic-tile next words. Any topic word appends and jumps here instead of
+// falling straight through to NATURAL_ENDINGS. Existing longer rules stay first.
+const TOPIC_INCOMPLETE_TAIL = new Set([
+  'the', 'a', 'an', 'my', 'your', 'our', 'his', 'her', 'their',
+  'to', 'for', 'with', 'in', 'on', 'about', 'at', 'from', 'of', 'by', 'into',
+  'are', 'is', 'am', 'was', 'were', 'can', 'could', 'will', 'would', 'should', 'must', 'may', 'might',
+  'do', 'does', 'did', 'have', 'has', 'had',
+  'when', 'what', 'where', 'who', 'why', 'how',
+  'and', 'but', 'or', 'if', 'because',
+  'going', 'supposed', 'trying', 'want', 'need', 'feel',
+  'tell', 'ask', 'check', 'give', 'bring', 'hand', 'show', 'adjust', 'get', 'see',
+]);
+const TOPIC_RULE_FILLERS = [
+  'please', 'thank you', 'with you', 'not now', 'later',
+  'tonight', 'today', 'tomorrow', 'soon', 'again', 'a little', 'right now',
+];
+const TOPIC_LEADS = {
+  football: ['game', 'tonight', 'on TV', 'who won', "what's the score", 'team', 'next game', 'halftime'],
+  baseball: ['game', 'tonight', 'on TV', 'who won', "what's the score", 'team', 'next game', 'today'],
+  golf: ['today', 'the game', 'on TV', 'who won', 'next game', 'tonight', 'team', 'again'],
+  tennis: ['game', 'today', 'on TV', 'who won', "what's the score", 'next game', 'tonight', 'again'],
+  cards: ['again', 'with you', 'tonight', 'who won', 'next game', 'one more', 'at the table', 'play'],
+  'board game': ['again', 'with you', 'tonight', 'who won', 'next one', 'one more', 'at the table', 'play'],
+  puzzle: ['help me', 'another one', 'with you', 'this one', 'done', 'again', 'next one', 'tonight'],
+  trivia: ['again', 'who won', 'with you', 'tonight', 'next question', 'one more', 'the answer', 'play'],
+  crossword: ['help me', 'this one', 'another clue', 'with you', 'the answer', 'next one', 'done', 'tonight'],
+  'play a game': ['cards', 'basketball', 'tonight', 'with you', 'who won', 'board game', 'puzzle', 'next game'],
+  'watch the game': ['basketball', 'on TV', 'tonight', 'who won', "what's the score", 'team', 'football', 'volume up'],
+  'who won': ['the game', 'basketball', 'tonight', 'last night', 'on TV', "what's the score", 'our team', 'yesterday'],
+  "what's the score": ['right now', 'tonight', 'basketball', 'on TV', 'who won', 'the game', 'at halftime', 'football'],
+  team: ['won', 'lost', 'tonight', 'next game', 'on TV', 'basketball', 'who won', "what's the score"],
+  halftime: ['now', "what's the score", 'who won', 'on TV', 'snacks', 'the game', 'almost over', 'tonight'],
+  overtime: ['now', 'who won', "what's the score", 'on TV', 'the game', 'tonight', 'exciting', 'go team'],
+  'next game': ['tonight', 'tomorrow', 'on TV', 'basketball', 'today', 'who won', 'what time', 'football'],
+  win: ['tonight', 'the game', 'we won', 'who won', 'again', 'on TV', 'next game', 'today'],
+  lose: ['tonight', 'the game', 'it is okay', 'next game', 'who won', 'on TV', 'again', 'today'],
+  cheer: ['louder', 'for our team', 'tonight', 'go team', 'on TV', 'the game', 'again', 'now'],
+  friends: ['coming over', 'tonight', 'call them', 'the game', 'snacks', 'today', 'visit', 'now'],
+  couch: ['the game', 'on TV', 'tonight', 'snacks', 'comfortable', 'blanket', 'sit here', 'now'],
+  snacks: ['during the game', 'on the couch', 'more', 'tonight', 'crackers', 'popcorn', 'not now', 'now'],
+  ice: ['in my water', 'cold', 'more', 'for my coffee', 'ice chips', 'not now', 'a little', 'now'],
+  coffee: ['please', 'hot', 'iced', 'with cream', 'not now', 'with sugar', 'decaf', 'black'],
+  tea: ['please', 'hot', 'iced', 'with honey', 'not now', 'decaf', 'with lemon', 'now'],
+  juice: ['cold', 'more', 'apple', 'orange', 'not now', 'with ice', 'a little', 'now'],
+  soda: ['cold', 'not now', 'more', 'with ice', 'diet', 'a little', 'no thanks', 'now'],
+  soup: ['hot', 'more', 'not now', 'crackers', 'a little', 'warm', 'no thanks', 'now'],
+  toast: ['with butter', 'more', 'breakfast', 'not now', 'dry', 'a little', 'no thanks', 'now'],
+  fruit: ['more', 'a little', 'not now', 'fresh', 'for a snack', 'no thanks', 'today', 'now'],
+  yogurt: ['more', 'cold', 'not now', 'a little', 'for a snack', 'no thanks', 'breakfast', 'now'],
+  pudding: ['more', 'chocolate', 'not now', 'a little', 'for a snack', 'no thanks', 'cold', 'now'],
+  crackers: ['more', 'with soup', 'not now', 'a few', 'for a snack', 'no thanks', 'dry', 'now'],
+  chicken: ['more', 'for dinner', 'not now', 'hot', 'a little', 'no thanks', 'tonight', 'now'],
+  pasta: ['more', 'for dinner', 'not now', 'hot', 'a little', 'no thanks', 'tonight', 'now'],
+  salad: ['more', 'for lunch', 'not now', 'a little', 'no thanks', 'fresh', 'tonight', 'now'],
+  sandwich: ['more', 'for lunch', 'not now', 'hot', 'a little', 'no thanks', 'today', 'now'],
+  breakfast: ['this morning', 'later', 'not now', 'coffee', 'toast', 'no thanks', 'soon', 'now'],
+  lunch: ['later', 'today', 'not now', 'soon', 'no thanks', 'what time', 'sandwich', 'now'],
+  dinner: ['later', 'tonight', 'not now', 'soon', 'no thanks', 'what time', 'chicken', 'now'],
+  snack: ['later', 'not now', 'crackers', 'fruit', 'a little', 'no thanks', 'yogurt', 'now'],
+  hungry: ['food', 'a snack', 'dinner', 'lunch', 'breakfast', 'not now', 'a little', 'now'],
+  thirsty: ['water', 'coffee', 'juice', 'not now', 'ice', 'tea', 'a little', 'now'],
+  full: ['no thanks', 'not now', 'done', 'no more', 'that is enough', 'okay', 'tonight', 'today'],
+  'no thanks': ['later', 'not now', 'I am full', 'maybe later', 'water', 'okay', 'done', 'tonight'],
+  head: ['hurts', 'a little', 'pillow', 'medicine', 'dizzy', 'tired', 'better', 'now'],
+  neck: ['hurts', 'pillow', 'a little', 'stiff', 'blanket', 'tired', 'better', 'now'],
+  back: ['hurts', 'pillow', 'a little', 'blanket', 'sit up', 'lie down', 'better', 'now'],
+  arm: ['hurts', 'a little', 'left one', 'right one', 'sore', 'better', 'blanket', 'now'],
+  hand: ['hurts', 'a little', 'cold', 'sore', 'help me', 'better', 'blanket', 'now'],
+  leg: ['hurts', 'pillow', 'a little', 'sore', 'better', 'socks', 'blanket', 'now'],
+  foot: ['hurts', 'socks', 'a little', 'cold', 'sore', 'better', 'blanket', 'now'],
+  chest: ['hurts', 'get the nurse', 'a little', 'sit up', 'better', 'hot', 'cold', 'now'],
+  stomach: ['hurts', 'a little', 'hungry', 'nauseous', 'medicine', 'better', 'full', 'now'],
+  throat: ['hurts', 'water', 'a little', 'hot tea', 'sore', 'ice', 'better', 'now'],
+  eyes: ['hurt', 'glasses', 'tired', 'dry', 'a little', 'better', 'close them', 'now'],
+  glasses: ['bring them', 'where are they', 'need them', 'on the table', 'help me', 'clean them', 'missing', 'now'],
+  'hearing aid': ['louder', 'where is it', 'new battery', 'help me', 'missing', 'in my ear', 'turn it up', 'now'],
+  blanket: ['another one', 'warmer', 'tuck me', 'more', 'cold', 'take it off', 'socks', 'now'],
+  pillow: ['another one', 'fix it', 'higher', 'behind my head', 'flatter', 'more', 'help me', 'now'],
+  socks: ['warmer', 'another pair', 'my feet are cold', 'help me', 'cold', 'missing', 'on my feet', 'now'],
+  gown: ['another one', 'warmer', 'change it', 'help me', 'tie it', 'clean one', 'cold', 'now'],
+  'lip balm': ['more', 'my lips are dry', 'help me', 'a little', 'again', 'dry', 'chapstick', 'now'],
+  tissue: ['more', 'a box', 'help me', 'my nose', 'another one', 'a few', 'here', 'now'],
+  cold: ['blanket', 'warmer', 'socks', 'too cold', 'hot drink', 'help me', 'cover me', 'now'],
+  hot: ['cooler', 'water', 'fan', 'too hot', 'ice', 'help me', 'blanket off', 'now'],
+  itchy: ['lotion', 'a little', 'my arm', 'my back', 'help me', 'medicine', 'stop it', 'now'],
+  dizzy: ['sit down', 'lie down', 'a little', 'help me', 'get the nurse', 'slowly', 'water', 'now'],
+  tired: ['rest', 'lie down', 'sleep', 'a little', 'a nap', 'blanket', 'sit here', 'now'],
+  radio: ['turn it up', 'volume down', 'tonight', 'news', 'music', 'quieter', 'a little', 'now'],
+  movie: ['tonight', 'on TV', 'with you', 'volume up', 'what movie', 'start it', 'comedy', 'now'],
+  news: ['on TV', 'tonight', 'volume up', 'what channel', 'the weather', 'turn it up', 'now', 'later'],
+  show: ['on TV', 'tonight', 'what show', 'volume up', 'next one', 'change channel', 'now', 'later'],
+  book: ['read to me', 'tonight', 'with you', 'my book', 'another one', 'glasses', 'a story', 'now'],
+  phone: ['my phone', 'charger', 'where is it', 'bring it', 'text them', 'volume up', 'help me', 'now'],
+  charger: ['my phone', 'where is it', 'plug it in', 'bring it', 'the cord', 'help me', 'need it', 'now'],
+  'turn on': ['the TV', 'the lights', 'music', 'please', 'now', 'basketball', 'the fan', 'thank you'],
+  'turn off': ['the TV', 'the lights', 'the noise', 'please', 'now', 'thank you', 'quieter', 'for now'],
+  lights: ['turn them up', 'too bright', 'dimmer', 'night', 'dark', 'brighter', 'help me', 'now'],
+  window: ['open it', 'close it', 'too bright', 'cold', 'curtains', 'a little', 'help me', 'now'],
+  curtains: ['open them', 'close them', 'too bright', 'dark', 'a little', 'help me', 'night', 'now'],
+  door: ['open it', 'close it', 'shut it', 'a little', 'help me', 'locked', 'quiet', 'now'],
+  quiet: ['too loud', 'volume down', 'the TV', 'softer', 'help me', 'lights', 'now', 'later'],
+  'too loud': ['volume down', 'quieter', 'the TV', 'turn it down', 'help me', 'sorry', 'now', 'later'],
+  bright: ['too bright', 'lights', 'curtains', 'dimmer', 'close them', 'dark', 'help me', 'now'],
+  dark: ['lights', 'too dark', 'a little light', 'help me', 'night', 'brighter', 'now', 'later'],
+  'lie down': ['please', 'slowly', 'flat', 'a little', 'pillow', 'blanket', 'rest', 'now'],
+  happy: ['today', 'so much', 'with you', 'smile', 'glad', 'very', 'tonight', 'now'],
+  sad: ['today', 'a little', 'hug', 'with you', 'sorry', 'talk', 'it is okay', 'now'],
+  worried: ['a little', 'about what', 'talk', 'it is okay', 'with you', 'the doctor', 'today', 'hug'],
+  scared: ['a little', 'hug', 'with you', 'it is okay', 'stay', 'the nurse', 'today', 'talk'],
+  frustrated: ['a little', 'sorry', 'it is okay', 'talk', 'with you', 'today', 'help me', 'now'],
+  grateful: ['thank you', 'so much', 'today', 'for you', 'with you', 'very', 'glad', 'tonight'],
+  proud: ['of you', 'today', 'so much', 'very', 'with you', 'smile', 'tonight', 'now'],
+  bored: ['a little', 'TV', 'a game', 'talk', 'with you', 'music', 'book', 'tonight'],
+  lonely: ['a little', 'visit', 'call someone', 'with you', 'hug', 'talk', 'today', 'stay'],
+  confused: ['a little', 'say again', 'explain', 'about what', 'help me', 'the doctor', 'today', 'slowly'],
+  calm: ['now', 'better', 'a little', 'with you', 'music', 'quiet', 'today', 'okay'],
+  overwhelmed: ['a little', 'quiet', 'break', 'with you', 'too much', 'help me', 'today', 'calm'],
+  'good morning': ['to you', 'coffee', 'breakfast', 'today', 'glad you are here', 'sunshine', 'smile', 'now'],
+  'good night': ['sleep well', 'love you', 'lights', 'quiet', 'sweet dreams', 'blanket', 'hug', 'now'],
+  "glad you're here": ['thank you', 'so much', 'stay', 'with you', 'today', 'love you', 'visit', 'smile'],
+  visit: ['today', 'tonight', 'later', 'tomorrow', 'stay', 'longer', 'soon', 'come back'],
+  hug: ['another one', 'with you', 'tight', 'love you', 'today', 'a little', 'me too', 'now'],
+  smile: ['for me', 'with you', 'today', 'I see you', 'again', 'love you', 'glad', 'now'],
+  laugh: ['with you', 'again', 'that is funny', 'today', 'more', 'love you', 'smile', 'now'],
+  pray: ['with you', 'tonight', 'together', 'a little', 'quietly', 'today', 'again', 'amen'],
+  home: ['go home', 'miss it', 'soon', 'today', 'tonight', 'when', 'with you', 'tomorrow'],
+  room: ['my room', 'quiet', 'lights', 'this one', 'cold', 'door', 'tonight', 'now'],
+  hallway: ['the hallway', 'lights', 'help me', 'walk', 'wheelchair', 'slowly', 'outside', 'now'],
+  outside: ['a little', 'fresh air', 'with you', 'soon', 'walk', 'not now', 'today', 'now'],
+  chair: ['this one', 'sit', 'by the window', 'help me', 'comfortable', 'another one', 'here', 'now'],
+  bed: ['my bed', 'lie down', 'blanket', 'pillow', 'sit up', 'comfortable', 'tonight', 'now'],
+  hospital: ['here', 'go home', 'the doctor', 'the nurse', 'today', 'when', 'soon', 'tired'],
+  therapy: ['today', 'later', 'when', 'tomorrow', 'soon', 'how long', 'tired', 'done'],
+  today: ['this morning', 'tonight', 'what time', 'after lunch', 'tomorrow', 'with you', 'soon', 'now'],
+  tonight: ['the game', 'on TV', 'basketball', 'who won', "what's the score", 'later', 'tomorrow', 'now'],
+  tomorrow: ['morning', 'what time', 'the game', 'therapy', 'visit', 'soon', 'tonight', 'later'],
+  later: ['tonight', 'today', 'tomorrow', 'soon', 'not now', 'after a while', 'what time', 'okay'],
+  soon: ['today', 'tonight', 'very soon', 'in a minute', 'not now', 'what time', 'later', 'now'],
+  now: ['right now', 'please', 'not later', 'today', 'thank you', 'a little', 'soon', 'okay'],
+  morning: ['this morning', 'coffee', 'breakfast', 'today', 'early', 'good morning', 'soon', 'now'],
+  afternoon: ['this afternoon', 'lunch', 'today', 'later', 'soon', 'visit', 'nap', 'now'],
+  evening: ['tonight', 'dinner', 'this evening', 'later', 'soon', 'the game', 'quiet', 'now'],
+  night: ['tonight', 'good night', 'sleep', 'lights', 'quiet', 'late', 'blanket', 'now'],
+  weekend: ['this weekend', 'saturday', 'sunday', 'visit', 'the game', 'later', 'home', 'tomorrow'],
+  yesterday: ['last night', 'the game', 'who won', 'morning', 'it was good', 'again', 'today', 'later'],
+  'next week': ['monday', 'soon', 'therapy', 'visit', 'the game', 'later', 'what day', 'tomorrow'],
+  wait: ['a minute', 'a little', 'please', 'right now', 'not long', 'here', 'okay', 'soon'],
+  early: ['this morning', 'too early', 'today', 'a little', 'tomorrow', 'soon', 'now', 'okay'],
+  late: ['tonight', 'too late', 'a little', 'today', 'sorry', 'soon', 'now', 'okay'],
+};
+
+function topicRuleList(key, leads) {
+  const last = key.split(' ').pop();
+  const seen = new Set([key]);
+  const out = [];
+  const push = (phrase) => {
+    const cleaned = String(phrase || '').trim();
+    const norm = normalizeKey(cleaned);
+    if (!norm || seen.has(norm)) return;
+    const words = norm.split(' ');
+    if (words[0] === last) return;
+    if (TOPIC_INCOMPLETE_TAIL.has(words[words.length - 1])) return;
+    seen.add(norm);
+    out.push(cleaned);
+  };
+  for (const phrase of leads || []) push(phrase);
+  for (const phrase of TOPIC_RULE_FILLERS) push(phrase);
+  return out.slice(0, 12);
+}
+
+function ensureRuleIncludes(key, phrases) {
+  if (!Array.isArray(PREDICTION_RULES[key])) PREDICTION_RULES[key] = [];
+  const list = PREDICTION_RULES[key];
+  const seen = new Set(list.map(normalizeKey));
+  for (const phrase of phrases) {
+    const norm = normalizeKey(phrase);
+    if (!norm || seen.has(norm)) continue;
+    list.push(phrase);
+    seen.add(norm);
+  }
+}
+
+for (const board of [SPORTS_BOARD, FOOD_BOARD, COMFORT_BOARD, ENTERTAINMENT_BOARD, FEELINGS_BOARD, PLACES_BOARD]) {
+  for (const item of board) {
+    const key = normalizeKey(item.text);
+    if (Array.isArray(PREDICTION_RULES[key]) && PREDICTION_RULES[key].length > 0) continue;
+    PREDICTION_RULES[key] = topicRuleList(key, TOPIC_LEADS[key]);
+  }
+}
+ensureRuleIncludes('basketball', ['game', 'tonight', 'on TV', 'who won', "what's the score"]);
+ensureRuleIncludes('coffee', ['please', 'hot', 'iced', 'with cream', 'not now']);
 
 const NATURAL_ENDINGS = [
   'please', 'now', 'right now', 'later',

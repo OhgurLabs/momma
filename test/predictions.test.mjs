@@ -713,6 +713,98 @@ describe('Momma Voice Large-Button Predictive Engine', () => {
       assert.ok(board.items.length >= 12, `Category ${id} should have >=12 tiles`);
     }
   });
+
+  it('exposes six 24-tile English topic boards and contextual Basketball and Coffee next words', () => {
+    const expected = {
+      sports: {
+        label: 'Sports & Games',
+        texts: [
+          'Basketball', 'Football', 'Baseball', 'Golf', 'Tennis', 'Cards',
+          'Board game', 'Puzzle', 'Trivia', 'Crossword', 'Play a game', 'Watch the game',
+          'Who won', "What's the score", 'Team', 'Halftime', 'Overtime', 'Next game',
+          'Win', 'Lose', 'Cheer', 'Friends', 'Couch', 'Snacks',
+        ],
+      },
+      food: {
+        label: 'Food & Drinks',
+        texts: [
+          'Water', 'Ice', 'Coffee', 'Tea', 'Juice', 'Soda',
+          'Soup', 'Toast', 'Fruit', 'Yogurt', 'Pudding', 'Crackers',
+          'Chicken', 'Pasta', 'Salad', 'Sandwich', 'Breakfast', 'Lunch',
+          'Dinner', 'Snack', 'Hungry', 'Thirsty', 'Full', 'No thanks',
+        ],
+      },
+      comfort: {
+        label: 'Comfort & Body',
+        texts: [
+          'Head', 'Neck', 'Back', 'Arm', 'Hand', 'Leg',
+          'Foot', 'Chest', 'Stomach', 'Throat', 'Eyes', 'Glasses',
+          'Hearing aid', 'Blanket', 'Pillow', 'Socks', 'Gown', 'Lip balm',
+          'Tissue', 'Cold', 'Hot', 'Itchy', 'Dizzy', 'Tired',
+        ],
+      },
+      entertainment: {
+        label: 'TV, Music & Room',
+        texts: [
+          'TV', 'Music', 'Radio', 'Movie', 'News', 'Show',
+          'Book', 'Phone', 'Charger', 'Volume up', 'Volume down', 'Change channel',
+          'Turn on', 'Turn off', 'Lights', 'Window', 'Curtains', 'Door',
+          'Quiet', 'Too loud', 'Bright', 'Dark', 'Sit up', 'Lie down',
+        ],
+      },
+      feelings: {
+        label: 'Feelings & Social',
+        texts: [
+          'Happy', 'Sad', 'Worried', 'Scared', 'Frustrated', 'Grateful',
+          'Proud', 'Bored', 'Lonely', 'Confused', 'Calm', 'Overwhelmed',
+          'Love you', 'Miss you', 'Thank you', 'Sorry', 'Good morning', 'Good night',
+          "Glad you're here", 'Visit', 'Hug', 'Smile', 'Laugh', 'Pray',
+        ],
+      },
+      places: {
+        label: 'Time & Places',
+        texts: [
+          'Home', 'Room', 'Hallway', 'Outside', 'Chair', 'Bed',
+          'Hospital', 'Therapy', 'Today', 'Tonight', 'Tomorrow', 'Later',
+          'Soon', 'Now', 'Morning', 'Afternoon', 'Evening', 'Night',
+          'Weekend', 'Yesterday', 'Next week', 'Wait', 'Early', 'Late',
+        ],
+      },
+    };
+
+    for (const [id, spec] of Object.entries(expected)) {
+      const board = CATEGORY_BOARDS[id];
+      assert.ok(board, `Missing topic board ${id}`);
+      assert.equal(board.label, spec.label);
+      assert.equal(board.items.length, 24, `${id} should have exactly 24 tiles`);
+      assert.deepEqual(board.items.map(item => item.text), spec.texts);
+      const norms = board.items.map(item => item.text.trim().toLowerCase());
+      assert.equal(new Set(norms).size, 24, `${id} has duplicate tiles`);
+      const conceptIds = [];
+      for (const item of board.items) {
+        assert.equal(typeof item.conceptId, 'string', `${id} tile "${item.text}" missing conceptId`);
+        assert.ok(item.conceptId.trim().length > 0, `${id} tile "${item.text}" has empty conceptId`);
+        conceptIds.push(item.conceptId);
+        const next = getLocalizedPredictions([item.text]);
+        assert.equal(next.length, 24, `Expected 24 next words after "${item.text}"`);
+        assert.notEqual(next[0].source, 'fallback', `"${item.text}" fell through to generic endings`);
+        assert.ok(
+          next.slice(0, 12).some(pred => pred.source === 'rule'),
+          `"${item.text}" did not jump to a contextual rule`,
+        );
+      }
+      assert.equal(new Set(conceptIds).size, 24, `${id} conceptIds must be unique on the board`);
+    }
+
+    const basketball = getLocalizedPredictions(['Basketball']).map(pred => pred.text.toLowerCase());
+    for (const phrase of ['game', 'tonight', 'on tv', 'who won', "what's the score"]) {
+      assert.ok(basketball.includes(phrase), `Basketball next words missing "${phrase}": ${JSON.stringify(basketball)}`);
+    }
+    const coffee = getLocalizedPredictions(['Coffee']).map(pred => pred.text.toLowerCase());
+    for (const phrase of ['please', 'hot', 'iced', 'with cream', 'not now']) {
+      assert.ok(coffee.includes(phrase), `Coffee next words missing "${phrase}": ${JSON.stringify(coffee)}`);
+    }
+  });
 });
 
 import {
