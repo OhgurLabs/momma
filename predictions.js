@@ -292,7 +292,7 @@ export const PREDICTION_RULES = {
     'am', 'would like', "don't want", "can't",
     'love', 'miss', 'think', 'already',
     'love him', 'love her', 'love them', 'am okay',
-    'miss him', 'miss her', 'miss them',
+    'miss him', 'miss her', 'miss them', 'would',
   ],
   'i need': [
     'the restroom', 'the nurse', 'to', 'water',
@@ -573,10 +573,12 @@ export const PREDICTION_RULES = {
     'wrong', 'the plan', 'my medicine', 'the date',
   ],
   'what are': [
+    'our options', 'the choices', 'we doing', 'we watching',
+    'we eating', 'the plans', 'the scores', 'our',
     'you', 'we', 'they', 'the',
-    'you doing', 'we doing', 'they doing', 'the results',
-    'the options', 'my vitals', 'those pills', 'we waiting for',
-    'you watching', 'we eating', 'the plans', 'they saying',
+    'you doing', 'they doing', 'the results', 'the options',
+    'my vitals', 'those pills', 'we waiting for', 'you watching',
+    'they saying', 'our plans', 'our choices', 'they eating',
   ],
   'what do': [
     'you', 'I', 'we', 'they',
@@ -768,10 +770,11 @@ export const PREDICTION_RULES = {
     'light', 'noise', 'is too cold', 'is too hot',
   ],
   'that': [
-    'is', 'hurts', 'is good', 'is fine',
-    'is enough', 'one', 'helps', 'is too loud',
-    'is too bright', 'is too cold', 'is too hot', 'sounds good',
-    'was', 'is right', 'is wrong', 'please',
+    'is', 'hurts', 'sounds', 'sounds good',
+    'is good', 'is fine', 'is enough', 'one',
+    'helps', 'is too loud', 'is too bright', 'is too cold',
+    'is too hot', 'was', 'is right', 'is wrong',
+    'sounds nice', 'sounds great', 'sounds fun', 'please',
   ],
   'it is': [
     'good', 'bad', 'cold', 'hot',
@@ -1194,10 +1197,12 @@ export const PREDICTION_RULES = {
     'turn', 'idea', 'voice', 'car',
   ],
   'which': [
-    'one', 'doctor', 'nurse', 'medicine',
-    'pill', 'room', 'channel', 'game',
-    'day', 'time', 'side', 'leg',
+    'one', 'game', 'show', 'movie',
+    'team', 'channel', 'food', 'time',
+    'doctor', 'nurse', 'medicine', 'pill',
+    'room', 'day', 'side', 'leg',
     'arm', 'way', 'test', 'bill',
+    'drink', 'song', 'chair', 'bed',
   ],
   'have you': [
     'seen the nurse', 'seen the doctor', 'called', 'checked on',
@@ -1498,9 +1503,12 @@ export const PREDICTION_RULES = {
     'I', 'you', 'we', 'please',
   ],
   'not': [
-    'now', 'yet', 'ready', 'feeling good',
-    'hungry', 'tired', 'okay', 'that',
-    'today', 'tonight', 'sure', 'fair',
+    'right now', 'yet', 'really', 'today',
+    'sure', 'hungry', 'tired', 'ready',
+    'that one', 'feeling well', 'anymore', 'right',
+    'okay', 'tonight', 'now', 'that',
+    'feeling good', 'fair', 'comfortable', 'thirsty',
+    'cold', 'hot', 'sleepy', 'sure yet',
   ],
   'when can i': [
     'go home', 'eat', 'drink', 'get up',
@@ -2082,9 +2090,10 @@ export const PREDICTION_RULES = {
     'be fast', 'be easy', 'be done', 'stop it',
   ],
   'i would': [
-    'like', 'like to', 'love to', 'rather',
-    'try', 'wait', 'go', 'call',
-    'eat', 'drink', 'rest', 'appreciate it',
+    'like to', 'rather', 'prefer', 'love to',
+    'not right now', 'like', 'try', 'wait',
+    'go', 'call', 'eat', 'drink',
+    'rest', 'appreciate it', 'say yes', 'say no',
   ],
   'you would': [
     'like it', 'know', 'understand', 'help',
@@ -4023,6 +4032,357 @@ for (const obj of ['give', 'bring', 'help']) {
       : ['water', 'a minute', 'it', 'that', 'my phone', 'a blanket', 'food', 'medicine', 'a call', 'please', 'now', 'thank you']);
   }
 }
+
+// === Conversational Answer Starters & Natural Question-Response Chains ===
+addRuleIfMissing('right', [
+  'now', 'here', 'there', 'away',
+  'side', 'leg', 'arm', 'hand',
+  'back', 'shoulder', 'foot', 'one',
+]);
+addRuleIfMissing('not right', [
+  'now', 'away', 'yet', 'here',
+  'there', 'today', 'tonight', 'then',
+  'at all', 'side', 'like that', 'feeling well',
+]);
+addRuleIfMissing('right now', [
+  'maybe', 'later', 'please', 'thank you',
+  'I am tired', 'I need rest', 'I want to wait', 'sorry',
+  'ask me later', 'not sure', 'okay', 'tomorrow',
+]);
+addRuleIfMissing('not right now', [
+  'maybe', 'later', 'maybe later', 'tomorrow',
+  'tonight', 'after I rest', 'after lunch', 'in a little while',
+  'I am tired', 'thank you', 'sorry', 'please',
+]);
+addRuleIfMissing('not now', [
+  'maybe', 'later', 'maybe later', 'tomorrow',
+  'tonight', 'after I rest', 'after lunch', 'in a little while',
+  'I am tired', 'thank you', 'sorry', 'please',
+]);
+addRuleIfMissing('not yet', [
+  'maybe later', 'in a little while', 'after I rest', 'after lunch',
+  'later', 'tomorrow', 'tonight', 'thank you',
+  'please', 'soon', 'still waiting', 'ask me later',
+]);
+addRuleIfMissing('not really', [
+  'maybe later', 'not right now', 'thank you', 'sorry',
+  'I am tired', 'maybe tomorrow', 'today', 'anymore',
+  'feeling well', 'hungry', 'sure', 'ready',
+]);
+addRuleIfMissing('not today', [
+  'maybe tomorrow', 'maybe later', 'later', 'tomorrow',
+  'thank you', 'sorry', 'not right now', 'I am tired',
+  'after I rest', 'next time', 'please', 'okay',
+]);
+addRuleIfMissing('not sure', [
+  'yet', 'maybe later', 'let me think', 'right now',
+  'ask Dad', 'about that', 'when', 'which one',
+  'thank you', 'sorry', 'what to do', 'maybe',
+]);
+addRuleIfMissing('not hungry', [
+  'right now', 'yet', 'maybe later', 'after I rest',
+  'just water', 'thank you', 'today', 'tonight',
+  'maybe dinner', 'a little later', 'sorry', 'anymore',
+]);
+addRuleIfMissing('not tired', [
+  'yet', 'right now', 'still awake', 'want to watch TV',
+  'today', 'tonight', 'maybe later', 'thank you',
+  'feel okay', 'let us talk', 'anymore', 'ready',
+]);
+addRuleIfMissing('not ready', [
+  'yet', 'right now', 'in a little while', 'maybe later',
+  'give me a minute', 'wait a minute', 'after I rest', 'please',
+  'thank you', 'sorry', 'today', 'tonight',
+]);
+addRuleIfMissing('not that one', [
+  'the other one', 'something else', 'maybe later', 'please',
+  'thank you', 'try again', 'this one', 'change it',
+  'right now', 'sorry', 'instead', 'I prefer',
+]);
+addRuleIfMissing('not feeling well', [
+  'right now', 'today', 'tonight', 'get the nurse',
+  'need medicine', 'need rest', 'in pain', 'dizzy',
+  'nauseous', 'tired', 'sorry', 'please',
+]);
+addRuleIfMissing('not anymore', [
+  'thank you', 'feeling better', 'I am okay', 'it stopped',
+  'right now', 'today', 'maybe later', 'please',
+  'sorry', 'that helped', 'earlier', 'good now',
+]);
+
+addRuleIfMissing('maybe', [
+  'later', 'tomorrow', 'tonight', 'in a little while',
+  'after I rest', 'after lunch', 'we can', 'ask Dad',
+  'after dinner', 'after therapy', 'not right now', 'tomorrow morning',
+  'next time', 'soon', 'we should', 'ask Mom',
+  'yes', 'no', 'if I feel better', 'in an hour',
+  'this afternoon', 'this evening', 'I think so', 'not sure',
+]);
+addRuleIfMissing('maybe later', [
+  'thank you', 'please', 'after I rest', 'after lunch',
+  'after dinner', 'tonight', 'tomorrow', 'in a little while',
+  'if I feel better', 'we can', 'ask Dad', 'sorry',
+  'not right now', 'I am tired', 'when I am ready', 'okay',
+]);
+addRuleIfMissing('maybe tomorrow', [
+  'thank you', 'please', 'morning', 'afternoon',
+  'we can', 'ask Dad', 'after I rest', 'if I feel better',
+  'not today', 'sorry', 'okay', 'sounds good',
+]);
+addRuleIfMissing('maybe tonight', [
+  'thank you', 'please', 'after dinner', 'after I rest',
+  'we can', 'ask Dad', 'if I feel better', 'watch the game',
+  'watch TV', 'sorry', 'okay', 'sounds good',
+]);
+addRuleIfMissing('maybe we can', [
+  'go', 'watch', 'try', 'call',
+  'talk', 'eat', 'rest', 'wait',
+  'do it', 'ask Dad', 'go home', 'watch the game',
+  'later', 'tomorrow', 'tonight', 'please',
+]);
+addRuleIfMissing('in a little while', [
+  'please', 'thank you', 'after I rest', 'we can',
+  'maybe', 'I will', 'ask Dad', 'when I am ready',
+  'call', 'check on', 'okay', 'sorry',
+]);
+addRuleIfMissing('after i rest', [
+  'a little', 'please', 'we can', 'maybe',
+  'later', 'I will', 'ask Dad', 'call',
+  'eat', 'watch TV', 'thank you', 'for a bit',
+]);
+addRuleIfMissing('after lunch', [
+  'please', 'we can', 'maybe', 'later',
+  'I will', 'ask Dad', 'watch TV', 'take a nap',
+  'call', 'therapy', 'thank you', 'today',
+]);
+addRuleIfMissing('ask dad', [
+  'please', 'now', 'later', 'today',
+  'tonight', 'about it', 'to call', 'to check on',
+  'if we can', 'what he thinks', 'tomorrow', 'thank you',
+]);
+
+addRuleIfMissing('what are our', [
+  'options', 'choices', 'plans', 'scores',
+  'next steps', 'meds', 'appointments', 'visitors',
+  'times', 'results', 'rules', 'meals',
+]);
+addRuleIfMissing('what are our options', [
+  'right now', 'for today', 'for tonight', 'for tomorrow',
+  'for dinner', 'for lunch', 'for medicine', 'going home',
+  'please', 'tell me', 'now', 'next',
+]);
+addRuleIfMissing('our options', [
+  'right now', 'for today', 'for tonight', 'for tomorrow',
+  'for dinner', 'for lunch', 'going home', 'please',
+  'tell me', 'next', 'now', 'later',
+]);
+addRuleIfMissing('the choices', [
+  'right now', 'for today', 'for tonight', 'for tomorrow',
+  'for dinner', 'for lunch', 'on TV', 'please',
+  'tell me', 'next', 'now', 'later',
+]);
+addRuleIfMissing('what are the choices', [
+  'right now', 'for today', 'for tonight', 'for tomorrow',
+  'for dinner', 'for lunch', 'on TV', 'please',
+  'tell me', 'next', 'now', 'later',
+]);
+addRuleIfMissing('what are the plans', [
+  'for today', 'for tonight', 'for tomorrow', 'for the weekend',
+  'after lunch', 'after dinner', 'right now', 'going home',
+  'please', 'tell me', 'next', 'later',
+]);
+addRuleIfMissing('what are the scores', [
+  'right now', 'for the game', 'basketball', 'tonight',
+  'today', 'who is winning', 'please', 'tell me',
+  'on TV', 'now', 'next', 'later',
+]);
+addRuleIfMissing('what are we doing', [
+  'today', 'tonight', 'tomorrow', 'next',
+  'right now', 'after lunch', 'after dinner', 'later',
+  'please', 'tell me', 'now', 'this afternoon',
+]);
+addRuleIfMissing('what are we watching', [
+  'tonight', 'today', 'right now', 'next',
+  'basketball', 'the game', 'a movie', 'on TV',
+  'channel', 'please', 'now', 'later',
+]);
+addRuleIfMissing('what are we eating', [
+  'today', 'tonight', 'for lunch', 'for dinner',
+  'for breakfast', 'right now', 'next', 'soon',
+  'later', 'please', 'tell me', 'now',
+]);
+
+addRuleIfMissing('which one', [
+  'is better', 'do you want', 'do you mean', 'is yours',
+  'is mine', 'should we watch', 'should I pick', 'is on TV',
+  'is next', 'works best', 'is closer', 'please',
+]);
+addRuleIfMissing('which game', [
+  'is on TV', 'do you want to watch', 'starts first', 'is next',
+  'tonight', 'today', 'are we watching', 'is winning',
+  'channel', 'please', 'now', 'later',
+]);
+addRuleIfMissing('which show', [
+  'is on TV', 'do you want', 'are we watching', 'is next',
+  'tonight', 'today', 'please', 'now',
+  'later', 'on TV', 'channel', 'is better',
+]);
+addRuleIfMissing('which movie', [
+  'is on TV', 'do you want', 'are we watching', 'is next',
+  'tonight', 'today', 'please', 'now',
+  'later', 'is good', 'is better', 'on TV',
+]);
+addRuleIfMissing('which team', [
+  'is winning', 'is playing', 'is ahead', 'do you like',
+  'is ours', 'scored', 'won', 'is better',
+  'tonight', 'today', 'please', 'now',
+]);
+addRuleIfMissing('which channel', [
+  'has the game', 'is basketball on', 'do you want', 'is on TV',
+  'now', 'tonight', 'today', 'is playing',
+  'please', 'next', 'better', 'sports',
+]);
+addRuleIfMissing('which food', [
+  'do you want', 'is for lunch', 'is for dinner', 'looks good',
+  'tastes best', 'is ready', 'is softer', 'is warm',
+  'please', 'today', 'tonight', 'now',
+]);
+addRuleIfMissing('which time', [
+  'works best', 'is better', 'do you want', 'is right',
+  'is next', 'today', 'tomorrow', 'tonight',
+  'morning', 'afternoon', 'evening', 'please',
+]);
+
+addRuleIfMissing('that sounds', [
+  'good', 'great', 'nice', 'fun',
+  'okay', 'too loud', 'too tiring', 'fine',
+  'wonderful', 'better', 'too much', 'like a plan',
+  'right', 'interesting', 'strange', 'awful',
+]);
+addRuleIfMissing('sounds', [
+  'good', 'great', 'nice', 'fun',
+  'okay', 'too loud', 'too tiring', 'fine',
+  'wonderful', 'better', 'too much', 'like a plan',
+  'right', 'interesting', 'strange', 'awful',
+]);
+addRuleIfMissing('sounds good', [
+  'thank you', 'to me', 'please', 'maybe later',
+  "let's do it", 'tonight', 'tomorrow', 'after lunch',
+  'after I rest', 'when ready', 'okay', 'yes',
+]);
+addRuleIfMissing('that sounds good', [
+  'thank you', 'to me', 'please', 'maybe later',
+  'tonight', 'tomorrow', 'after lunch', 'after I rest',
+  'when I am ready', 'we can do that', 'okay', 'yes',
+]);
+addRuleIfMissing('that sounds great', [
+  'thank you', 'to me', 'please', 'tonight',
+  'tomorrow', 'after lunch', 'after I rest', 'when ready',
+  'maybe later', 'we can do that', 'okay', 'yes',
+]);
+addRuleIfMissing('that sounds nice', [
+  'thank you', 'to me', 'please', 'tonight',
+  'tomorrow', 'after lunch', 'after I rest', 'when ready',
+  'maybe later', 'okay', 'yes', 'I would like that',
+]);
+addRuleIfMissing('that sounds fun', [
+  'thank you', 'to me', 'please', 'tonight',
+  'tomorrow', 'after lunch', 'after I rest', 'when ready',
+  'maybe later', 'okay', 'yes', 'count me in',
+]);
+addRuleIfMissing('that sounds okay', [
+  'thank you', 'to me', 'please', 'tonight',
+  'tomorrow', 'after lunch', 'after I rest', 'when ready',
+  'maybe later', 'we can try', 'for now', 'yes',
+]);
+addRuleIfMissing('that sounds too loud', [
+  'turn it down', 'please', 'volume down', 'turn it off',
+  'quiet please', 'for me', 'right now', 'a little',
+  'sorry', 'thank you', 'my head hurts', 'too much',
+]);
+addRuleIfMissing('that sounds too tiring', [
+  'right now', 'maybe later', 'not right now', 'tomorrow',
+  'after I rest', 'I am tired', 'I need rest', 'sorry',
+  'thank you', 'please', "let's wait", 'not today',
+]);
+
+addRuleIfMissing("i'd", [
+  'like to', 'rather', 'prefer', 'love to',
+  'not right now', 'like', 'try', 'wait',
+  'go', 'call', 'eat', 'drink',
+  'rest', 'appreciate it', 'rather not', 'prefer not',
+]);
+addRuleIfMissing("i'd like", [
+  'to', 'not right now', 'water', 'ice',
+  'a blanket', 'the TV on', 'basketball', 'music',
+  'some quiet', 'to sit up', 'to rest', 'to call',
+  'help', 'to watch', 'to eat', 'to drink',
+]);
+addRuleIfMissing("i'd like to", [
+  'watch', 'call', 'go', 'listen',
+  'check on', 'eat', 'drink', 'rest',
+  'sit up', 'talk', 'sleep', 'go home',
+]);
+addRuleIfMissing('i would rather', [
+  'wait', 'rest', 'stay here', 'watch TV',
+  'not', 'go home', 'sit up', 'lie down',
+  'eat later', 'have water', 'talk later', 'keep it quiet',
+  'ask Dad', 'sleep', 'be quiet', 'try later',
+]);
+addRuleIfMissing("i'd rather", [
+  'wait', 'rest', 'stay here', 'watch TV',
+  'not', 'go home', 'sit up', 'lie down',
+  'eat later', 'have water', 'talk later', 'keep it quiet',
+  'ask Dad', 'sleep', 'be quiet', 'try later',
+]);
+addRuleIfMissing('i would prefer', [
+  'that one', 'to wait', 'to rest', 'water',
+  'quiet', 'later', 'not right now', 'the other one',
+  'to watch TV', 'to stay here', 'to sit up', 'to lie down',
+  'something else', 'this one', 'tomorrow', 'after lunch',
+]);
+addRuleIfMissing("i'd prefer", [
+  'that one', 'to wait', 'to rest', 'water',
+  'quiet', 'later', 'not right now', 'the other one',
+  'to watch TV', 'to stay here', 'to sit up', 'to lie down',
+  'something else', 'this one', 'tomorrow', 'after lunch',
+]);
+addRuleIfMissing('i would love to', [
+  'watch', 'go', 'call', 'listen',
+  'eat', 'drink', 'rest', 'talk',
+  'visit', 'see them', 'do that', 'try',
+  'go home', 'stay', 'hear more', 'later',
+]);
+addRuleIfMissing("i'd love to", [
+  'watch', 'go', 'call', 'listen',
+  'eat', 'drink', 'rest', 'talk',
+  'visit', 'see them', 'do that', 'try',
+  'go home', 'stay', 'hear more', 'later',
+]);
+addRuleIfMissing('like to', [
+  'watch', 'go', 'call', 'listen',
+  'eat', 'drink', 'rest', 'sit up',
+  'lie down', 'talk', 'sleep', 'check on',
+  'try', 'stay', 'go home', 'wait',
+]);
+addRuleIfMissing('rather', [
+  'wait', 'rest', 'stay here', 'watch TV',
+  'not', 'go home', 'sit up', 'lie down',
+  'eat later', 'have water', 'talk later', 'keep it quiet',
+  'ask Dad', 'sleep', 'be alone', 'try later',
+]);
+addRuleIfMissing('prefer', [
+  'that one', 'to wait', 'to rest', 'water',
+  'quiet', 'later', 'not right now', 'the other one',
+  'to watch TV', 'to stay here', 'to sit up', 'to lie down',
+  'something else', 'this one', 'tomorrow', 'after lunch',
+]);
+addRuleIfMissing('love to', [
+  'watch', 'go', 'call', 'listen',
+  'eat', 'drink', 'rest', 'talk',
+  'visit', 'see them', 'do that', 'try',
+  'go home', 'stay', 'hear more', 'later',
+]);
 
 const NATURAL_ENDINGS = [
   'please', 'now', 'right now', 'later',

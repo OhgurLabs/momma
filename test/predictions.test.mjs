@@ -2999,3 +2999,235 @@ describe('Deterministic 7-Board Chain Audit Gate & Adult 4-to-5 Word Target Chai
     assert.ok(customPreds.includes('today'));
   });
 });
+
+describe('Conversational Answer Starters & Natural Question-Response Chains', () => {
+  function assertTop12Contains(tokens, expected, label = JSON.stringify(tokens)) {
+    const preds = getPredictions(tokens);
+    assert.equal(preds.length, 24, `Expected 24 predictions for ${label}`);
+    const norms = preds.map(p => p.text.toLowerCase());
+    assert.equal(new Set(norms).size, 24, `Duplicate predictions for ${label}`);
+    const lastNorm = tokens[tokens.length - 1].toLowerCase();
+    assert.ok(!norms.includes(lastNorm), `Should not echo last tile "${lastNorm}" for ${label}`);
+    assert.ok(
+      preds.slice(0, 12).every(p => p.source !== 'fallback'),
+      `Top 12 for ${label} must not fall back to NATURAL_ENDINGS: ${JSON.stringify(preds.slice(0, 12))}`,
+    );
+    const top12Texts = preds.slice(0, 12).map(p => p.text);
+    for (const item of expected) {
+      assert.ok(
+        top12Texts.includes(item),
+        `Missing "${item}" in top 12 for ${label}: ${JSON.stringify(top12Texts)}`,
+      );
+    }
+    return preds;
+  }
+
+  function assertWalksChain(steps, expectedFormatted) {
+    for (let i = 1; i < steps.length; i++) {
+      const prefix = steps.slice(0, i);
+      const next = steps[i];
+      const preds = getPredictions(prefix);
+      assert.equal(preds.length, 24, `Expected 24 predictions for ${JSON.stringify(prefix)}`);
+      const texts = preds.map(p => p.text.toLowerCase());
+      assert.ok(
+        texts.includes(next.toLowerCase()),
+        `Expected "${next}" in predictions after ${JSON.stringify(prefix)}: ${JSON.stringify(texts)}`,
+      );
+      assert.ok(
+        preds.slice(0, 12).every(p => p.source !== 'fallback'),
+        `Top 12 for ${JSON.stringify(prefix)} fell back to NATURAL_ENDINGS`,
+      );
+    }
+    assert.equal(formatSentence(steps), expectedFormatted);
+  }
+
+  it('preserves Home Page 1 muscle memory exactly untouched', () => {
+    const page1 = DEFAULT_STARTERS.slice(0, 12).map(t => t.text);
+    assert.deepEqual(page1, [
+      'Restroom', 'Get nurse', 'Pain', 'Water',
+      'I', 'You', 'When', 'What',
+      'The', 'Can', 'Call', 'Check on',
+    ]);
+    assert.equal(DEFAULT_STARTERS[0].instantSpeak, true);
+    assert.equal(DEFAULT_STARTERS[1].instantSpeak, true);
+    assert.equal(DEFAULT_STARTERS[2].instantSpeak, true);
+    assert.equal(DEFAULT_STARTERS[3].instantSpeak, true);
+    assert.deepEqual(getPredictions([]).slice(0, 12).map(t => t.text), page1);
+  });
+
+  it('supports "Not" answer starter and 4-5 word incremental chains', () => {
+    assertTop12Contains(['Not'], [
+      'right now', 'yet', 'really', 'today',
+      'sure', 'hungry', 'tired', 'ready',
+      'that one', 'feeling well', 'anymore', 'right',
+    ]);
+
+    assertWalksChain(['Not', 'right', 'now'], 'Not right now');
+    assertWalksChain(['Not', 'right now', 'maybe', 'later'], 'Not right now maybe later');
+    assertWalksChain(['Not', 'right', 'now', 'maybe', 'later'], 'Not right now maybe later');
+    assertWalksChain(['Not', 'right now', 'after I rest'], 'Not right now after I rest');
+    assertWalksChain(['Not', 'yet', 'maybe later'], 'Not yet maybe later');
+    assertWalksChain(['Not', 'feeling well', 'get the nurse'], 'Not feeling well get the nurse');
+
+    for (const completion of [
+      ['Not', 'right now'],
+      ['Not', 'right', 'now'],
+      ['Not', 'right now', 'maybe', 'later'],
+      ['Not', 'yet'],
+      ['Not', 'really'],
+      ['Not', 'today'],
+      ['Not', 'sure'],
+      ['Not', 'hungry'],
+      ['Not', 'tired'],
+      ['Not', 'ready'],
+      ['Not', 'that one'],
+      ['Not', 'feeling well'],
+      ['Not', 'anymore'],
+    ]) {
+      const formatted = formatSentence(completion);
+      assert.ok(!formatted.endsWith('?'), `Statement "${formatted}" must not end with "?"`);
+      const next = getPredictions(completion);
+      assert.ok(next.slice(0, 12).every(p => p.source !== 'fallback'), `Top 12 after ${JSON.stringify(completion)} fell back`);
+    }
+  });
+
+  it('supports "Maybe" answer starter and 4-5 word follow-up chains', () => {
+    assertTop12Contains(['Maybe'], [
+      'later', 'tomorrow', 'tonight', 'in a little while',
+      'after I rest', 'after lunch', 'we can', 'ask Dad',
+    ]);
+
+    assertWalksChain(['Maybe', 'later', 'after I rest'], 'Maybe later after I rest');
+    assertWalksChain(['Maybe', 'later', 'thank you'], 'Maybe later thank you');
+    assertWalksChain(['Maybe', 'we can', 'watch', 'basketball'], 'Maybe we can watch basketball');
+    assertWalksChain(['Maybe', 'we can', 'go', 'later'], 'Maybe we can go later');
+    assertWalksChain(['Maybe', 'after lunch', 'we can', 'watch', 'basketball'], 'Maybe after lunch we can watch basketball');
+    assertWalksChain(['Maybe', 'after I rest', 'ask Dad'], 'Maybe after I rest ask Dad');
+    assertWalksChain(['Maybe', 'ask Dad', 'tonight'], 'Maybe ask Dad tonight');
+
+    for (const phrase of [
+      ['Maybe', 'later'],
+      ['Maybe', 'tomorrow'],
+      ['Maybe', 'tonight'],
+      ['Maybe', 'in a little while'],
+      ['Maybe', 'after I rest'],
+      ['Maybe', 'after lunch'],
+      ['Maybe', 'we can'],
+      ['Maybe', 'ask Dad'],
+    ]) {
+      assert.ok(!formatSentence(phrase).endsWith('?'), `Statement ${JSON.stringify(phrase)} must not end with "?"`);
+      assert.ok(getPredictions(phrase).slice(0, 12).every(p => p.source !== 'fallback'), `Top 12 after ${JSON.stringify(phrase)} fell back`);
+    }
+  });
+
+  it('supports "What are" and incremental "What -> are -> our -> options?" with "?" only on completion', () => {
+    assertTop12Contains(['What', 'are'], [
+      'our options', 'the choices', 'we doing', 'we watching',
+      'we eating', 'the plans', 'the scores', 'our',
+    ]);
+    assertTop12Contains(['What', 'are', 'our'], ['options', 'choices', 'plans', 'scores']);
+
+    assert.equal(formatSentence(['What']), 'What');
+    assert.equal(formatSentence(['What', 'are']), 'What are');
+    assert.equal(formatSentence(['What', 'are', 'our']), 'What are our');
+    assert.equal(formatSentence(['What', 'are', 'our', 'options']), 'What are our options?');
+    assert.equal(formatSentence(['What', 'are', 'our options']), 'What are our options?');
+
+    assertWalksChain(['What', 'are', 'our', 'options'], 'What are our options?');
+    assertWalksChain(['What', 'are', 'our options', 'for today'], 'What are our options for today?');
+    assertWalksChain(['What', 'are', 'the choices', 'for dinner'], 'What are the choices for dinner?');
+    assertWalksChain(['What', 'are', 'we watching', 'tonight'], 'What are we watching tonight?');
+    assertWalksChain(['What', 'are', 'we eating', 'for lunch'], 'What are we eating for lunch?');
+    assertWalksChain(['What', 'are', 'the plans', 'for tomorrow'], 'What are the plans for tomorrow?');
+    assertWalksChain(['What', 'are', 'the scores', 'right now'], 'What are the scores right now?');
+  });
+
+  it('supports "Which" question chains including "Which -> one?"', () => {
+    assertTop12Contains(['Which'], [
+      'one', 'game', 'show', 'movie',
+      'team', 'channel', 'food', 'time',
+    ]);
+
+    assert.equal(formatSentence(['Which']), 'Which');
+    assertWalksChain(['Which', 'one'], 'Which one?');
+    assertWalksChain(['Which', 'one', 'is better'], 'Which one is better?');
+    assertWalksChain(['Which', 'game', 'is on TV'], 'Which game is on TV?');
+    assertWalksChain(['Which', 'show', 'are we watching'], 'Which show are we watching?');
+    assertWalksChain(['Which', 'movie', 'is on TV'], 'Which movie is on TV?');
+    assertWalksChain(['Which', 'team', 'is winning'], 'Which team is winning?');
+    assertWalksChain(['Which', 'channel', 'has the game'], 'Which channel has the game?');
+    assertWalksChain(['Which', 'food', 'is for lunch'], 'Which food is for lunch?');
+    assertWalksChain(['Which', 'time', 'works best'], 'Which time works best?');
+    assert.ok(!formatSentence(['What', 'is', 'on']).endsWith('?'), 'Incomplete "What is on" must not get premature "?"');
+  });
+
+  it('supports "That sounds" and incremental "That -> sounds" chains without "?"', () => {
+    assertTop12Contains(['That'], ['is', 'sounds', 'sounds good']);
+    assert.equal(getPredictions(['That'])[0].text, 'is');
+
+    const expectedAdjs = ['good', 'great', 'nice', 'fun', 'okay', 'too loud', 'too tiring'];
+    assertTop12Contains(['That', 'sounds'], expectedAdjs);
+    assertTop12Contains(['That sounds'], expectedAdjs);
+
+    assertWalksChain(['That', 'sounds', 'good', 'thank you'], 'That sounds good thank you');
+    assertWalksChain(['That', 'sounds', 'great', 'tonight'], 'That sounds great tonight');
+    assertWalksChain(['That', 'sounds', 'nice', 'after lunch'], 'That sounds nice after lunch');
+    assertWalksChain(['That', 'sounds', 'fun', 'tomorrow'], 'That sounds fun tomorrow');
+    assertWalksChain(['That', 'sounds', 'too loud', 'turn it down'], 'That sounds too loud turn it down');
+    assertWalksChain(['That', 'sounds', 'too tiring', 'maybe later'], 'That sounds too tiring maybe later');
+    assertWalksChain(['Sounds good', 'thank you'], 'Sounds good thank you');
+
+    for (const adj of expectedAdjs) {
+      assert.ok(!formatSentence(['That', 'sounds', adj]).endsWith('?'));
+      assert.ok(getPredictions(['That', 'sounds', adj]).slice(0, 12).every(p => p.source !== 'fallback'));
+    }
+  });
+
+  it('supports "I would", "I\'d", and "I\'d like" chains cleanly without adjacent duplicate words', () => {
+    const expectedWould = ['like to', 'rather', 'prefer', 'love to', 'not right now'];
+    assertTop12Contains(['I', 'would'], expectedWould);
+    assertTop12Contains(["I'd"], expectedWould);
+
+    assertWalksChain(['I', 'would', 'like to', 'watch', 'basketball'], 'I would like to watch basketball');
+    assertWalksChain(['I', 'would', 'rather', 'wait'], 'I would rather wait');
+    assertWalksChain(['I', 'would', 'prefer', 'that one'], 'I would prefer that one');
+    assertWalksChain(['I', 'would', 'love to', 'go', 'later'], 'I would love to go later');
+    assertWalksChain(['I', 'would', 'not right now', 'maybe', 'later'], 'I would not right now maybe later');
+
+    assertWalksChain(["I'd", 'like to', 'rest'], "I'd like to rest");
+    assertWalksChain(["I'd like", 'to', 'watch', 'basketball'], "I'd like to watch basketball");
+    assertWalksChain(["I'd like", 'not right now'], "I'd like not right now");
+    assert.ok(
+      !getPredictions(["I'd like"]).map(p => p.text.toLowerCase()).includes('like to'),
+      'Must not echo "like" after "I\'d like"',
+    );
+  });
+
+  it('keeps zero statement/question rule collisions', () => {
+    // Yes/no "Are our" retains yes/no noun leads instead of being overwritten by WH "What are our"
+    const areOurTop = getPredictions(['Are', 'our']).slice(0, 6).map(p => p.text);
+    assert.ok(areOurTop.includes('kids') && areOurTop.includes('things'));
+    assert.equal(getPredictionContextLabel(['Are', 'our']), 'Are our');
+    assert.equal(getPredictionContextLabel(['What', 'are', 'our']), 'What are our');
+    assert.equal(getPredictions(['What', 'are', 'our'])[0].text, 'options');
+    assert.equal(formatSentence(['Are', 'our', 'kids', 'here']), 'Are our kids here?');
+    assert.equal(formatSentence(['What', 'are', 'our', 'options']), 'What are our options?');
+
+    // Answer starters never emit "?"
+    for (const stmt of [
+      ['Not', 'right', 'now'],
+      ['Maybe', 'later'],
+      ['That', 'sounds', 'good'],
+      ['I', 'would', 'like to', 'rest'],
+      ["I'd like", 'water'],
+    ]) {
+      assert.ok(!formatSentence(stmt).endsWith('?'), `Unexpected "?" on statement ${JSON.stringify(stmt)}`);
+    }
+
+    // Completed questions emit "?" while incomplete prefixes do not
+    assert.ok(!formatSentence(['What', 'are', 'our']).endsWith('?'));
+    assert.ok(formatSentence(['What', 'are', 'our', 'options']).endsWith('?'));
+    assert.ok(!formatSentence(['Which']).endsWith('?'));
+    assert.ok(formatSentence(['Which', 'one']).endsWith('?'));
+  });
+});
