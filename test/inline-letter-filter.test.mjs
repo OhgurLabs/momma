@@ -115,7 +115,13 @@ function createFakeEl(tag = 'div', id = '') {
   };
 }
 
-function loadInlineFilterHarness({ peopleList = ['Dad', 'Mom', 'Brett'], activeTab = 'starters', supportLevel = 'standard' } = {}) {
+function loadInlineFilterHarness({
+  peopleList = ['Dad', 'Mom', 'Brett'],
+  activeTab = 'starters',
+  supportLevel = 'standard',
+  previewMode = false,
+  withWordPreview = false,
+} = {}) {
   const bodyClassList = createClassList();
   const elGrid = createFakeEl('main', 'tile-grid');
   const elTabs = createFakeEl('div', 'category-tabs');
@@ -131,6 +137,12 @@ function loadInlineFilterHarness({ peopleList = ['Dad', 'Mom', 'Brett'], activeT
   const elBtnQuickEditPeople = createFakeEl('button', 'btn-quick-edit-people');
   const elBtnBackTopics = createFakeEl('button', 'btn-back-topics');
   const elPaginationBar = createFakeEl('nav', 'pagination-bar');
+  const elWordPreviewBar = createFakeEl('section', 'word-preview-bar');
+  elWordPreviewBar.hidden = true;
+  const elBtnPreviewAdd = createFakeEl('button', 'btn-preview-add');
+  const elBtnPreviewHone = createFakeEl('button', 'btn-preview-hone');
+  const elWordPreviewLabel = createFakeEl('p', 'word-preview-label');
+  const elWordPreviewOptions = createFakeEl('div', 'word-preview-options');
 
   const docElStyle = { setProperty() {} };
   const doc = {
@@ -150,6 +162,9 @@ function loadInlineFilterHarness({ peopleList = ['Dad', 'Mom', 'Brett'], activeT
     'function isFilterActive()',
     'function renderWordPreview()'
   );
+  const previewSrc = withWordPreview
+    ? extractSection(appJs, 'function renderWordPreview()', 'function updateActiveLetterGroup(')
+    : '';
   const inlineWiringSrc = extractSection(
     appJs,
     "elInlineLetterInput?.addEventListener('input'",
@@ -196,7 +211,7 @@ function loadInlineFilterHarness({ peopleList = ['Dad', 'Mom', 'Brett'], activeT
     currentPage: 1,
     searchOpen: false,
     searchQuery: '',
-    previewMode: false,
+    previewMode,
     selectedPreviewItem: null,
     lastTapKey: '',
     lastTapAt: 0,
@@ -220,12 +235,17 @@ function loadInlineFilterHarness({ peopleList = ['Dad', 'Mom', 'Brett'], activeT
     elLblPrevPage: null,
     elLblNextPage: null,
     elPageIndicator: null,
+    elWordPreviewBar: withWordPreview ? elWordPreviewBar : null,
+    elBtnPreviewAdd: withWordPreview ? elBtnPreviewAdd : null,
+    elBtnPreviewHone: withWordPreview ? elBtnPreviewHone : null,
+    elWordPreviewLabel: withWordPreview ? elWordPreviewLabel : null,
+    elWordPreviewOptions: withWordPreview ? elWordPreviewOptions : null,
     // Stubs
     isPhoneViewport: () => true,
     resetToFirstPage: () => { sandbox.currentPage = 1; elGrid.scrollTop = 0; },
     applyLanguageAndTheme: () => {},
     renderSentenceBar: () => {},
-    renderWordPreview: () => {},
+    renderWordPreview: withWordPreview ? undefined : () => {},
     updateScrollingGridMetrics: () => {},
     renderPinnedTopicsSettings: () => {},
     savePrefs: () => {},
@@ -244,9 +264,12 @@ function loadInlineFilterHarness({ peopleList = ['Dad', 'Mom', 'Brett'], activeT
   sandbox.PREDICTION_SEARCH_WORDS = ['email', 'everyone', 'everything', 'make', 'maybe', 'ready', 'really', 'restroom'];
 
   vm.runInContext(
-    `${supportLevelSrc}\n${getTokenTextsSrc}\n${colsSrc}\n${pageSizeSrc}\n${tabAndTileSrc}\n${undoClearSrc}\n${finderHelpersSrc}\n${inlineWiringSrc}`,
+    `${supportLevelSrc}\n${getTokenTextsSrc}\n${colsSrc}\n${pageSizeSrc}\n${tabAndTileSrc}\n${undoClearSrc}\n${finderHelpersSrc}\n${previewSrc}\n${inlineWiringSrc}`,
     sandbox
   );
+  if (withWordPreview && !String(sandbox.renderWordPreview).includes('elWordPreviewBar')) {
+    throw new Error('Topics Hub preview harness did not install renderWordPreview');
+  }
 
   sandbox.renderAll();
 
@@ -262,6 +285,7 @@ function loadInlineFilterHarness({ peopleList = ['Dad', 'Mom', 'Brett'], activeT
     elBtnInlineFilterClear,
     elBtnQuickEditPeople,
     elBtnBackTopics,
+    elWordPreviewBar: withWordPreview ? elWordPreviewBar : null,
     bodyClassList,
     spokenCalls,
     type(val) {
@@ -553,5 +577,58 @@ describe('app.js inline letter filter behavioral tests', () => {
     assert.equal(activeAfter.length, 1);
     assert.equal(activeAfter[0].dataset.tabId, 'topics');
     assert.equal(activeAfter[0].getAttribute('aria-selected'), 'true');
+  });
+
+  it('on Topics Hub, Preview mode opens the preview bar for an inline match, and Backspace-to-empty clears body.is-filtering', () => {
+    const h = loadInlineFilterHarness({
+      activeTab: 'topics',
+      supportLevel: 'full',
+      previewMode: true,
+      withWordPreview: true,
+    });
+
+    assert.equal(h.elGrid.classList.contains('is-topics-hub'), true);
+    assert.equal(h.elGrid.dataset.view, 'topics-hub');
+    assert.equal(h.bodyClassList.contains('is-filtering'), false);
+    assert.equal(h.elWordPreviewBar.hidden, true);
+    assert.equal(h.bodyClassList.contains('has-word-preview'), false);
+    assert.equal(h.elSearchBar.hidden, true);
+
+    h.type('e');
+    assert.equal(h.getSearchOpen(), false);
+    assert.equal(h.elSearchBar.hidden, true);
+    assert.equal(h.bodyClassList.contains('is-filtering'), true);
+    assert.equal(h.elBtnInlineFilterClear.hidden, false);
+    assert.equal(h.elGrid.classList.contains('is-topics-hub'), false);
+    assert.equal(h.elWordPreviewBar.hidden, true, 'typing alone must not open the preview bar');
+
+    const matchIdx = h.elGrid.children.findIndex(btn => btn.dataset.role !== 'urgent');
+    assert.ok(matchIdx !== -1, `Expected a non-urgent e-word tile, got ${h.getTileLabels().slice(0, 8).join(', ')}`);
+    const matchLabel = h.getTileLabels()[matchIdx];
+
+    h.tapTileAt(matchIdx);
+
+    const selected = h.elGrid.children.filter(btn => btn.classList.contains('is-selected'));
+    assert.equal(selected.length, 1);
+    assert.equal(selected[0].children[0].textContent, matchLabel);
+    assert.deepEqual(h.getTokenTexts(), [], 'Preview ON must not append the word on the first tap');
+    assert.equal(h.getSearchQuery(), 'e');
+    assert.equal(h.elWordPreviewBar.hidden, false, '#word-preview-bar must open so the word can be confirmed');
+    assert.equal(h.bodyClassList.contains('has-word-preview'), true);
+    assert.equal(h.elSearchBar.hidden, true);
+
+    h.type('');
+    assert.equal(h.getSearchQuery(), '');
+    assert.equal(h.elInlineLetterInput.value, '');
+    assert.equal(h.elBtnInlineFilterClear.hidden, true);
+    assert.equal(h.bodyClassList.contains('is-filtering'), false);
+    assert.equal(h.elGrid.classList.contains('is-topics-hub'), true);
+    assert.equal(h.elGrid.dataset.view, 'topics-hub');
+    assert.equal(h.elWordPreviewBar.hidden, true);
+    assert.equal(h.bodyClassList.contains('has-word-preview'), false);
+
+    h.elInlineLetterInput.blur();
+    assert.equal(h.elInlineLetterInput.blurred, true);
+    assert.equal(h.bodyClassList.contains('is-filtering'), false);
   });
 });

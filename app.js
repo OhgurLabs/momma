@@ -1692,6 +1692,7 @@ function renderTiles() {
       });
       elGrid.appendChild(btn);
     }
+    if (typeof syncInlineFilterUI === 'function') syncInlineFilterUI();
     if (typeof renderWordPreview === 'function') renderWordPreview();
     if (typeof updateScrollingGridMetrics === 'function') updateScrollingGridMetrics(0);
     return;
@@ -2723,7 +2724,11 @@ function renderWordPreview() {
   const previewAllowed = typeof isSupportFeatureEnabled === 'function'
     ? (isSupportFeatureEnabled('preview') || (typeof searchOpen !== 'undefined' && Boolean(searchOpen) && isSupportFeatureEnabled('search')))
     : true;
-  const isTopicsHub = !searchOpen && activeTab === 'topics';
+  const isSearching = (typeof isFilterActive === 'function')
+    ? isFilterActive()
+    : ((typeof searchOpen !== 'undefined' && Boolean(searchOpen))
+      || (typeof searchQuery !== 'undefined' && String(searchQuery).trim().length > 0));
+  const isTopicsHub = !isSearching && activeTab === 'topics';
   const active = previewAllowed && !isTopicsHub && Boolean(selectedPreviewItem);
   if (typeof document !== 'undefined' && document.body?.classList) {
     document.body.classList.toggle('has-word-preview', active);

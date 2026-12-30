@@ -140,7 +140,11 @@ describe('IRIS Brand Metadata, Iris Icon, Large Letter Scroller & Word Preview W
     assert.ok(app.includes('split(/\\s+/)'), 'PREDICTION_SEARCH_WORDS must split on whitespace /\\s+/, not /s+/');
     assert.doesNotMatch(app, /split\(\/s\+\/\)/);
     assert.match(app, /const isTopicsHub = !isSearching && activeTab === 'topics';/);
-    assert.match(app, /const isTopicsHub = !searchOpen && activeTab === 'topics';/);
+    assert.doesNotMatch(app, /const isTopicsHub = !searchOpen && activeTab === 'topics';/);
+    assert.match(
+      app,
+      /function renderWordPreview\(\)[\s\S]*?isFilterActive\(\)[\s\S]*?const isTopicsHub = !isSearching && activeTab === 'topics';/
+    );
     assert.match(app, /if \(isSearching && elBtnBackTopics\) \{\s*elBtnBackTopics\.hidden = true;/);
   });
 });
