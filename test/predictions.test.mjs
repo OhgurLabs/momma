@@ -205,10 +205,11 @@ describe('Momma Voice Large-Button Predictive Engine', () => {
     assert.equal(formatSentence(['I', 'have', 'a', 'question']), 'I have a question');
 
     for (const item of QUESTIONS_BOARD) {
-      if (item.text === 'Have') continue; // 'Have' requires a pronoun/subject ('Have you...') to distinguish from 'Have a good day'
+      if (item.text === 'Have' || item.text === 'Is your') continue; // 'Have' needs subject; 'Is your' needs noun + predicate
       const formatted = formatSentence([item.text, 'that']);
       assert.ok(formatted.endsWith('?'), `Expected "?" for question starter "${item.text}" -> "${formatted}"`);
     }
+    assert.equal(formatSentence(['Is your', 'family', 'okay']), 'Is your family okay?');
     assert.equal(formatSentence(['Have', 'you', 'seen the nurse']), 'Have you seen the nurse?');
     assert.equal(formatSentence(['Have', 'we', 'called']), 'Have we called?');
     assert.equal(formatSentence(['Have', 'they', 'left']), 'Have they left?');
@@ -2147,5 +2148,213 @@ describe('Deterministic 7-Board Chain Audit Gate & Adult 4-to-5 Word Target Chai
     assert.equal(formatSentence(['When', 'will', 'I', 'get', 'home']), 'When will I get home?');
     assert.equal(formatSentence(['When', 'will', 'I', 'see', 'the doctor']), 'When will I see the doctor?');
     assert.equal(formatSentence(['I', 'want', 'to', 'see', 'my family']), 'I want to see my family');
+  });
+
+  it('expands deep possessive and family chains for Are, How, and Is (4-5 words)', () => {
+    const assertStepsInclude = (steps, mustInclude) => {
+      const preds = getPredictions(steps);
+      assert.equal(preds.length, 24, `Expected 24 predictions for ${JSON.stringify(steps)}`);
+      const texts = preds.map(p => p.text.toLowerCase());
+      for (const word of mustInclude) {
+        assert.ok(
+          texts.includes(word.toLowerCase()),
+          `Missing "${word}" after ${JSON.stringify(steps)}: ${JSON.stringify(texts)}`,
+        );
+      }
+      return preds;
+    };
+
+    const assertChain = (steps, expectedSentence, opts = {}) => {
+      const built = [steps[0]];
+      for (let i = 1; i < steps.length; i++) {
+        const texts = getPredictions(built, opts).map(p => p.text.toLowerCase());
+        assert.ok(
+          texts.includes(steps[i].toLowerCase()),
+          `Chain broken at ${JSON.stringify(built)} -> expected "${steps[i]}", got ${JSON.stringify(texts)}`,
+        );
+        built.push(steps[i]);
+      }
+      assert.equal(formatSentence(built, opts), expectedSentence);
+    };
+
+    // 1. 'Are' chains
+    assertStepsInclude(['Are'], ['you', 'we', 'they', 'my', 'your', 'our', 'the', 'there']);
+    assertStepsInclude(['Are', 'my'], ['glasses', 'shoes', 'things', 'clothes', 'pills', 'results', 'kids', 'family']);
+    for (const noun of ['glasses', 'shoes', 'things', 'clothes', 'pills', 'results', 'kids', 'family']) {
+      const preds = assertStepsInclude(['Are', 'my', noun], ['here', 'ready', 'okay', 'coming', 'at home']);
+      assert.ok(
+        !preds.map(p => p.text.toLowerCase()).includes('are missing'),
+        `Double-verb leak "are missing" after Are -> my -> ${noun}`,
+      );
+    }
+    assertStepsInclude(['Are', 'your'], ['kids', 'parents', 'hands']);
+    for (const noun of ['kids', 'parents', 'hands']) {
+      assertStepsInclude(['Are', 'your', noun], ['okay', 'here', 'coming']);
+    }
+    assertStepsInclude(['Are', 'you'], ['doing', 'feeling', 'okay', 'coming', 'staying', 'leaving', 'ready', 'tired', 'hungry']);
+    assertChain(['Are', 'my', 'glasses', 'here'], 'Are my glasses here?');
+    assertChain(['Are', 'you', 'coming', 'back', 'tomorrow'], 'Are you coming back tomorrow?');
+    assertChain(['Are', 'your', 'kids', 'okay'], 'Are your kids okay?');
+
+    // 2. 'How' chains
+    assertStepsInclude(['How'], ['is', 'are', 'did', 'long', 'are you']);
+    assertStepsInclude(['How', 'is'], ['your', 'my', 'the', 'it', 'he', 'she', 'that']);
+    const howIsYourNouns = [
+      'dad', 'mom', 'wife', 'husband', 'family', 'day', 'week',
+      'back', 'head', 'leg', 'job', 'brother', 'sister', 'son', 'daughter',
+    ];
+    assertStepsInclude(['How', 'is', 'your'], howIsYourNouns);
+    for (const noun of howIsYourNouns) {
+      const preds = assertStepsInclude(['How', 'is', 'your', noun], ['doing', 'feeling', 'going', 'today']);
+      assert.ok(!preds.map(p => p.text.toLowerCase()).includes('called'), `Leak "called" after How is your ${noun}`);
+      assert.ok(!preds.map(p => p.text.toLowerCase()).includes('is coming'), `Leak "is coming" after How is your ${noun}`);
+    }
+    assertChain(['How', 'is', 'your', 'dad', 'doing'], 'How is your dad doing?');
+    assertChain(['How', 'is', 'your', 'dad', 'doing', 'today'], 'How is your dad doing today?');
+    assertChain(['How', 'is', 'Dad', 'doing', 'today'], 'How is Dad doing today?');
+    assertChain(['How', 'is', 'your', 'day', 'going', 'today'], 'How is your day going today?');
+    assertChain(['How', 'is', 'your', 'back', 'feeling', 'today'], 'How is your back feeling today?');
+
+    assertStepsInclude(['How', 'are'], ['you', 'your', 'they', 'we']);
+    assertStepsInclude(['How', 'are', 'you'], ['doing', 'feeling', 'holding up', 'sleeping', 'today']);
+    assertChain(['How', 'are', 'you', 'doing', 'today'], 'How are you doing today?');
+    assertStepsInclude(['How', 'are', 'your'], ['kids', 'parents', 'family']);
+    for (const noun of ['kids', 'parents', 'family']) {
+      assertStepsInclude(['How', 'are', 'your', noun], ['doing', 'today']);
+    }
+
+    assertStepsInclude(['How', 'did'], ['you', 'it', 'the']);
+    assertStepsInclude(['How', 'did', 'you'], ['sleep', 'go', 'do', 'feel']);
+    assertStepsInclude(['How', 'did', 'it'], ['go', 'do', 'feel']);
+    assertStepsInclude(['How', 'did', 'the'], ['test', 'game', 'doctor', 'nurse']);
+    assertStepsInclude(['How', 'did', 'the', 'test'], ['go', 'do', 'feel']);
+    assertChain(['How', 'did', 'you', 'sleep', 'last night'], 'How did you sleep last night?');
+
+    assertStepsInclude(['How', 'long'], ['will', 'until']);
+    assertStepsInclude(['How', 'long', 'will'], ['I', 'this', 'the']);
+    assertStepsInclude(['How', 'long', 'until'], ['I', 'this', 'the']);
+    assertChain(['How', 'long', 'will', 'this', 'take'], 'How long will this take?');
+    assertChain(['How', 'long', 'until', 'the', 'doctor'], 'How long until the doctor?');
+
+    // 3. 'Is' chains
+    assertStepsInclude(['Is'], ['your', 'my', 'the', 'it', 'he', 'she', 'there']);
+    assertChain(['Is', 'your', 'family', 'okay'], 'Is your family okay?');
+    assertChain(['Is', 'your', 'family', 'okay', 'today'], 'Is your family okay today?');
+    assertChain(['Is', 'my', 'phone', 'here'], 'Is my phone here?');
+    assertChain(['Is', 'the', 'doctor', 'coming'], 'Is the doctor coming?');
+    assertChain(['Is', 'there', 'any news', 'today'], 'Is there any news today?');
+    assertChain(['Is', 'he', 'coming', 'tomorrow'], 'Is he coming tomorrow?');
+    assertChain(['Is', 'she', 'coming', 'tomorrow'], 'Is she coming tomorrow?');
+  });
+
+  it('propagates dynamic peopleList (add, rename, reorder, remove) into "how is" and "is" without crowding out core leads', () => {
+    const initial = ['Dad', 'Mom', 'Cindy', 'Brett'];
+    const renamed = renamePerson(initial, 'Dad', 'Pops');
+    const added = addPerson(renamed, 'Aunt Bea'); // [Aunt Bea, Pops, Mom, Cindy, Brett]
+    const reordered = movePerson(added, 'Aunt Bea', 'down'); // [Pops, Aunt Bea, Mom, Cindy, Brett]
+    const peopleList = removePerson(reordered, 'Brett'); // [Pops, Aunt Bea, Mom, Cindy]
+    const learned = recordLearnedSentence(recordLearnedSentence({}, ['how is', 'Dad']), ['is', 'Dad']);
+
+    // Check 'how is'
+    const howIs = getPredictions(['How', 'is'], { peopleList, learnedTransitions: learned });
+    assert.equal(howIs.length, 24);
+    const howIsTop12 = howIs.slice(0, 12).map(p => p.text);
+    for (const core of ['your', 'my', 'the', 'it', 'he', 'she', 'that']) {
+      assert.ok(howIsTop12.includes(core), `Core lead "${core}" crowded off Page 1 of "How is": ${JSON.stringify(howIsTop12)}`);
+    }
+    const howIsPeople = howIs.filter(p => p.isPerson).map(p => p.text);
+    assert.deepEqual(howIsPeople, ['Pops', 'Aunt Bea', 'Mom', 'Cindy']);
+    for (const removed of ['Dad', 'Brett', 'Michael', 'Mason', 'Ellie', 'Logan', 'Caydence', 'Friend']) {
+      assert.ok(!howIs.map(p => p.text).includes(removed), `Removed default "${removed}" leaked after "How is"`);
+    }
+
+    // Check 'is'
+    const isPreds = getPredictions(['Is'], { peopleList, learnedTransitions: learned });
+    assert.equal(isPreds.length, 24);
+    const isTop12 = isPreds.slice(0, 12).map(p => p.text);
+    for (const core of ['your', 'my', 'the', 'it', 'he', 'she', 'there']) {
+      assert.ok(isTop12.includes(core), `Core lead "${core}" crowded off Page 1 of "Is": ${JSON.stringify(isTop12)}`);
+    }
+    const isPeople = isPreds.filter(p => p.isPerson).map(p => p.text);
+    assert.deepEqual(isPeople, ['Pops', 'Aunt Bea', 'Mom', 'Cindy']);
+    for (const removed of ['Dad', 'Brett', 'Michael', 'Mason', 'Ellie', 'Logan', 'Caydence', 'Friend']) {
+      assert.ok(!isPreds.map(p => p.text).includes(removed), `Removed default "${removed}" leaked after "Is"`);
+    }
+
+    // Check single-word and multi-word custom person follow-ups after 'How is' and 'Is'
+    for (const person of ['Pops', 'Aunt Bea']) {
+      const howIsPerson = getPredictions(['How', 'is', person], { peopleList }).map(p => p.text.toLowerCase());
+      for (const expected of ['doing', 'feeling', 'today']) {
+        assert.ok(howIsPerson.includes(expected), `Missing "${expected}" after How is ${person}`);
+      }
+      assert.ok(!howIsPerson.includes('called'), `Leak "called" after How is ${person}`);
+      assert.ok(!howIsPerson.includes('is coming'), `Leak "is coming" after How is ${person}`);
+
+      const isPerson = getPredictions(['Is', person], { peopleList }).map(p => p.text.toLowerCase());
+      for (const expected of ['coming', 'here', 'okay']) {
+        assert.ok(isPerson.includes(expected), `Missing "${expected}" after Is ${person}`);
+      }
+      assert.ok(!isPerson.includes('called'), `Leak "called" after Is ${person}`);
+      assert.ok(!isPerson.includes('is coming'), `Leak "is coming" after Is ${person}`);
+    }
+
+    // Empty peopleList excludes all defaults while keeping core leads
+    const howIsEmpty = getPredictions(['How', 'is'], { peopleList: [] }).map(p => p.text);
+    const isEmpty = getPredictions(['Is'], { peopleList: [] }).map(p => p.text);
+    for (const def of DEFAULT_PEOPLE) {
+      assert.ok(!howIsEmpty.includes(def), `Default "${def}" leaked on "How is" with empty peopleList`);
+      assert.ok(!isEmpty.includes(def), `Default "${def}" leaked on "Is" with empty peopleList`);
+    }
+    assert.ok(howIsEmpty.slice(0, 12).includes('your'));
+    assert.ok(isEmpty.slice(0, 12).includes('your'));
+    assert.ok(isEmpty.slice(0, 12).includes('there'));
+
+    // Declarative 'Dad is' / 'Pops is' must NOT trigger interrogative peopleList injection
+    const declPopsIs = getPredictions(['Pops', 'is'], { peopleList }).map(p => p.text);
+    assert.ok(!declPopsIs.includes('Aunt Bea'), 'Declarative "Pops is" must not inject other people');
+    assert.ok(!declPopsIs.includes('Cindy'), 'Declarative "Pops is" must not inject other people');
+    assert.ok(declPopsIs.includes('coming'));
+
+    // Default 'How is Dad' and 'Is Dad' skip standalone DEFAULT_PERSON_FOLLOW_UPS
+    for (const tokens of [['How', 'is', 'Dad'], ['Is', 'Dad'], ['How', 'is', 'your', 'dad'], ['Is', 'your', 'dad'], ['Is', 'my', 'mom']]) {
+      const preds = getPredictions(tokens).map(p => p.text.toLowerCase());
+      assert.ok(!preds.includes('called'), `Leak "called" after ${JSON.stringify(tokens)}`);
+      assert.ok(!preds.includes('is coming'), `Leak "is coming" after ${JSON.stringify(tokens)}`);
+    }
+  });
+
+  it('suppresses premature "?" on incomplete possessive/family/aux question frames', () => {
+    for (const incomplete of [
+      ['How', 'is', 'your'],
+      ['Are', 'my'],
+      ['Is', 'your'],
+      ['Are', 'your'],
+      ['How', 'are', 'your'],
+      ['How', 'is'],
+      ['How', 'are'],
+      ['How', 'did', 'you'],
+      ['How', 'long', 'will'],
+      ['How', 'long', 'until'],
+      ['How', 'long', 'will', 'I'],
+      ['How', 'long', 'will', 'this'],
+      ['Are', 'my', 'glasses'],
+      ['Are', 'your', 'kids'],
+      ['Is', 'your', 'family'],
+      ['Is', 'my', 'phone'],
+      ['Is', 'the', 'doctor'],
+    ]) {
+      const formatted = formatSentence(incomplete);
+      assert.ok(!formatted.endsWith('?'), `Expected no premature "?" for ${JSON.stringify(incomplete)} -> "${formatted}"`);
+    }
+
+    assert.equal(formatSentence(['How', 'is', 'your', 'dad']), 'How is your dad?');
+    assert.equal(formatSentence(['How', 'is', 'your', 'dad', 'doing']), 'How is your dad doing?');
+    assert.equal(formatSentence(['How', 'is', 'Dad', 'doing']), 'How is Dad doing?');
+    assert.equal(formatSentence(['Is', 'your', 'mom', 'okay']), 'Is your mom okay?');
+    assert.equal(formatSentence(['Are', 'my', 'glasses', 'here']), 'Are my glasses here?');
+    assert.equal(formatSentence(['Are', 'you', 'coming', 'back', 'tomorrow']), 'Are you coming back tomorrow?');
+    assert.equal(formatSentence(['Is', 'your', 'family', 'okay']), 'Is your family okay?');
+    assert.equal(formatSentence(['How', 'are', 'you', 'doing', 'today']), 'How are you doing today?');
+    assert.equal(formatSentence(['How', 'did', 'you', 'sleep']), 'How did you sleep?');
   });
 });

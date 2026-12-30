@@ -943,19 +943,23 @@ export const PREDICTION_RULES = {
     'I feel cold', 'I feel hot', 'you think', 'I get dizzy',
   ],
   'how': [
-    'are you', 'is', 'are', 'can',
-    'do', 'will', 'long', 'much',
-    'many', 'am I doing', 'does it work', 'did it go',
-    'soon', 'is Dad', 'is Cindy', 'is the weather',
+    'are you', 'is', 'are', 'did',
+    'long', 'can', 'do', 'will',
+    'much', 'many', 'am I doing', 'does it work',
+    'did it go', 'soon', 'is Dad', 'is Cindy',
+    'is the weather', 'are your kids', 'is your day', 'is your family',
   ],
   'how is': [
-    'Dad', 'Mom', 'Cindy', 'Brett',
-    'Michael', 'Mason', 'Ellie', 'Logan',
-    'Caydence', 'it', 'the weather', 'the game',
-    'everyone', 'my leg', 'my heart', 'everything',
+    'your', 'my', 'the', 'it',
+    'he', 'she', 'that', 'the weather',
+    'the game', 'everyone', 'my leg', 'my heart',
+    'everything', 'there', 'therapy', 'your day',
+    'your family', 'your dad', 'your mom', 'dinner',
+    'the food', 'my back', 'my head', 'traffic',
   ],
   'how are': [
-    'you', 'they', 'we', 'the kids',
+    'you', 'your', 'they', 'we',
+    'the kids', 'my', 'our', 'the',
     'you feeling', 'you doing', 'things going', 'the results',
     'we doing', 'they doing', 'Mom and Dad', 'my vitals',
   ],
@@ -1044,10 +1048,12 @@ export const PREDICTION_RULES = {
     'visit', 'leave', 'wait', 'give results',
   ],
   'is': [
-    'it', 'the', 'he', 'she',
-    'that', 'the doctor here', 'the nurse coming', 'it time',
-    'anyone here', 'everything okay', 'the game on', 'Dad coming',
-    'dinner ready', 'my phone here', 'that okay', 'it ready',
+    'it', 'your', 'my', 'the',
+    'he', 'she', 'there', 'that',
+    'the doctor here', 'the nurse coming', 'it time', 'anyone here',
+    'everything okay', 'the game on', 'dinner ready', 'my phone here',
+    'that okay', 'it ready', 'everyone okay', 'breakfast ready',
+    'the test back', 'the bill due', 'the food good', 'therapy today',
   ],
   'is the': [
     'doctor', 'nurse', 'game', 'food',
@@ -1074,16 +1080,20 @@ export const PREDICTION_RULES = {
     'waiting', 'outside', 'the nurse', 'late',
   ],
   'are': [
-    'you', 'we', 'they', 'you okay',
-    'you coming', 'you staying', 'you leaving', 'they coming',
-    'they okay', 'we ready', 'we leaving', 'my glasses here',
-    'there visitors', 'you hungry', 'you tired', 'you sure',
+    'you', 'we', 'they', 'my',
+    'your', 'our', 'the', 'there',
+    'you okay', 'you coming', 'you staying', 'you leaving',
+    'they coming', 'they okay', 'we ready', 'we leaving',
+    'my glasses here', 'there visitors', 'you hungry', 'you tired',
+    'you sure', 'the results back', 'we done', 'they here',
   ],
   'are you': [
-    'okay', 'coming', 'staying', 'leaving',
-    'hungry', 'tired', 'sure', 'ready',
+    'doing', 'feeling', 'okay', 'coming',
+    'staying', 'leaving', 'ready', 'tired',
+    'hungry', 'sure', 'sleeping', 'holding up',
     'calling', 'listening', 'going home', 'busy',
     'cold', 'hot', 'mad', 'happy',
+    'comfortable', 'waiting', 'helping', 'done',
   ],
   'are we': [
     'ready', 'leaving', 'going home', 'eating',
@@ -1204,9 +1214,10 @@ export const PREDICTION_RULES = {
     'is the nurse coming', 'are they coming', 'is discharge', 'do you leave',
   ],
   'how long': [
-    'until the nurse', 'until the doctor', 'will it take', 'am I staying',
-    'until medicine', 'until dinner', 'until lunch', 'until therapy',
-    'until I go home', 'are you staying', 'have I waited', 'is the game',
+    'until the nurse', 'will', 'until', 'until the doctor',
+    'will it take', 'am I staying', 'until medicine', 'until dinner',
+    'until lunch', 'until therapy', 'until I go home', 'are you staying',
+    'have I waited', 'is the game', 'before', 'does it take',
   ],
   'how much': [
     'longer', 'medicine', 'does it cost', 'water',
@@ -2864,6 +2875,470 @@ for (const personName of DEFAULT_PEOPLE) {
   }
 }
 
+// === Deep possessive, family, and auxiliary question chains (3-5 words) ===
+const HOW_IS_CORE_LEADS = ['your', 'my', 'the', 'it', 'he', 'she', 'that'];
+const IS_CORE_LEADS = ['it', 'your', 'my', 'the', 'he', 'she', 'there'];
+const HOW_IS_PERSON_FOLLOW_UPS = [
+  'doing', 'feeling', 'today', 'tonight',
+  'okay', 'holding up', 'better', 'good',
+  'sleeping', 'at home', 'at work', 'getting along',
+];
+const IS_PERSON_FOLLOW_UPS = [
+  'coming', 'here', 'okay', 'ready',
+  'on the way', 'home', 'awake', 'sleeping',
+  'better', 'late', 'busy', 'tired',
+];
+const POSSESSIVE_DETERMINERS = new Set(['my', 'your', 'our', 'his', 'her', 'their']);
+
+function addRuleIfMissing(key, list) {
+  if (!PREDICTION_RULES[key]) {
+    PREDICTION_RULES[key] = list;
+  }
+}
+
+// 'Are' possessive/family/existential & 'Are you' deep chains
+addRuleIfMissing('are my', [
+  'glasses', 'shoes', 'things', 'clothes',
+  'pills', 'results', 'kids', 'family',
+  'meds', 'vitals', 'papers', 'keys',
+  'bags', 'hands', 'feet', 'numbers',
+]);
+for (const noun of ['glasses', 'shoes', 'things', 'clothes', 'pills', 'meds', 'papers', 'keys', 'bags']) {
+  addRuleIfMissing(`are my ${noun}`, [
+    'here', 'ready', 'okay', 'at home',
+    'coming', 'in my bag', 'on the table', 'missing',
+    'clean', 'done', 'back', 'safe',
+  ]);
+}
+for (const noun of ['results', 'vitals', 'numbers']) {
+  addRuleIfMissing(`are my ${noun}`, [
+    'ready', 'here', 'okay', 'back',
+    'good', 'coming', 'at home', 'normal',
+    'fine', 'done', 'in yet', 'better',
+  ]);
+}
+for (const noun of ['kids', 'family']) {
+  addRuleIfMissing(`are my ${noun}`, [
+    'okay', 'here', 'coming', 'at home',
+    'ready', 'safe', 'on the way', 'doing okay',
+    'calling', 'waiting', 'outside', 'awake',
+  ]);
+}
+for (const noun of ['hands', 'feet']) {
+  addRuleIfMissing(`are my ${noun}`, [
+    'cold', 'warm', 'swollen', 'okay',
+    'here', 'better', 'numb', 'red',
+    'hurting', 'dry', 'clean', 'ready',
+  ]);
+}
+addRuleIfMissing('are my glasses here', [
+  'yet', 'today', 'now', 'please',
+  'by my bed', 'on the table', 'in my bag', 'with you',
+  'somewhere', 'or missing', 'right now', 'still',
+]);
+
+addRuleIfMissing('are your', [
+  'kids', 'parents', 'hands', 'family',
+  'feet', 'things', 'keys', 'bags',
+  'shoes', 'glasses', 'clothes', 'friends',
+  'plans', 'vitals', 'meds', 'days',
+]);
+for (const noun of ['kids', 'parents', 'family', 'friends']) {
+  addRuleIfMissing(`are your ${noun}`, [
+    'okay', 'here', 'coming', 'at home',
+    'safe', 'doing okay', 'on the way', 'well',
+    'calling', 'waiting', 'ready', 'happy',
+  ]);
+}
+for (const noun of ['hands', 'feet']) {
+  addRuleIfMissing(`are your ${noun}`, [
+    'cold', 'warm', 'okay', 'here',
+    'coming', 'clean', 'dry', 'tired',
+    'hurting', 'better', 'swollen', 'ready',
+  ]);
+}
+for (const noun of ['things', 'keys', 'bags', 'shoes', 'glasses', 'clothes', 'meds']) {
+  addRuleIfMissing(`are your ${noun}`, [
+    'here', 'ready', 'okay', 'at home',
+    'coming', 'packed', 'safe', 'in the car',
+    'clean', 'missing', 'done', 'good',
+  ]);
+}
+
+addRuleIfMissing('are our', [
+  'kids', 'things', 'bags', 'plans',
+  'results', 'pills', 'meds', 'friends',
+  'guests', 'visitors', 'chairs', 'beds',
+  'rooms', 'bills', 'papers', 'keys',
+]);
+addRuleIfMissing('are the', [
+  'results', 'doctors', 'nurses', 'kids',
+  'visitors', 'pills', 'meds', 'glasses',
+  'shoes', 'things', 'clothes', 'bills',
+  'lights', 'sheets', 'doors', 'meals',
+]);
+addRuleIfMissing('are there', [
+  'visitors', 'messages', 'questions', 'results',
+  'updates', 'pills', 'blankets', 'pillows',
+  'doctors', 'nurses', 'calls', 'chairs',
+  'towels', 'problems', 'options', 'tests',
+]);
+addRuleIfMissing('are you doing', [
+  'okay', 'better', 'well', 'good',
+  'today', 'tonight', 'alright', 'fine',
+  'tomorrow', 'this morning', 'right now', 'anything',
+]);
+addRuleIfMissing('are you feeling', [
+  'okay', 'better', 'good', 'tired',
+  'sick', 'well', 'alright', 'fine',
+  'cold', 'hot', 'hungry', 'today',
+]);
+addRuleIfMissing('are you coming', [
+  'back', 'today', 'tonight', 'tomorrow',
+  'soon', 'now', 'here', 'home',
+  'over', 'this morning', 'this afternoon', 'later',
+]);
+addRuleIfMissing('are you coming back', [
+  'tomorrow', 'tonight', 'today', 'soon',
+  'later', 'this evening', 'this afternoon', 'in a minute',
+  'before dinner', 'after work', 'please', 'right away',
+]);
+addRuleIfMissing('are you staying', [
+  'tonight', 'today', 'here', 'with me',
+  'all night', 'longer', 'over', 'for dinner',
+  'until tomorrow', 'tomorrow', 'late', 'awhile',
+]);
+addRuleIfMissing('are you leaving', [
+  'now', 'soon', 'today', 'tonight',
+  'tomorrow', 'already', 'early', 'for work',
+  'for home', 'before dinner', 'in a minute', 'right now',
+]);
+addRuleIfMissing('are you ready', [
+  'to go', 'now', 'for dinner', 'for lunch',
+  'yet', 'to leave', 'to eat', 'to sleep',
+  'to watch', 'to call', 'today', 'tonight',
+]);
+addRuleIfMissing('are you okay', [
+  'today', 'tonight', 'now', 'right now',
+  'there', 'honey', 'with that', 'to stay',
+  'to drive', 'to wait', 'sleeping', 'eating',
+]);
+addRuleIfMissing('are you tired', [
+  'today', 'tonight', 'now', 'already',
+  'honey', 'from work', 'from driving', 'from waiting',
+  'right now', 'too', 'yet', 'this morning',
+]);
+addRuleIfMissing('are you hungry', [
+  'now', 'yet', 'today', 'tonight',
+  'right now', 'for dinner', 'for lunch', 'for breakfast',
+  'too', 'at all', 'a little', 'already',
+]);
+addRuleIfMissing('are you holding up', [
+  'okay', 'today', 'tonight', 'now',
+  'this week', 'lately', 'so far', 'well',
+  'there', 'at home', 'better', 'alright',
+]);
+addRuleIfMissing('are you sleeping', [
+  'okay', 'well', 'at night', 'tonight',
+  'today', 'lately', 'better', 'now',
+  'at home', 'right now', 'there', 'still',
+]);
+
+// 'How is' deep possessive/family/body/day chains
+addRuleIfMissing('how is your', [
+  'dad', 'mom', 'wife', 'husband',
+  'family', 'day', 'week', 'back',
+  'head', 'leg', 'job', 'brother',
+  'sister', 'son', 'daughter', 'house',
+]);
+for (const noun of ['dad', 'mom', 'wife', 'husband', 'family', 'brother', 'sister', 'son', 'daughter']) {
+  addRuleIfMissing(`how is your ${noun}`, [
+    'doing', 'feeling', 'going', 'today',
+    'okay', 'holding up', 'better', 'good',
+    'sleeping', 'tonight', 'this week', 'at home',
+  ]);
+  addRuleIfMissing(`how is your ${noun} doing`, [
+    'today', 'tonight', 'now', 'lately',
+    'this week', 'this morning', 'so far', 'at home',
+    'these days', 'still', 'right now', 'after surgery',
+  ]);
+}
+for (const noun of ['day', 'week', 'job', 'house']) {
+  addRuleIfMissing(`how is your ${noun}`, [
+    'going', 'doing', 'feeling', 'today',
+    'okay', 'good', 'busy', 'better',
+    'tonight', 'so far', 'this week', 'hard',
+  ]);
+  addRuleIfMissing(`how is your ${noun} going`, [
+    'today', 'tonight', 'so far', 'this week',
+    'now', 'lately', 'okay', 'well',
+    'at work', 'at home', 'right now', 'still',
+  ]);
+}
+for (const noun of ['back', 'head', 'leg']) {
+  addRuleIfMissing(`how is your ${noun}`, [
+    'feeling', 'doing', 'going', 'today',
+    'better', 'okay', 'hurting', 'healing',
+    'sore', 'tonight', 'stiff', 'good',
+  ]);
+  addRuleIfMissing(`how is your ${noun} feeling`, [
+    'today', 'tonight', 'now', 'this morning',
+    'lately', 'this week', 'better', 'okay',
+    'right now', 'still', 'so far', 'after therapy',
+  ]);
+}
+addRuleIfMissing('how is my', [
+  'leg', 'back', 'head', 'heart',
+  'stomach', 'arm', 'chest', 'dad',
+  'mom', 'family', 'medicine', 'blood pressure',
+  'fever', 'pain', 'test', 'chart',
+]);
+addRuleIfMissing('how is the', [
+  'weather', 'game', 'food', 'doctor',
+  'nurse', 'traffic', 'baby', 'dog',
+  'house', 'line', 'coffee', 'soup',
+  'test', 'pain', 'swelling', 'therapy',
+]);
+addRuleIfMissing('how is he', [...HOW_IS_PERSON_FOLLOW_UPS]);
+addRuleIfMissing('how is she', [...HOW_IS_PERSON_FOLLOW_UPS]);
+
+// 'How are' deep chains
+addRuleIfMissing('how are you doing', [
+  'today', 'tonight', 'now', 'this morning',
+  'this week', 'right now', 'lately', 'so far',
+  'after yesterday', 'at home', 'at work', 'still',
+]);
+addRuleIfMissing('how are you feeling', [
+  'today', 'tonight', 'now', 'this morning',
+  'this week', 'right now', 'lately', 'better',
+  'okay', 'tired', 'still', 'so far',
+]);
+addRuleIfMissing('how are you holding up', [
+  'today', 'tonight', 'now', 'this week',
+  'lately', 'so far', 'there', 'at home',
+  'with everything', 'right now', 'okay', 'honey',
+]);
+addRuleIfMissing('how are you sleeping', [
+  'lately', 'at night', 'tonight', 'today',
+  'these days', 'now', 'this week', 'okay',
+  'better', 'well', 'there', 'at home',
+]);
+addRuleIfMissing('how are your', [
+  'kids', 'parents', 'family', 'hands',
+  'feet', 'friends', 'plans', 'days',
+  'nights', 'knees', 'eyes', 'ears',
+  'things', 'dogs', 'brothers', 'sisters',
+]);
+for (const noun of ['kids', 'parents', 'family', 'friends', 'brothers', 'sisters']) {
+  addRuleIfMissing(`how are your ${noun}`, [
+    'doing', 'today', 'feeling', 'okay',
+    'tonight', 'holding up', 'sleeping', 'getting along',
+    'at home', 'this week', 'lately', 'doing today',
+  ]);
+  addRuleIfMissing(`how are your ${noun} doing`, [
+    'today', 'tonight', 'lately', 'this week',
+    'now', 'at home', 'so far', 'these days',
+    'this morning', 'still', 'at school', 'at work',
+  ]);
+}
+addRuleIfMissing('how are my', [
+  'vitals', 'results', 'numbers', 'labs',
+  'kids', 'hands', 'feet', 'legs',
+  'tests', 'scans', 'meds', 'lungs',
+]);
+addRuleIfMissing('how are our', [
+  'kids', 'plans', 'results', 'bills',
+  'numbers', 'friends', 'dogs', 'neighbors',
+  'seats', 'bags', 'things', 'meals',
+]);
+addRuleIfMissing('how are the', [
+  'kids', 'results', 'vitals', 'labs',
+  'doctors', 'nurses', 'dogs', 'roads',
+  'bills', 'tests', 'grandkids', 'numbers',
+]);
+
+// 'How did' and 'How long' deep chains
+addRuleIfMissing('how did', [
+  'you', 'it', 'the', 'he',
+  'she', 'they', 'Dad', 'Mom',
+  'we', 'that', 'therapy', 'surgery',
+  'you sleep', 'it go', 'they do', 'you feel',
+]);
+addRuleIfMissing('how did you', [
+  'sleep', 'go', 'do', 'feel',
+  'get here', 'know', 'hear', 'find it',
+  'manage', 'get home', 'like it', 'handle it',
+]);
+addRuleIfMissing('how did it', [
+  'go', 'do', 'feel', 'turn out',
+  'work', 'look', 'taste', 'sound',
+  'happen', 'help', 'end', 'go today',
+]);
+addRuleIfMissing('how did the', [
+  'test', 'game', 'doctor', 'nurse',
+  'visit', 'appointment', 'trip', 'meeting',
+  'surgery', 'scan', 'call', 'sleep',
+]);
+for (const noun of ['test', 'game', 'doctor', 'nurse', 'visit', 'appointment', 'trip', 'meeting', 'surgery', 'scan', 'call', 'sleep']) {
+  addRuleIfMissing(`how did the ${noun}`, [
+    'go', 'do', 'feel', 'look',
+    'turn out', 'work', 'sound', 'help',
+    'end', 'today', 'last night', 'yesterday',
+  ]);
+}
+addRuleIfMissing('how did you sleep', [
+  'last night', 'tonight', 'today', 'okay',
+  'well', 'at all', 'there', 'at home',
+  'in that bed', 'this morning', 'lately', 'better',
+]);
+addRuleIfMissing('how did it go', [
+  'today', 'tonight', 'yesterday', 'there',
+  'at work', 'at home', 'with the doctor', 'with Dad',
+  'with Mom', 'so far', 'this morning', 'okay',
+]);
+addRuleIfMissing('how long will', [
+  'I', 'this', 'the', 'it',
+  'we', 'you', 'he', 'she',
+  'they', 'the doctor', 'the nurse', 'therapy',
+  'medicine', 'dinner', 'that', 'pain',
+]);
+addRuleIfMissing('how long until', [
+  'I', 'this', 'the', 'we',
+  'you', 'dinner', 'lunch', 'breakfast',
+  'medicine', 'therapy', 'the doctor', 'the nurse',
+  'discharge', 'bedtime', 'visiting hours', 'tomorrow',
+]);
+addRuleIfMissing('how long will i', [
+  'stay', 'be here', 'wait', 'need this',
+  'have pain', 'sleep', 'wear this', 'take this',
+  'be in bed', 'have to wait', 'feel this way', 'go home',
+]);
+addRuleIfMissing('how long will this', [
+  'take', 'last', 'hurt', 'stay on',
+  'be here', 'go on', 'help', 'work',
+  'keep beeping', 'stay cold', 'stay swollen', 'take to heal',
+]);
+addRuleIfMissing('how long will the', [
+  'doctor', 'nurse', 'test', 'therapy',
+  'medicine', 'pain', 'wait', 'scan',
+  'game', 'swelling', 'fever', 'surgery',
+]);
+addRuleIfMissing('how long until i', [
+  'go home', 'eat', 'drink', 'sleep',
+  'leave', 'get up', 'walk', 'feel better',
+  'get medicine', 'see the doctor', 'see Dad', 'see Mom',
+]);
+addRuleIfMissing('how long until this', [
+  'stops', 'works', 'wears off', 'heals',
+  'ends', 'starts', 'is over', 'is done',
+  'is ready', 'gets better', 'comes off', 'goes away',
+]);
+addRuleIfMissing('how long until the', [
+  'doctor', 'nurse', 'medicine', 'food',
+  'dinner', 'lunch', 'test', 'results',
+  'therapy', 'game', 'bus', 'ride',
+]);
+
+// 'Is your / my / there / it / he / she' deep chains
+addRuleIfMissing('is your', [
+  'family', 'dad', 'mom', 'wife',
+  'husband', 'day', 'back', 'head',
+  'leg', 'phone', 'brother', 'sister',
+  'son', 'daughter', 'car', 'house',
+]);
+for (const noun of ['family', 'dad', 'mom', 'wife', 'husband', 'brother', 'sister', 'son', 'daughter']) {
+  addRuleIfMissing(`is your ${noun}`, [
+    'okay', 'here', 'coming', 'at home',
+    'doing okay', 'safe', 'well', 'better',
+    'feeling better', 'awake', 'sleeping', 'on the way',
+  ]);
+}
+addRuleIfMissing('is your family okay', [
+  'today', 'tonight', 'now', 'at home',
+  'after that', 'still', 'this week', 'lately',
+  'all right', 'safe', 'there', 'thank goodness',
+]);
+for (const noun of ['day', 'back', 'head', 'leg', 'phone', 'car', 'house']) {
+  addRuleIfMissing(`is your ${noun}`, [
+    'okay', 'good', 'better', 'hurting',
+    'going well', 'here', 'ready', 'working',
+    'fine', 'busy', 'safe', 'done',
+  ]);
+}
+addRuleIfMissing('is my', [
+  'phone', 'family', 'medicine', 'doctor',
+  'nurse', 'dinner', 'lunch', 'dad',
+  'mom', 'bed', 'room', 'water',
+  'bag', 'blanket', 'pillow', 'test',
+]);
+addRuleIfMissing('is my phone', [
+  'here', 'charging', 'okay', 'dead',
+  'missing', 'on the table', 'in my bag', 'ringing',
+  'loud', 'quiet', 'safe', 'with you',
+]);
+addRuleIfMissing('is my family', [
+  'here', 'coming', 'okay', 'on the way',
+  'at home', 'outside', 'waiting', 'calling',
+  'safe', 'late', 'awake', 'sleeping',
+]);
+addRuleIfMissing('is my medicine', [
+  'ready', 'here', 'coming', 'time',
+  'okay', 'due', 'working', 'safe',
+  'on the way', 'covered', 'late', 'next',
+]);
+for (const noun of ['doctor', 'nurse', 'dad', 'mom']) {
+  addRuleIfMissing(`is my ${noun}`, [
+    'here', 'coming', 'okay', 'on the way',
+    'back', 'calling', 'available', 'at home',
+    'ready', 'late', 'busy', 'outside',
+  ]);
+}
+for (const noun of ['dinner', 'lunch', 'bed', 'room', 'water', 'bag', 'blanket', 'pillow', 'test']) {
+  addRuleIfMissing(`is my ${noun}`, [
+    'here', 'ready', 'okay', 'coming',
+    'done', 'back', 'cold', 'hot',
+    'clean', 'missing', 'on the way', 'safe',
+  ]);
+}
+addRuleIfMissing('is there', [
+  'any news', 'a doctor', 'a nurse', 'water',
+  'food', 'pain', 'a problem', 'time',
+  'ice', 'a call', 'a message', 'a blanket',
+  'a pillow', 'anyone here', 'someone here', 'coffee',
+]);
+addRuleIfMissing('is there any news', [
+  'yet', 'today', 'about me', 'from the doctor',
+  'from Dad', 'from Mom', 'about going home', 'about results',
+  'about dinner', 'tonight', 'now', 'please',
+]);
+for (const noun of ['a doctor', 'a nurse']) {
+  addRuleIfMissing(`is there ${noun}`, [
+    'here', 'coming', 'available', 'on shift',
+    'nearby', 'coming back', 'today', 'tonight',
+    'now', 'yet', 'free', 'outside',
+  ]);
+}
+addRuleIfMissing('is it okay', [
+  'if I', 'to eat', 'to drink', 'to sit up',
+  'to call', 'now', 'tonight', 'today',
+  'tomorrow', 'for me', 'yet', 'please',
+]);
+addRuleIfMissing('is it time', [
+  'yet', 'for medicine', 'for dinner', 'for lunch',
+  'for breakfast', 'for therapy', 'to go', 'to sleep',
+  'to leave', 'now', 'for my pills', 'to call',
+]);
+addRuleIfMissing('is he coming', [
+  'today', 'tonight', 'tomorrow', 'back',
+  'soon', 'now', 'here', 'home',
+  'over', 'this morning', 'this afternoon', 'later',
+]);
+addRuleIfMissing('is she coming', [
+  'today', 'tonight', 'tomorrow', 'back',
+  'soon', 'now', 'here', 'home',
+  'over', 'this morning', 'this afternoon', 'later',
+]);
+
 const NATURAL_ENDINGS = [
   'please', 'now', 'right now', 'later',
   'today', 'tonight', 'with you', 'and',
@@ -3344,7 +3819,7 @@ function isIncompleteQuestion(rawWords, activePeopleSet = null) {
   if (GRAMMAR_AUXILIARIES.has(lastWord)) return true;
   if (GRAMMAR_ARTICLES_POSSESSIVES.has(lastWord)) return true;
   if (GRAMMAR_PREPOSITIONS.has(lastWord)) return true;
-  if (lastWord === 'to') return true;
+  if (lastWord === 'to' || lastWord === 'until') return true;
   const checkWords = lastWord === 'please' && rawWords.length >= 3 ? rawWords.slice(0, -1) : rawWords;
   const auxSubject = detectAuxSubjectContext(checkWords, activePeopleSet);
   if (auxSubject && (auxSubject.type === 'do_modal' || auxSubject.type === 'have')) {
@@ -3352,6 +3827,15 @@ function isIncompleteQuestion(rawWords, activePeopleSet = null) {
     if (checkWords.length === 2 && GRAMMAR_DEMONSTRATIVES.has(checkLast)) {
       return false;
     }
+    return true;
+  }
+  if (
+    auxSubject &&
+    auxSubject.type === 'be' &&
+    auxSubject.isNounPhrase &&
+    checkWords.length >= 3 &&
+    ['is', 'are', 'was', 'were'].includes(checkWords[0].toLowerCase())
+  ) {
     return true;
   }
   return false;
@@ -3582,7 +4066,14 @@ function shouldSkipPredictionRuleKey(key, words, { auxSubject, declSubjAux, objP
       }
       if (
         DEFAULT_PEOPLE_KEYS.has(key) &&
-        (prev === 'tell' || prev === 'call' || prev === 'ask' || (prev2 === 'check' && prev === 'on'))
+        (
+          prev === 'tell' ||
+          prev === 'call' ||
+          prev === 'ask' ||
+          (prev2 === 'check' && prev === 'on') ||
+          (prev === 'is' && (prev2 === 'how' || words.length === 2)) ||
+          (GRAMMAR_ARTICLES_POSSESSIVES.has(prev) && words.length >= 3 && (prev2 === 'is' || prev2 === 'are' || prev2 === 'was' || prev2 === 'were'))
+        )
       ) {
         return true;
       }
@@ -3748,7 +4239,38 @@ export function getPredictions(tokens, options = {}) {
   if (!suffixKeys.includes(lastTileKey)) suffixKeys.unshift(lastTileKey);
 
   const isPersonTrigger = matchesPersonTrigger(lastTileKey, suffixKeys, EN_PERSON_TRIGGERS);
+  const lowerWords = words.map(w => w.toLowerCase());
+  const isHowIsTrigger =
+    lowerWords.length >= 2 &&
+    lowerWords[lowerWords.length - 2] === 'how' &&
+    lowerWords[lowerWords.length - 1] === 'is';
+  const isClauseStartIsTrigger =
+    lastTileKey === 'is' &&
+    (lowerWords.length === 1 || (lowerWords.length === 2 && lowerWords[0] === 'please'));
+  const isFilterRemovedPeople = isPersonTrigger || isHowIsTrigger || isClauseStartIsTrigger;
   const isActivePerson = activePeopleSet.has(lastTileKey);
+  const isHowIsSubjectPerson = (() => {
+    if (lowerWords.length >= 3 && lowerWords[0] === 'how' && lowerWords[1] === 'is') {
+      const rest = normalizeKey(lowerWords.slice(2).join(' '));
+      if (activePeopleSet.has(rest)) return true;
+      if (lowerWords.length >= 4 && GRAMMAR_ARTICLES_POSSESSIVES.has(lowerWords[2])) {
+        const possessed = normalizeKey(lowerWords.slice(3).join(' '));
+        if (activePeopleSet.has(possessed)) return true;
+      }
+    }
+    return false;
+  })();
+  const isClauseStartIsSubjectPerson = (() => {
+    if (lowerWords.length >= 2 && lowerWords[0] === 'is') {
+      const rest = normalizeKey(lowerWords.slice(1).join(' '));
+      if (activePeopleSet.has(rest)) return true;
+      if (lowerWords.length >= 3 && GRAMMAR_ARTICLES_POSSESSIVES.has(lowerWords[1])) {
+        const possessed = normalizeKey(lowerWords.slice(2).join(' '));
+        if (activePeopleSet.has(possessed)) return true;
+      }
+    }
+    return false;
+  })();
   const isPainTrigger = isPainContextKey(lastTileKey, 'en');
 
   const seen = new Set();
@@ -3761,7 +4283,7 @@ export function getPredictions(tokens, options = {}) {
     // Prevent adjacent duplicate words (e.g., "to to", "the the", "you you")
     const firstCandWord = norm.split(/\s+/)[0] || '';
     if (source !== 'custom' && lastWord && firstCandWord === lastWord) return;
-    if (isPersonTrigger && source !== 'custom' && source !== 'people' && removedDefaultPeople.has(norm)) {
+    if (isFilterRemovedPeople && source !== 'custom' && source !== 'people' && removedDefaultPeople.has(norm)) {
       return;
     }
     seen.add(norm);
@@ -3806,6 +4328,13 @@ export function getPredictions(tokens, options = {}) {
     }
   }
 
+  if (isHowIsTrigger || isClauseStartIsTrigger) {
+    const coreLeads = isHowIsTrigger ? HOW_IS_CORE_LEADS : IS_CORE_LEADS;
+    for (const lead of coreLeads) pushItem(lead, null, 'rule');
+    const personSource = hasExplicitPeopleList ? 'people' : 'rule';
+    for (const name of activePeople) pushItem(name, 'person', personSource);
+  }
+
   const auxSubject = detectAuxSubjectContext(words, activePeopleSet);
   const declSubjAux = detectDeclarativeSubjectAuxContext(words, activePeopleSet);
   const objPronoun = detectObjectPronounContext(words);
@@ -3818,7 +4347,11 @@ export function getPredictions(tokens, options = {}) {
     }
   }
 
-  if (!auxSubject && !declSubjAux && isActivePerson && !PREDICTION_RULES[lastTileKey]) {
+  if (isHowIsSubjectPerson) {
+    for (const item of HOW_IS_PERSON_FOLLOW_UPS) pushItem(item, null, 'rule');
+  } else if (isClauseStartIsSubjectPerson) {
+    for (const item of IS_PERSON_FOLLOW_UPS) pushItem(item, null, 'rule');
+  } else if (!auxSubject && !declSubjAux && isActivePerson && !PREDICTION_RULES[lastTileKey]) {
     for (const item of DEFAULT_PERSON_FOLLOW_UPS) pushItem(item, null, 'rule');
   }
 
@@ -3856,6 +4389,10 @@ export function formatSentence(tokens, options = {}) {
       return 'I' + w.slice(1);
     }
     if (singleWord.has(lower)) {
+      const prevLower = idx > 0 ? rawWords[idx - 1].toLowerCase() : '';
+      if ((lower === 'dad' || lower === 'mom') && POSSESSIVE_DETERMINERS.has(prevLower)) {
+        return lower;
+      }
       return singleWord.get(lower);
     }
     if (idx === 0) {
@@ -4124,6 +4661,10 @@ export function formatLocalizedSentence(tokens, langCode = 'en', options = {}) {
   const formattedWords = rawWords.map((w, idx) => {
     const lower = w.toLowerCase();
     if (singleWord.has(lower)) {
+      const prevLower = idx > 0 ? rawWords[idx - 1].toLowerCase() : '';
+      if ((lower === 'dad' || lower === 'mom') && POSSESSIVE_DETERMINERS.has(prevLower)) {
+        return lower;
+      }
       return singleWord.get(lower);
     }
     if (idx === 0) {
