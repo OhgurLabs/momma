@@ -447,7 +447,8 @@ describe('updateScrollingGridMetrics behavioral matrix across viewports', () => 
 
   it('allows .nav-strip to wrap on phone (<=720px) so #btn-quick-edit-people and #btn-back-topics do not clip or hide tabs', () => {
     assert.doesNotMatch(stylesCss, /flex-wrap:\s*nowrap\s*!important;/);
-    assert.match(stylesCss, /@media \(min-width:\s*721px\)\s*\{\s*\.nav-strip\s*\{\s*flex-wrap:\s*nowrap;\s*\}\s*\}/);
+    // Sibling rules in the same min-width: 721px block are allowed; only nowrap on wide screens is required.
+    assert.match(stylesCss, /@media \(min-width:\s*721px\)\s*\{[\s\S]*?\.nav-strip\s*\{\s*flex-wrap:\s*nowrap;\s*\}/);
     assert.match(stylesCss, /@media \(max-width:\s*720px\)\s*\{[\s\S]*?\.nav-strip\s*\{[^}]*flex-wrap:\s*wrap;[^}]*\}[\s\S]*?\.tab-scroll\s*\{[^}]*flex:\s*1 1 0;[^}]*min-width:\s*0;[^}]*\}[\s\S]*?#btn-quick-edit-people,\s*#btn-back-topics\s*\{[^}]*flex:\s*0 0 100%;[^}]*width:\s*100%;[^}]*order:\s*3;/);
   });
 
