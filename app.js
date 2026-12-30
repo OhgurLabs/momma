@@ -370,10 +370,10 @@ const elPageIndicator = document.getElementById('page-indicator');
 const elBtnSearch = document.getElementById('btn-search');
 const elSearchBar = document.getElementById('search-bar');
 const elSearchInput = document.getElementById('word-search-input');
-const elBtnSearchBack = document.getElementById('btn-search-back');
-const elBtnSearchClose = document.getElementById('btn-search-close');
 const elInlineLetterInput = document.getElementById('inline-letter-input');
 const elBtnInlineFilterClear = document.getElementById('btn-inline-filter-clear');
+const elBtnSearchBack = document.getElementById('btn-search-back');
+const elBtnSearchClose = document.getElementById('btn-search-close');
 const elSearchLetters = document.getElementById('search-letters');
 const elSearchLetterGroups = document.getElementById('search-letter-groups');
 const elBtnLettersPrev = document.getElementById('btn-letters-prev');
@@ -1512,11 +1512,11 @@ function renderTabs() {
     btn.dataset.tabId = t.id;
     btn.textContent = t.label;
     btn.addEventListener('click', () => {
-      const hadFilter = (typeof searchOpen !== 'undefined' && Boolean(searchOpen))
-        || (typeof searchQuery !== 'undefined' && String(searchQuery).length > 0);
-      if (hadFilter) {
-        if (typeof searchOpen !== 'undefined') searchOpen = false;
-        if (typeof searchQuery !== 'undefined') searchQuery = '';
+      if (typeof closeSearchDrawerAndClearFilter === 'function') {
+        closeSearchDrawerAndClearFilter();
+      } else if (typeof searchOpen !== 'undefined' && searchOpen) {
+        searchOpen = false;
+        searchQuery = '';
         if (typeof document !== 'undefined' && document.body?.classList) {
           document.body.classList.remove('is-searching');
           document.body.classList.remove('is-filtering');
@@ -1750,8 +1750,67 @@ function renderAll() {
   renderTiles();
 }
 
+// Shared letter-filter state for the inline sentence-bar input and the A–Z chooser.
+function syncSearchInputs() {
+  const value = typeof searchQuery === 'string' ? searchQuery : '';
+  if (typeof elSearchInput !== 'undefined' && elSearchInput && elSearchInput.value !== value) {
+    elSearchInput.value = value;
+  }
+  if (typeof elInlineLetterInput !== 'undefined' && elInlineLetterInput && elInlineLetterInput.value !== value) {
+    elInlineLetterInput.value = value;
+  }
+  if (typeof elBtnInlineFilterClear !== 'undefined' && elBtnInlineFilterClear) {
+    elBtnInlineFilterClear.hidden = value.trim().length === 0;
+  }
+}
+
+function clearSearchQueryAndInputs() {
+  searchQuery = '';
+  if (typeof document !== 'undefined' && document.body?.classList) {
+    document.body.classList.remove('is-filtering');
+  }
+  syncSearchInputs();
+}
+
+function closeSearchDrawerAndClearFilter() {
+  if (typeof searchOpen !== 'undefined' && searchOpen) {
+    searchOpen = false;
+    if (typeof document !== 'undefined' && document.body?.classList) {
+      document.body.classList.remove('is-searching');
+    }
+    if (typeof elSearchBar !== 'undefined' && elSearchBar) elSearchBar.hidden = true;
+    if (typeof elBtnSearch !== 'undefined' && elBtnSearch) elBtnSearch.setAttribute('aria-expanded', 'false');
+  }
+  clearSearchQueryAndInputs();
+}
+
+function onSearchQueryInput(nextValue) {
+  searchQuery = String(nextValue ?? '');
+  if (typeof selectedPreviewItem !== 'undefined') selectedPreviewItem = null;
+  syncSearchInputs();
+  resetToFirstPage();
+  renderTiles();
+}
+
 // ── Core Interactions ──────────────────────────────────
 function handleTileTap(item, opts = {}) {
+  function resetFinderAfterAdd() {
+    if (typeof closeSearchDrawerAndClearFilter === 'function') {
+      closeSearchDrawerAndClearFilter();
+      return;
+    }
+    if (typeof searchOpen !== 'undefined' && searchOpen) {
+      searchOpen = false;
+      searchQuery = '';
+      if (typeof document !== 'undefined' && document.body?.classList) {
+        document.body.classList.remove('is-searching');
+      }
+      if (typeof elSearchBar !== 'undefined' && elSearchBar) elSearchBar.hidden = true;
+      if (typeof elBtnSearch !== 'undefined' && elBtnSearch) elBtnSearch.setAttribute('aria-expanded', 'false');
+      if (typeof elSearchInput !== 'undefined' && elSearchInput) elSearchInput.value = '';
+    }
+  }
+
   if (item.insertText) item = { ...item, text: item.insertText, speakText: item.insertText };
   const displayOrSpoken = String(item.speakText || item.text || '').trim();
   if (!displayOrSpoken) return;
@@ -1767,6 +1826,8 @@ function handleTileTap(item, opts = {}) {
     : true;
   if (item.instantSpeak && tokenObjects.length === 0) {
     tokenObjects = [buildTokenObject({ ...item, text: displayOrSpoken }, opts)];
+    if (typeof selectedPreviewItem !== 'undefined') selectedPreviewItem = null;
+    resetFinderAfterAdd();
     activeTab = nextTabAllowed ? 'next' : (activeTab === 'next' ? 'starters' : activeTab);
     resetToFirstPage();
     renderAll();
@@ -1779,21 +1840,7 @@ function handleTileTap(item, opts = {}) {
   if (typeof document !== 'undefined' && document.body?.classList) {
     document.body.classList.remove('has-word-preview');
   }
-  const hadFilter = (typeof searchOpen !== 'undefined' && Boolean(searchOpen))
-    || (typeof searchQuery !== 'undefined' && String(searchQuery).length > 0);
-  if (hadFilter) {
-    if (typeof searchOpen !== 'undefined') searchOpen = false;
-    if (typeof searchQuery !== 'undefined') searchQuery = '';
-    if (typeof document !== 'undefined' && document.body?.classList) {
-      document.body.classList.remove('is-searching');
-      document.body.classList.remove('is-filtering');
-    }
-    if (typeof elSearchBar !== 'undefined' && elSearchBar) elSearchBar.hidden = true;
-    if (typeof elBtnSearch !== 'undefined' && elBtnSearch) elBtnSearch.setAttribute('aria-expanded', 'false');
-    if (typeof elSearchInput !== 'undefined' && elSearchInput) elSearchInput.value = '';
-    if (typeof elInlineLetterInput !== 'undefined' && elInlineLetterInput) elInlineLetterInput.value = '';
-    if (typeof elBtnInlineFilterClear !== 'undefined' && elBtnInlineFilterClear) elBtnInlineFilterClear.hidden = true;
-  }
+  resetFinderAfterAdd();
   activeTab = nextTabAllowed ? 'next' : (activeTab === 'next' ? 'starters' : activeTab);
   resetToFirstPage();
   if (prefs.speakOnTap) {
@@ -2640,7 +2687,7 @@ function shouldHighlightBeforeAdd(item) {
     ? normalizeSupportLevel(prefs.supportLevel)
     : 'full';
   if (level !== 'full') return false;
-  return Boolean(searchOpen || previewMode);
+  return Boolean(previewMode);
 }
 
 function handleTilePress(item) {
@@ -2746,10 +2793,9 @@ function setSearchOpen(open, focusInput = true) {
   searchOpen = Boolean(open);
   selectedPreviewItem = null;
   if (!searchOpen) {
-    searchQuery = '';
-    if (elSearchInput) elSearchInput.value = '';
-    if (elInlineLetterInput) elInlineLetterInput.value = '';
-    if (elBtnInlineFilterClear) elBtnInlineFilterClear.hidden = true;
+    clearSearchQueryAndInputs();
+  } else {
+    syncSearchInputs();
   }
   if (typeof document !== 'undefined' && document.body?.classList) {
     document.body.classList.toggle('is-searching', searchOpen);
@@ -2778,11 +2824,7 @@ if (elSearchLetters) {
     b.setAttribute('aria-label', `Letter ${ch}`);
     b.addEventListener('click', () => {
       const nextChar = searchQuery.length === 0 ? ch : ch.toLowerCase();
-      searchQuery += nextChar;
-      selectedPreviewItem = null;
-      if (elSearchInput) elSearchInput.value = searchQuery;
-      resetToFirstPage();
-      renderTiles();
+      onSearchQueryInput(searchQuery + nextChar);
     });
     elSearchLetters.appendChild(b);
   }
@@ -2821,11 +2863,14 @@ elBtnPreviewAdd?.addEventListener('click', () => {
   const chosen = selectedPreviewItem;
   selectedPreviewItem = null;
   handleTileTap(chosen);
+  clearSearchQueryAndInputs();
 });
 
 elBtnPreviewHone?.addEventListener('click', () => {
   const chosenText = selectedPreviewItem ? (selectedPreviewItem.insertText || selectedPreviewItem.text || '').trim() : '';
   selectedPreviewItem = null;
+  if (chosenText) searchQuery = chosenText;
+  syncSearchInputs();
   setSearchOpen(true, false);
   if (chosenText) {
     const firstLetter = chosenText[0].toUpperCase();
@@ -2858,44 +2903,12 @@ elBtnSearch?.addEventListener('click', () => {
 });
 
 elSearchInput?.addEventListener('input', () => {
-  searchQuery = elSearchInput.value || '';
-  selectedPreviewItem = null;
-  resetToFirstPage();
-  renderTiles();
-});
-
-elSearchInput?.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') {
-    setSearchOpen(false, false);
-  } else if (e.key === 'Enter') {
-    e.preventDefault();
-    const first = getCurrentTiles()[0];
-    if (first) handleTileTap(first);
-  }
-});
-
-elBtnSearchBack?.addEventListener('click', () => {
-  if (!searchQuery) return;
-  searchQuery = searchQuery.slice(0, -1);
-  selectedPreviewItem = null;
-  if (elSearchInput) elSearchInput.value = searchQuery;
-  resetToFirstPage();
-  renderTiles();
-});
-
-elBtnSearchClose?.addEventListener('click', () => {
-  setSearchOpen(false, false);
+  onSearchQueryInput(elSearchInput.value || '');
 });
 
 elInlineLetterInput?.addEventListener('input', () => {
-  if (!isSupportFeatureEnabled('inlineFilter')) return;
-  searchQuery = elInlineLetterInput.value || '';
-  if (elSearchInput && elSearchInput.value !== searchQuery) {
-    elSearchInput.value = searchQuery;
-  }
-  selectedPreviewItem = null;
-  resetToFirstPage();
-  renderAll();
+  if (typeof isSupportFeatureEnabled === 'function' && !isSupportFeatureEnabled('inlineFilter')) return;
+  onSearchQueryInput(elInlineLetterInput.value || '');
 });
 
 elInlineLetterInput?.addEventListener('keydown', (e) => {
@@ -2921,10 +2934,30 @@ elInlineLetterInput?.addEventListener('keydown', (e) => {
 });
 
 elBtnInlineFilterClear?.addEventListener('click', () => {
-  clearInlineFilter();
+  if (typeof selectedPreviewItem !== 'undefined') selectedPreviewItem = null;
+  clearSearchQueryAndInputs();
   resetToFirstPage();
   renderAll();
   try { elInlineLetterInput?.focus(); } catch {}
+});
+
+elSearchInput?.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    setSearchOpen(false, false);
+  } else if (e.key === 'Enter') {
+    e.preventDefault();
+    const first = getCurrentTiles()[0];
+    if (first) handleTileTap(first);
+  }
+});
+
+elBtnSearchBack?.addEventListener('click', () => {
+  if (!searchQuery) return;
+  onSearchQueryInput(searchQuery.slice(0, -1));
+});
+
+elBtnSearchClose?.addEventListener('click', () => {
+  setSearchOpen(false, false);
 });
 
 document.getElementById('btn-keyboard').addEventListener('click', () => {

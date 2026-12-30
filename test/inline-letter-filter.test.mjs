@@ -207,6 +207,8 @@ function loadInlineFilterHarness({ peopleList = ['Dad', 'Mom', 'Brett'], activeT
     elSearchBar,
     elBtnSearch,
     elSearchInput,
+    elBtnSearchBack: null,
+    elBtnSearchClose: null,
     elInlineLetterInput,
     elBtnInlineFilterClear,
     elBtnQuickEditPeople,

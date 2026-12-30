@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
 import { searchVocabulary, COMMON_FIRST_NAMES, COMMON_WORDS, isKnownFirstName } from '../search-vocab.js';
 import { getPredictions, formatSentence } from '../predictions.js';
 
@@ -213,5 +214,149 @@ describe('Momma Voice v1.1.6 Default Scrolling Navigation & Topics Hub Preservat
     assert.match(css, /body\.is-searching \.tile-grid:not\(\.is-topics-hub\)/);
     assert.match(css, /body\.has-word-preview \.tile-grid:not\(\.is-topics-hub\)/);
     assert.match(css, /\.tile-grid\.is-topics-hub[\s\S]*?grid-template-rows:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
+  });
+});
+
+describe('1-tap instant add and streamlined phone A–Z chooser', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+
+  function extractSection(text, startMarker, endMarker) {
+    const start = text.indexOf(startMarker);
+    assert.notEqual(start, -1, `Missing start marker: ${startMarker}`);
+    const end = text.indexOf(endMarker, start + startMarker.length);
+    assert.notEqual(end, -1, `Missing end marker: ${endMarker}`);
+    return text.slice(start, end);
+  }
+
+  function loadFilterHarness() {
+    const src = extractSection(app, 'function syncSearchInputs()', 'function onSearchQueryInput(')
+      + extractSection(app, 'function shouldHighlightBeforeAdd(item)', 'function handleTilePress(');
+    const removed = [];
+    const sandbox = {
+      searchQuery: '',
+      searchOpen: false,
+      previewMode: false,
+      elSearchInput: { value: '' },
+      elInlineLetterInput: { value: '' },
+      elBtnInlineFilterClear: { hidden: true },
+      document: {
+        body: {
+          classList: {
+            remove(name) { removed.push(name); },
+          },
+        },
+      },
+    };
+    vm.createContext(sandbox);
+    vm.runInContext(src, sandbox);
+    return { sandbox, removed };
+  }
+
+  it('adds in 1 tap unless Preview is on, even while the A–Z chooser is open', () => {
+    assert.ok(app.includes("if (item.role === 'urgent') return false;"));
+    assert.match(app, /return Boolean\(previewMode\);/);
+    assert.doesNotMatch(app, /return Boolean\(searchOpen \|\| previewMode\)/);
+
+    const { sandbox } = loadFilterHarness();
+    const word = { text: 'eat', role: 'next' };
+    sandbox.searchOpen = true;
+    sandbox.previewMode = false;
+    assert.equal(sandbox.shouldHighlightBeforeAdd(word), false);
+    sandbox.previewMode = true;
+    assert.equal(sandbox.shouldHighlightBeforeAdd(word), true);
+    assert.equal(sandbox.shouldHighlightBeforeAdd({ text: 'Help', role: 'urgent' }), false);
+    assert.equal(sandbox.shouldHighlightBeforeAdd({ text: 'Zoe', insertText: 'Zoe' }), false);
+    assert.equal(sandbox.shouldHighlightBeforeAdd(null), false);
+  });
+
+  it('keeps #inline-letter-input and #word-search-input on the same searchQuery', () => {
+    assert.match(app, /function syncSearchInputs\(\)/);
+    assert.match(app, /getElementById\('inline-letter-input'\)/);
+    assert.match(app, /getElementById\('btn-inline-filter-clear'\)/);
+    assert.match(app, /elInlineLetterInput\.value = value/);
+    assert.match(app, /elSearchInput && elSearchInput\.value !== value/);
+
+    const letterTap = extractSection(app, "b.addEventListener('click', () => {", 'elSearchLetters.appendChild(b);');
+    assert.match(letterTap, /onSearchQueryInput\(searchQuery \+ nextChar\)/);
+    const backTap = extractSection(app, "elBtnSearchBack?.addEventListener('click'", "elBtnSearchClose?.addEventListener");
+    assert.match(backTap, /onSearchQueryInput\(searchQuery\.slice\(0, -1\)\)/);
+    const searchInput = extractSection(app, "elSearchInput?.addEventListener('input'", "elInlineLetterInput?.addEventListener('input'");
+    assert.match(searchInput, /onSearchQueryInput\(elSearchInput\.value \|\| ''\)/);
+    const inlineInput = extractSection(app, "elInlineLetterInput?.addEventListener('input'", "elBtnInlineFilterClear?.addEventListener");
+    assert.match(inlineInput, /onSearchQueryInput\(elInlineLetterInput\.value \|\| ''\)/);
+    const closeTap = extractSection(app, "elBtnSearchClose?.addEventListener('click'", "document.getElementById('btn-keyboard')");
+    assert.match(closeTap, /setSearchOpen\(false, false\)/);
+    const setOpen = extractSection(app, 'function setSearchOpen(', 'if (elSearchLetters)');
+    assert.match(setOpen, /clearSearchQueryAndInputs\(\)/);
+    assert.match(setOpen, /syncSearchInputs\(\)/);
+    const hone = extractSection(app, "elBtnPreviewHone?.addEventListener('click'", "elBtnPreviewClear?.addEventListener");
+    assert.match(hone, /searchQuery = chosenText/);
+    assert.match(hone, /syncSearchInputs\(\)/);
+
+    const { sandbox } = loadFilterHarness();
+    sandbox.searchQuery = 'e';
+    sandbox.elInlineLetterInput.value = 'stale';
+    sandbox.syncSearchInputs();
+    assert.equal(sandbox.elSearchInput.value, 'e');
+    assert.equal(sandbox.elInlineLetterInput.value, 'e');
+    assert.equal(sandbox.elBtnInlineFilterClear.hidden, false);
+
+    sandbox.searchQuery = 'ma';
+    sandbox.elSearchInput.value = 'typed-in-drawer';
+    sandbox.syncSearchInputs();
+    assert.equal(sandbox.elSearchInput.value, 'ma');
+    assert.equal(sandbox.elInlineLetterInput.value, 'ma');
+
+    sandbox.elInlineLetterInput.value = 're';
+    sandbox.searchQuery = 're';
+    sandbox.syncSearchInputs();
+    assert.equal(sandbox.elSearchInput.value, 're');
+    assert.equal(sandbox.elInlineLetterInput.value, 're');
+  });
+
+  it('clears both letter inputs when a previewed word is confirmed', () => {
+    const addHandler = extractSection(app, "elBtnPreviewAdd?.addEventListener('click'", "elBtnPreviewHone?.addEventListener");
+    assert.match(addHandler, /clearSearchQueryAndInputs\(\)/);
+    assert.match(app, /function clearSearchQueryAndInputs\(\)/);
+    assert.match(app, /elBtnInlineFilterClear\.hidden = value\.trim\(\)\.length === 0/);
+
+    const { sandbox, removed } = loadFilterHarness();
+    sandbox.searchQuery = 'eat';
+    sandbox.searchOpen = true;
+    sandbox.elSearchInput.value = 'eat';
+    sandbox.elInlineLetterInput.value = 'eat';
+    sandbox.elBtnInlineFilterClear.hidden = false;
+    sandbox.clearSearchQueryAndInputs();
+    assert.equal(sandbox.searchQuery, '');
+    assert.equal(sandbox.elSearchInput.value, '');
+    assert.equal(sandbox.elInlineLetterInput.value, '');
+    assert.equal(sandbox.elBtnInlineFilterClear.hidden, true);
+    assert.ok(removed.includes('is-filtering'));
+  });
+
+  it('collapses stacked phone finder chrome and keeps nav-strip unless the A–Z drawer is open', () => {
+    assert.match(
+      css,
+      /@media \(max-width: 720px\) \{\s*#search-bar \.search-input-row,\s*#search-bar \.search-letter-groups \{\s*display: none;/
+    );
+    assert.match(css, /body\.is-filtering:not\(\.is-searching\) \.nav-strip \{\s*display: flex;/);
+    assert.match(css, /body\.is-searching \.nav-strip \{\s*display: none !important;/);
+    assert.doesNotMatch(css, /@media \(max-height: 820px\)[\s\S]*body\.is-searching \.nav-strip/);
+    assert.match(css, /body\.is-searching \.tile-grid:not\(\.is-topics-hub\)/);
+    assert.match(css, /body\.has-word-preview \.tile-grid:not\(\.is-topics-hub\)/);
+    assert.ok(css.includes('min-width: 56px;'));
+    assert.match(html, /id="search-letter-groups"/);
+    assert.match(html, /data-group="A"/);
+    assert.match(html, /data-group="J"/);
+    assert.match(html, /data-group="S"/);
+    assert.match(html, /id="btn-letters-prev"/);
+    assert.match(html, /id="btn-letters-next"/);
+
+    const scroller = html.slice(html.indexOf('class="search-letter-scroller"'), html.indexOf('id="word-preview-bar"'));
+    assert.match(scroller, /id="btn-search-back"/);
+    assert.match(scroller, /id="btn-search-close"/);
+    assert.match(scroller, /id="search-letters"/);
   });
 });

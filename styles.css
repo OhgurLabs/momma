@@ -2554,6 +2554,10 @@ body.theme-night .search-input::placeholder {
   gap: 6px;
   min-width: 0;
 }
+.search-letter-scroller .search-ctrl-btn {
+  align-self: stretch;
+  min-height: 56px;
+}
 
 .letter-scroll-btn {
   flex: 0 0 auto;
@@ -2858,6 +2862,10 @@ body.has-word-preview .tile-grid:not(.is-topics-hub) {
 }
 
 @media (max-width: 720px) {
+  /* Inline typing must keep board tabs; hide them only while the A–Z drawer is open. */
+  body.is-filtering:not(.is-searching) .nav-strip {
+    display: flex;
+  }
   body.is-searching .nav-strip {
     display: none !important;
   }
@@ -3010,9 +3018,11 @@ body.has-word-preview .tile-grid:not(.is-topics-hub) {
   }
 }
 
-@media (max-height: 820px) {
-  body.is-searching .nav-strip {
-    display: none !important;
+/* Phone: optional A–Z chooser is one letter-scroller row (⌫ / Done live in the scroller). */
+@media (max-width: 720px) {
+  #search-bar .search-input-row,
+  #search-bar .search-letter-groups {
+    display: none;
   }
 }
 
