@@ -2073,6 +2073,19 @@ describe('Offline Canonical Two-Way Translation (12 x 12 pairs)', () => {
     assert.ok(afterCanYouHave, 'Expected "have" after "Can you"');
     assert.equal(afterCanYouHave.conceptId, undefined);
 
+    // Multi-token interrogative chains ending in "I" must not attach 1st-person declarative core.have
+    for (const auxTokens of [['Should', 'I'], ['Do', 'I'], ['May', 'I'], ['Can', 'I'], ['Could', 'I']]) {
+      const auxHave = getPredictions(auxTokens).find(p => p.text.toLowerCase() === 'have');
+      assert.ok(auxHave, `Expected "have" in predictions after ${JSON.stringify(auxTokens)}`);
+      assert.equal(auxHave.conceptId, undefined, `${JSON.stringify(auxTokens)} -> "have" must not attach conceptId "${auxHave.conceptId}"`);
+    }
+    const qBoardForCheck = getLocalizedBoards('en').questions.items;
+    const shouldTile = qBoardForCheck.find(i => i.text === 'Should');
+    const shouldIHave = getPredictions(['Should', 'I']).find(p => p.text.toLowerCase() === 'have');
+    const shouldIHaveEs = translateTokens([shouldTile, starterI, shouldIHave], 'es');
+    assert.equal(shouldIHaveEs.hasUntranslated, true, 'Interrogative "Should -> I -> have" must not silently translate as declarative "Yo tengo"');
+    assert.ok(!shouldIHaveEs.translatedSentence.includes('tengo'), `Unexpected declarative "tengo" in ${shouldIHaveEs.translatedSentence}`);
+
     // Default declarative lookups of colliding auxiliaries must NEVER return q.* IDs
     const collidingAuxiliaries = [
       'have', 'would', 'should', 'may', 'was', 'were',

@@ -5046,8 +5046,8 @@ export function getPredictions(tokens, options = {}) {
       } else {
         let cid = lookupConceptIdForText(cleaned, 'en', { preferPain: isPainTrigger });
         // core.have carries 1st-person singular declarative forms (e.g., es "tengo", de "habe"),
-        // so only attach it directly after a declarative "I" subject.
-        if (cid === 'core.have' && lastTileKey !== 'i') {
+        // so only attach it to standalone declarative "I -> have".
+        if (cid === 'core.have' && !(cleanTokens.length === 1 && lastTileKey === 'i')) {
           cid = null;
         }
         if (cid) entry.conceptId = cid;
