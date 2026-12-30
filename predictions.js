@@ -49,22 +49,23 @@ export const DEFAULT_STARTERS = [
   { text: 'Call', role: 'action', conceptId: 'core.call' },
   { text: 'Check on', role: 'action', conceptId: 'core.check_on' },
   // Page 2 (12 tiles)
+  { text: 'How', role: 'question', conceptId: 'q.how' },
+  { text: 'Are', role: 'question', conceptId: 'q.are' },
+  { text: 'Is', role: 'question', conceptId: 'q.is' },
+  { text: 'Where', role: 'question', conceptId: 'q.where' },
+  { text: 'Who', role: 'question', conceptId: 'q.who' },
+  { text: 'We', role: 'starter', conceptId: 'core.we' },
+  { text: 'Do', role: 'question', conceptId: 'q.do' },
   { text: 'Please', role: 'polite', conceptId: 'reply.please' },
   { text: 'My', role: 'starter', conceptId: 'core.my' },
-  { text: 'It', role: 'starter', conceptId: 'core.it' },
-  { text: 'This', role: 'starter', conceptId: 'core.this' },
-  { text: 'That', role: 'starter', conceptId: 'core.that' },
   { text: 'He', role: 'starter', conceptId: 'core.he' },
   { text: 'She', role: 'starter', conceptId: 'core.she' },
   { text: 'They', role: 'starter', conceptId: 'core.they' },
-  { text: 'Want', role: 'action', conceptId: 'core.want' },
-  { text: 'Need', role: 'action', conceptId: 'core.need' },
-  { text: 'Where', role: 'question', conceptId: 'q.where' },
-  { text: 'Who', role: 'question', conceptId: 'q.who' },
 ];
 
-// Statements tab: 24 large sentence-building starters across 2 pages
+// Statements tab: 36 large sentence-building starters across 3 exact 12-tile pages
 export const STATEMENTS_BOARD = [
+  // Page 1 (12 tiles: core subjects & personal openers)
   { text: 'I', role: 'starter', conceptId: 'core.i' },
   { text: "I'm", role: 'starter', conceptId: 'core.im' },
   { text: 'I need', role: 'starter', conceptId: 'core.i_need' },
@@ -76,39 +77,64 @@ export const STATEMENTS_BOARD = [
   { text: 'The', role: 'starter', conceptId: 'core.the' },
   { text: 'My', role: 'starter', conceptId: 'core.my' },
   { text: 'Please', role: 'polite', conceptId: 'reply.please' },
+  { text: 'Thank you', role: 'polite', conceptId: 'reply.thank_you' },
+  // Page 2 (12 tiles: demonstratives, locations, pronouns, core verbs)
   { text: 'It', role: 'starter', conceptId: 'core.it' },
   { text: 'This', role: 'starter', conceptId: 'core.this' },
   { text: 'That', role: 'starter', conceptId: 'core.that' },
+  { text: 'There', role: 'starter', conceptId: 'core.there' },
+  { text: 'Here', role: 'starter', conceptId: 'core.here' },
   { text: 'He', role: 'starter', conceptId: 'core.he' },
   { text: 'She', role: 'starter', conceptId: 'core.she' },
   { text: 'They', role: 'starter', conceptId: 'core.they' },
+  { text: 'Want', role: 'action', conceptId: 'core.want' },
+  { text: 'Need', role: 'action', conceptId: 'core.need' },
   { text: "Don't", role: 'action', conceptId: 'core.dont' },
-  { text: 'Call', role: 'action', conceptId: 'core.call' },
-  { text: 'Check on', role: 'action', conceptId: 'core.check_on' },
+  { text: 'Sorry', role: 'polite', conceptId: 'reply.sorry' },
+  // Page 3 (12 tiles: everyday action & request starters)
+  { text: "Let's", role: 'action', conceptId: 'core.lets' },
   { text: 'Tell', role: 'action', conceptId: 'core.tell' },
   { text: 'Ask', role: 'action', conceptId: 'core.ask' },
-  { text: "Let's", role: 'action', conceptId: 'core.lets' },
-  { text: 'Thank you', role: 'polite', conceptId: 'reply.thank_you' },
+  { text: 'Give', role: 'action', conceptId: 'core.give' },
+  { text: 'Bring', role: 'action', conceptId: 'core.bring' },
+  { text: 'Help', role: 'action', conceptId: 'core.help' },
+  { text: 'Call', role: 'action', conceptId: 'core.call' },
+  { text: 'Check on', role: 'action', conceptId: 'core.check_on' },
+  { text: 'Go', role: 'action', conceptId: 'core.go' },
+  { text: 'Your', role: 'starter', conceptId: 'core.your' },
+  { text: 'Our', role: 'starter', conceptId: 'core.our' },
+  { text: 'Pay', role: 'action', conceptId: 'core.pay' },
 ];
 
-// Questions tab: 24 large question starters across 2 pages (auto-formatted with '?' for TTS intonation)
+// Questions tab: 36 large question starters across 3 exact 12-tile pages (auto-formatted with '?' for TTS intonation)
 export const QUESTIONS_BOARD = [
+  // Page 1 (12 tiles: core WH + primary aux/modal openers)
   { text: 'When', role: 'question', conceptId: 'q.when' },
   { text: 'What', role: 'question', conceptId: 'q.what' },
   { text: 'Where', role: 'question', conceptId: 'q.where' },
   { text: 'Who', role: 'question', conceptId: 'q.who' },
   { text: 'Why', role: 'question', conceptId: 'q.why' },
   { text: 'How', role: 'question', conceptId: 'q.how' },
-  { text: 'Can', role: 'question', conceptId: 'q.can' },
-  { text: 'Can you', role: 'question', conceptId: 'q.can_you' },
-  { text: 'Can I', role: 'question', conceptId: 'q.can_i' },
-  { text: 'Could', role: 'question', conceptId: 'q.could' },
-  { text: 'Will', role: 'question', conceptId: 'q.will' },
   { text: 'Is', role: 'question', conceptId: 'q.is' },
   { text: 'Are', role: 'question', conceptId: 'q.are' },
+  { text: 'Can', role: 'question', conceptId: 'q.can' },
   { text: 'Do', role: 'question', conceptId: 'q.do' },
   { text: 'Did', role: 'question', conceptId: 'q.did' },
+  { text: 'Will', role: 'question', conceptId: 'q.will' },
+  // Page 2 (12 tiles: modal, past/aux, possessive & choice WH)
+  { text: 'Could', role: 'question', conceptId: 'q.could' },
+  { text: 'Would', role: 'question', conceptId: 'q.would' },
+  { text: 'Have', role: 'question', conceptId: 'q.have' },
+  { text: 'Should', role: 'question', conceptId: 'q.should' },
+  { text: 'May', role: 'question', conceptId: 'q.may' },
   { text: 'Does', role: 'question', conceptId: 'q.does' },
+  { text: 'Was', role: 'question', conceptId: 'q.was' },
+  { text: 'Were', role: 'question', conceptId: 'q.were' },
+  { text: 'Whose', role: 'question', conceptId: 'q.whose' },
+  { text: 'Which', role: 'question', conceptId: 'q.which' },
+  { text: 'Can you', role: 'question', conceptId: 'q.can_you' },
+  { text: 'Can I', role: 'question', conceptId: 'q.can_i' },
+  // Page 3 (12 tiles: common multi-word hospital & family question starters)
   { text: 'Have you', role: 'question', conceptId: 'q.have_you' },
   { text: 'Did the doctor', role: 'question', conceptId: 'q.did_doctor' },
   { text: 'What time', role: 'question', conceptId: 'q.what_time' },
@@ -117,6 +143,10 @@ export const QUESTIONS_BOARD = [
   { text: 'How long', role: 'question', conceptId: 'q.how_long' },
   { text: 'How much', role: 'question', conceptId: 'q.how_much' },
   { text: 'Would you', role: 'question', conceptId: 'q.would_you' },
+  { text: 'How is', role: 'question', conceptId: 'q.how_is' },
+  { text: 'How are', role: 'question', conceptId: 'q.how_are' },
+  { text: 'Do you', role: 'question', conceptId: 'q.do_you' },
+  { text: 'Is your', role: 'question', conceptId: 'q.is_your' },
 ];
 
 export const URGENT_BOARD = [
@@ -802,6 +832,47 @@ export const PREDICTION_RULES = {
     'for checking', 'for waiting', 'for the water', 'for listening',
     'I appreciate it', 'very much', 'nurse', 'doctor',
   ],
+  'there': [
+    'is', 'are', 'was', 'were',
+    'is a problem', 'is pain', 'is water', 'is time',
+    'are visitors', 'are messages', 'is someone', 'you go',
+    'please', 'right now', 'by the door', 'on the table',
+  ],
+  'here': [
+    'you go', 'is', 'are', 'it is',
+    'I am', 'we are', 'with me', 'right now',
+    'on the bed', 'by my bed', 'please', 'in a minute',
+    'for a while', 'today', 'tomorrow', 'is fine',
+  ],
+  'give': [
+    'me', 'him', 'her', 'them',
+    'me water', 'me a minute', 'me a blanket', 'me my phone',
+    'me my glasses', 'me medicine', 'me some ice', 'me a hand',
+    'it to me', 'the nurse', 'the doctor', 'us time',
+  ],
+  'bring': [
+    'me', 'water', 'ice', 'a blanket',
+    'my phone', 'my glasses', 'the remote', 'a pillow',
+    'food', 'medicine', 'coffee', 'juice',
+    'the nurse', 'a straw', 'my shoes', 'it here',
+  ],
+  'sorry': [
+    'about that', 'for bothering you', 'for waiting', 'to ask',
+    'I forgot', 'I missed it', 'I am tired', 'I am frustrated',
+    'please wait', 'say again', 'thank you', 'never mind',
+  ],
+  'your': [
+    'family', 'kids', 'dad', 'mom',
+    'day', 'week', 'job', 'house',
+    'back', 'head', 'leg', 'phone',
+    'help', 'time', 'turn', 'name',
+  ],
+  'our': [
+    'family', 'kids', 'home', 'house',
+    'plan', 'doctor', 'nurse', 'medicine',
+    'time', 'turn', 'bills', 'room',
+    'day', 'dinner', 'lunch', 'visit',
+  ],
 
   // === Expanded Question starter follow-ups ===
   'who': [
@@ -1067,6 +1138,54 @@ export const PREDICTION_RULES = {
     'the doctor', 'the nurse', 'it hurt', 'it help',
     'it work', 'it matter', 'he know', 'she know',
     'anyone know', 'this go here', 'the game start', 'that mean yes',
+  ],
+  'would': [
+    'you', 'I', 'we', 'they',
+    'he', 'she', 'it', 'that',
+    'you like', 'you mind', 'you please', 'you help me',
+    'the doctor', 'the nurse', 'Dad', 'Mom',
+  ],
+  'have': [
+    'you', 'we', 'they', 'I',
+    'the results', 'the nurse', 'the doctor', 'my things',
+    'you seen', 'you called', 'you eaten', 'a good day',
+    'some water', 'a seat', 'fun', 'patience',
+  ],
+  'should': [
+    'I', 'we', 'you', 'they',
+    'he', 'she', 'the doctor', 'the nurse',
+    'I call', 'I wait', 'I eat', 'I sleep',
+    'we go', 'we call', 'we ask', 'we wait',
+  ],
+  'may': [
+    'I', 'we', 'you', 'they',
+    'I have', 'I go', 'I ask', 'I use',
+    'I sit up', 'I lie down', 'I watch', 'I call',
+    'I rest', 'I drink', 'I eat', 'the nurse',
+  ],
+  'was': [
+    'it', 'he', 'she', 'that',
+    'the doctor', 'the nurse', 'Dad', 'Mom',
+    'there', 'someone', 'anyone', 'dinner',
+    'the game', 'the test', 'I', 'my phone',
+  ],
+  'were': [
+    'you', 'we', 'they', 'the',
+    'my glasses', 'my shoes', 'my things', 'the results',
+    'the kids', 'visitors', 'the nurses', 'the doctors',
+    'you here', 'they here', 'you waiting', 'we late',
+  ],
+  'whose': [
+    'phone', 'glasses', 'bag', 'coat',
+    'shoes', 'blanket', 'pillow', 'cup',
+    'food', 'medicine', 'room', 'bed',
+    'turn', 'idea', 'voice', 'car',
+  ],
+  'which': [
+    'one', 'doctor', 'nurse', 'medicine',
+    'pill', 'room', 'channel', 'game',
+    'day', 'time', 'side', 'leg',
+    'arm', 'way', 'test', 'bill',
   ],
   'have you': [
     'seen the nurse', 'seen the doctor', 'called', 'checked on',
@@ -3239,11 +3358,15 @@ function isIncompleteQuestion(rawWords, activePeopleSet = null) {
 }
 
 const QUESTION_STARTERS = new Set([
-  'when', 'what', 'where', 'who', 'why', 'how', 'can', 'could', 'will', 'would', 'is', 'are', 'do', 'did', 'does',
+  'when', 'what', 'where', 'who', 'why', 'how',
+  'can', 'could', 'will', 'would', 'should', 'may',
+  'is', 'are', 'was', 'were',
+  'do', 'did', 'does',
+  'whose', 'which',
 ]);
 
 const QUESTION_STARTER_PHRASES = new Set([
-  'have you',
+  'have you', 'have we', 'have they', 'have i',
 ]);
 
 const KEEP_UPPER_WORDS = new Set(['i', "i'm", "i'll", "i've", "i'd", 'tv', 'ac', 'youtube', 'iv']);

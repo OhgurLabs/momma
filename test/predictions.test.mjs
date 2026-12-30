@@ -42,9 +42,10 @@ describe('Momma Voice Large-Button Predictive Engine', () => {
       assert.ok(page1.includes(must), `Missing Page 1 home starter: ${must}`);
     }
     const page2 = texts.slice(12, 24);
-    for (const must of ['Please', 'My', 'It', 'This', 'That', 'He', 'She', 'They', 'Want', 'Need', 'Where', 'Who']) {
+    for (const must of ['How', 'Are', 'Is', 'Where', 'Who', 'We', 'Do', 'Please', 'My', 'He', 'She', 'They']) {
       assert.ok(page2.includes(must), `Missing Page 2 home starter: ${must}`);
     }
+    assert.deepEqual(page2, ['How', 'Are', 'Is', 'Where', 'Who', 'We', 'Do', 'Please', 'My', 'He', 'She', 'They']);
 
     const restroom = preds.find(p => p.text === 'Restroom');
     assert.equal(restroom.instantSpeak, true);
@@ -54,27 +55,37 @@ describe('Momma Voice Large-Button Predictive Engine', () => {
     assert.equal(nurse.speakText, 'Please get the nurse');
   });
 
-  it('exposes 24 unique tiles on Statements and Questions boards plus EN_UI tabs and pagination labels', () => {
+  it('exposes 36 unique tiles (3 exact 12-tile pages) on Statements and Questions boards plus EN_UI tabs and pagination labels', () => {
     const expectedStatements = [
+      // Page 1
       'I', "I'm", 'I need', 'I want', 'I have', 'I feel',
-      'You', 'We', 'The', 'My', 'Please', 'It',
-      'This', 'That', 'He', 'She', 'They', "Don't",
-      'Call', 'Check on', 'Tell', 'Ask', "Let's", 'Thank you',
+      'You', 'We', 'The', 'My', 'Please', 'Thank you',
+      // Page 2
+      'It', 'This', 'That', 'There', 'Here', 'He',
+      'She', 'They', 'Want', 'Need', "Don't", 'Sorry',
+      // Page 3
+      "Let's", 'Tell', 'Ask', 'Give', 'Bring', 'Help',
+      'Call', 'Check on', 'Go', 'Your', 'Our', 'Pay',
     ];
     const expectedQuestions = [
+      // Page 1
       'When', 'What', 'Where', 'Who', 'Why', 'How',
-      'Can', 'Can you', 'Can I', 'Could', 'Will', 'Is',
-      'Are', 'Do', 'Did', 'Does', 'Have you', 'Did the doctor',
-      'What time', 'When is', 'Where is', 'How long', 'How much', 'Would you',
+      'Is', 'Are', 'Can', 'Do', 'Did', 'Will',
+      // Page 2
+      'Could', 'Would', 'Have', 'Should', 'May', 'Does',
+      'Was', 'Were', 'Whose', 'Which', 'Can you', 'Can I',
+      // Page 3
+      'Have you', 'Did the doctor', 'What time', 'When is', 'Where is', 'How long',
+      'How much', 'Would you', 'How is', 'How are', 'Do you', 'Is your',
     ];
 
-    assert.equal(STATEMENTS_BOARD.length, 24);
+    assert.equal(STATEMENTS_BOARD.length, 36);
     assert.deepEqual(STATEMENTS_BOARD.map(x => x.text), expectedStatements);
-    assert.equal(new Set(STATEMENTS_BOARD.map(x => x.text.toLowerCase())).size, 24);
+    assert.equal(new Set(STATEMENTS_BOARD.map(x => x.text.toLowerCase())).size, 36);
 
-    assert.equal(QUESTIONS_BOARD.length, 24);
+    assert.equal(QUESTIONS_BOARD.length, 36);
     assert.deepEqual(QUESTIONS_BOARD.map(x => x.text), expectedQuestions);
-    assert.equal(new Set(QUESTIONS_BOARD.map(x => x.text.toLowerCase())).size, 24);
+    assert.equal(new Set(QUESTIONS_BOARD.map(x => x.text.toLowerCase())).size, 36);
 
     assert.equal(CATEGORY_BOARDS.statements.label, 'Statements');
     assert.equal(CATEGORY_BOARDS.questions.label, 'Questions');
@@ -86,8 +97,8 @@ describe('Momma Voice Large-Button Predictive Engine', () => {
     assert.ok(EN_UI.prevPage && EN_UI.nextPage && EN_UI.pageLabel);
 
     const boards = getLocalizedBoards('en');
-    assert.equal(boards.statements.items.length, 24);
-    assert.equal(boards.questions.items.length, 24);
+    assert.equal(boards.statements.items.length, 36);
+    assert.equal(boards.questions.items.length, 36);
   });
 
   it('expands I -> need / want / have / feel / am with 24 unique predictions', () => {
@@ -184,7 +195,7 @@ describe('Momma Voice Large-Button Predictive Engine', () => {
     assert.equal(withCustom[0], 'want my Lakers');
   });
 
-  it('formats sentences with proper capitalization and auto-adds ? for all 24 Questions starters', () => {
+  it('formats sentences with proper capitalization and auto-adds ? for all 36 Questions starters', () => {
     assert.equal(formatSentence(['i', 'want', 'to', 'call', 'caydence']), 'I want to call Caydence');
     assert.equal(formatSentence(['when', 'is', 'the doctor coming']), 'When is the doctor coming?');
     assert.equal(formatSentence(['what', 'is', 'on', 'tv']), 'What is on TV?');
@@ -194,11 +205,23 @@ describe('Momma Voice Large-Button Predictive Engine', () => {
     assert.equal(formatSentence(['I', 'have', 'a', 'question']), 'I have a question');
 
     for (const item of QUESTIONS_BOARD) {
+      if (item.text === 'Have') continue; // 'Have' requires a pronoun/subject ('Have you...') to distinguish from 'Have a good day'
       const formatted = formatSentence([item.text, 'that']);
       assert.ok(formatted.endsWith('?'), `Expected "?" for question starter "${item.text}" -> "${formatted}"`);
     }
+    assert.equal(formatSentence(['Have', 'you', 'seen the nurse']), 'Have you seen the nurse?');
+    assert.equal(formatSentence(['Have', 'we', 'called']), 'Have we called?');
+    assert.equal(formatSentence(['Have', 'they', 'left']), 'Have they left?');
+    assert.equal(formatSentence(['Have', 'a', 'good', 'day']), 'Have a good day');
+    assert.equal(formatSentence(['Should', 'I', 'wait']), 'Should I wait?');
+    assert.equal(formatSentence(['May', 'I', 'have water']), 'May I have water?');
+    assert.equal(formatSentence(['Was', 'he', 'here']), 'Was he here?');
+    assert.equal(formatSentence(['Were', 'they', 'waiting']), 'Were they waiting?');
+    assert.equal(formatSentence(['Whose', 'glasses', 'are these']), 'Whose glasses are these?');
+    assert.equal(formatSentence(['Which', 'doctor', 'is coming']), 'Which doctor is coming?');
     const incompleteMultiWordQuestions = new Set([
       'Can you', 'Can I', 'Have you', 'Did the doctor', 'When is', 'Where is', 'Would you',
+      'How is', 'How are', 'Do you', 'Is your',
     ]);
     for (const item of QUESTIONS_BOARD.filter(q => q.text.includes(' '))) {
       const formatted = formatSentence([item.text]);
@@ -634,7 +657,19 @@ describe('Momma Voice Large-Button Predictive Engine', () => {
     assert.equal(p2.page, 2);
     assert.equal(p2.hasPrev, true);
     assert.equal(p2.hasNext, false);
-    assert.equal(p2.items[0].text, 'Please');
+    assert.equal(p2.items[0].text, 'How');
+
+    const stmtP1 = paginateItems(STATEMENTS_BOARD, 1, 12);
+    const stmtP3 = paginateItems(STATEMENTS_BOARD, 3, 12);
+    assert.equal(stmtP1.totalPages, 3);
+    assert.equal(stmtP3.items.length, 12);
+    assert.equal(stmtP3.hasNext, false);
+
+    const qP1 = paginateItems(QUESTIONS_BOARD, 1, 12);
+    const qP3 = paginateItems(QUESTIONS_BOARD, 3, 12);
+    assert.equal(qP1.totalPages, 3);
+    assert.equal(qP3.items.length, 12);
+    assert.equal(qP3.hasNext, false);
 
     const p1Five = paginateItems(DEFAULT_STARTERS, 1, 15);
     assert.equal(p1Five.items.length, 15);
@@ -735,15 +770,20 @@ describe('World Languages (12) & Per-Device Custom Words', () => {
 
       for (const bid of ['starters', 'statements', 'questions']) {
         const items = boards[bid].items;
-        assert.equal(items.length, 24, `Expected 24 tiles in ${c}.${bid}, got ${items.length}`);
+        const expectedLen = (c === 'en' && (bid === 'statements' || bid === 'questions')) ? 36 : 24;
+        const expectedPages = expectedLen / 12;
+        assert.equal(items.length, expectedLen, `Expected ${expectedLen} tiles in ${c}.${bid}, got ${items.length}`);
         const norms = items.map(i => i.text.trim().toLowerCase());
-        assert.equal(new Set(norms).size, 24, `Duplicate tile in ${c}.${bid}`);
+        assert.equal(new Set(norms).size, expectedLen, `Duplicate tile in ${c}.${bid}`);
 
         const p1 = paginateItems(items, 1, 12);
         const p2 = paginateItems(items, 2, 12);
-        assert.equal(p1.totalPages, 2, `Expected 2 pages for ${c}.${bid}`);
+        assert.equal(p1.totalPages, expectedPages, `Expected ${expectedPages} pages for ${c}.${bid}`);
         assert.equal(p1.items.length, 12);
         assert.equal(p2.items.length, 12);
+        if (expectedPages === 3) {
+          assert.equal(paginateItems(items, 3, 12).items.length, 12);
+        }
       }
 
       // Empty tokens return 24 unique localized starters
