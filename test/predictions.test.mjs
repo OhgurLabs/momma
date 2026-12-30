@@ -2147,6 +2147,44 @@ describe('Offline Canonical Two-Way Translation (12 x 12 pairs)', () => {
       }
     }
   });
+
+  it('guards core.have in getLocalizedPredictions to standalone 1st-person singular subjects', () => {
+    // Uninflected existential/possessive words in non-1st-person or locative contexts must NOT get core.have
+    const nonFirstPersonCases = [
+      { lang: 'ko', tokens: ['어디'], predText: '있어요' },
+      { lang: 'zh', tokens: ['那里'], predText: '有' },
+      { lang: 'ja', tokens: ['あそこ'], predText: 'あります' },
+      { lang: 'hmn', tokens: ['Lawv'], predText: 'muaj' },
+    ];
+    for (const { lang, tokens, predText } of nonFirstPersonCases) {
+      const pred = getLocalizedPredictions(tokens, { lang }).find(p => p.text === predText);
+      assert.ok(pred, `Expected "${predText}" in ${lang} predictions after ${JSON.stringify(tokens)}`);
+      assert.notEqual(
+        pred.conceptId,
+        'core.have',
+        `${lang} ${JSON.stringify(tokens)} -> "${predText}" must not receive 1st-person conceptId "core.have"`,
+      );
+      assert.equal(pred.conceptId, undefined);
+    }
+
+    // Multi-token chains ending in core.i must also not attach core.have (requires cleanTokens.length === 1)
+    const multiTokenHmn = getLocalizedPredictions(['Koj', 'Kuv'], { lang: 'hmn' }).find(p => p.text === 'muaj');
+    assert.ok(multiTokenHmn, 'Expected "muaj" in hmn predictions after ["Koj", "Kuv"]');
+    assert.equal(multiTokenHmn.conceptId, undefined);
+
+    // Standalone 1st-person singular subject (core.i) still attaches core.have cleanly
+    for (const [lang, subject, expectedHave] of [
+      ['es', 'Yo', 'tengo'],
+      ['pt', 'Eu', 'tenho'],
+      ['de', 'Ich', 'habe'],
+      ['hmn', 'Kuv', 'muaj'],
+      ['hy', 'Ես', 'ունեմ'],
+    ]) {
+      const pred = getLocalizedPredictions([subject], { lang }).find(p => p.text === expectedHave);
+      assert.ok(pred, `Expected "${expectedHave}" in ${lang} predictions after "${subject}"`);
+      assert.equal(pred.conceptId, 'core.have');
+    }
+  });
 });
 
 describe('Declarative vs Interrogative Rules, Object-Pronoun Guards, Duplicates & Context Labels', () => {
