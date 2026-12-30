@@ -2867,14 +2867,16 @@ body.theme-night .word-tile.is-selected {
   max-width: 100%;
 }
 
-/* width:100% back/edit buttons cannot wrap under nowrap, so keep them compact
-   on wide screens and let the tab scroller absorb the remaining width.
-   Phones keep the wrapped full-width row from the short-viewport layout. */
 @media (min-width: 721px) {
   .nav-strip {
     flex-wrap: nowrap;
   }
+}
 
+/* width:100% back/edit buttons cannot wrap under nowrap, so keep them compact
+   on wide screens and let the tab scroller absorb the remaining width.
+   Phones keep the wrapped full-width row from the short-viewport layout. */
+@media (min-width: 721px) {
   #btn-quick-edit-people,
   #btn-back-topics {
     width: auto;
