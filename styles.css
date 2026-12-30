@@ -2696,19 +2696,36 @@ body.has-word-preview .tile-grid:not(.is-topics-hub) {
   }
 }
 
-/* ── Default Scrolling Ergonomics & Desktop Search Room (v1.1.6) ── */
+/* ── Default Scrolling Ergonomics & Viewport-Fitting Big Buttons (v1.1.6 / v1.2) ── */
 .tile-grid.is-scrolling:not(.is-topics-hub) {
-  grid-template-rows: none !important;
-  grid-auto-rows: minmax(82px, auto);
+  grid-auto-rows: minmax(var(--scroll-row-height, 120px), auto);
   align-content: start;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   padding-bottom: 12px;
 }
 
+.tile-grid.is-scrolling:not(.is-topics-hub)[data-scroll-fit="stretch"] {
+  grid-template-rows: repeat(var(--scroll-rows, 3), minmax(0, 1fr)) !important;
+  grid-auto-rows: minmax(0, 1fr);
+  align-content: stretch;
+  overflow-y: auto;
+  padding-bottom: 6px;
+}
+
+.tile-grid.is-scrolling:not(.is-topics-hub)[data-scroll-fit="scroll"] {
+  grid-template-rows: none !important;
+  grid-auto-rows: minmax(var(--scroll-row-height, 120px), auto);
+  align-content: start;
+  overflow-y: auto;
+  padding-bottom: 12px;
+}
+
 @media (max-width: 720px) {
   .tile-grid.is-scrolling:not(.is-topics-hub) {
+    grid-template-rows: none !important;
     grid-auto-rows: minmax(74px, auto);
+    align-content: start;
   }
 }
 

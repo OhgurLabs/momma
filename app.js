@@ -405,6 +405,147 @@ function getPageSize() {
   return Math.max(cols, cols * getGridRows(cols));
 }
 
+// ── Viewport-Fitting Scrolling Metrics (Tablet/Laptop/Desktop > 720px) ──
+const SCROLL_MIN_COMFORT_ROW_PX = 110;
+const SCROLL_MAX_ROW_PX = 148;
+const SCROLL_STRETCH_PAD_BOTTOM_PX = 6;
+const SCROLL_FALLBACK_CHROME_PX = 244;
+
+function getGridGapPx(cols) {
+  if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function' && elGrid) {
+    try {
+      const cs = window.getComputedStyle(elGrid);
+      const parsed = parseFloat(cs?.rowGap || cs?.gap || '');
+      if (Number.isFinite(parsed) && parsed >= 0) return parsed;
+    } catch {}
+  }
+  if (cols >= 8) return 6;
+  if (cols >= 6) return 8;
+  return 12;
+}
+
+function getGridPaddingTopPx() {
+  if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function' && elGrid) {
+    try {
+      const cs = window.getComputedStyle(elGrid);
+      const parsed = parseFloat(cs?.paddingTop || '');
+      if (Number.isFinite(parsed) && parsed >= 0) return parsed;
+    } catch {}
+  }
+  return 0;
+}
+
+function clearScrollingGridMetrics() {
+  if (!elGrid) return;
+  if (typeof elGrid.removeAttribute === 'function') {
+    elGrid.removeAttribute('data-scroll-fit');
+  } else if (elGrid.dataset) {
+    delete elGrid.dataset.scrollFit;
+  }
+  elGrid.style?.removeProperty?.('--scroll-rows');
+  elGrid.style?.removeProperty?.('--scroll-row-height');
+}
+
+function updateScrollingGridMetrics(itemCount) {
+  if (!elGrid) return null;
+  const w = getViewportWidth();
+  const h = getViewportHeight();
+  const isPaging = prefs.navigationMode === 'paging';
+  const isSearching = typeof searchOpen !== 'undefined' && Boolean(searchOpen);
+  const isTopicsHub = !isSearching && activeTab === 'topics';
+  const isScrolling = !isPaging;
+
+  if (!isScrolling || isTopicsHub || w <= 720) {
+    clearScrollingGridMetrics();
+    return {
+      mode: 'default',
+      fit: null,
+      cols: getActiveCols(),
+      rows: 0,
+      visibleFitRows: 0,
+      rowHeight: 0,
+      availableHeight: 0,
+      gap: 0,
+    };
+  }
+
+  const count = Number.isFinite(itemCount) && itemCount >= 0
+    ? Math.floor(itemCount)
+    : (elGrid.children ? elGrid.children.length : (Number.isFinite(elGrid.childElementCount) ? elGrid.childElementCount : 0));
+
+  if (count <= 0) {
+    clearScrollingGridMetrics();
+    return {
+      mode: 'empty',
+      fit: null,
+      cols: getActiveCols(),
+      rows: 0,
+      visibleFitRows: 0,
+      rowHeight: 0,
+      availableHeight: 0,
+      gap: 0,
+    };
+  }
+
+  const cols = Math.max(1, getActiveCols());
+  const rows = Math.max(1, Math.ceil(count / cols));
+  const gap = getGridGapPx(cols);
+  const padTop = getGridPaddingTopPx();
+
+  let availableHeight = Number(elGrid.clientHeight) || 0;
+  if (availableHeight <= 0) {
+    const hasPreview = typeof selectedPreviewItem !== 'undefined' && Boolean(selectedPreviewItem);
+    let chromeHeight = SCROLL_FALLBACK_CHROME_PX;
+    if (isSearching) {
+      chromeHeight += 204;
+      if (h <= 820) chromeHeight -= 68;
+    }
+    if (hasPreview) {
+      chromeHeight += 110;
+    }
+    availableHeight = Math.max(220, h - chromeHeight);
+  }
+
+  const innerHeight = Math.max(120, availableHeight - padTop - SCROLL_STRETCH_PAD_BOTTOM_PX);
+  const maxRowsAtMin = Math.floor((innerHeight + gap) / (SCROLL_MIN_COMFORT_ROW_PX + gap));
+  const visibleFitRows = Math.max(2, Math.min(6, maxRowsAtMin));
+  const exactFitScrollRow = Math.floor((innerHeight - (visibleFitRows - 1) * gap) / visibleFitRows);
+  const scrollRowHeight = Math.max(SCROLL_MIN_COMFORT_ROW_PX, Math.min(SCROLL_MAX_ROW_PX, exactFitScrollRow));
+  const stretchedRowHeight = Math.floor((innerHeight - (rows - 1) * gap) / rows);
+  const fit = (!isSearching && rows <= visibleFitRows) ? 'stretch' : 'scroll';
+  const rowHeight = fit === 'stretch' ? stretchedRowHeight : scrollRowHeight;
+
+  if (elGrid.dataset) {
+    if (elGrid.dataset.scrollFit !== fit) elGrid.dataset.scrollFit = fit;
+  } else if (typeof elGrid.setAttribute === 'function') {
+    elGrid.setAttribute('data-scroll-fit', fit);
+  }
+  const rowsStr = String(rows);
+  const rowHeightPx = `${rowHeight}px`;
+  if (elGrid.style && typeof elGrid.style.setProperty === 'function') {
+    const prevRows = typeof elGrid.style.getPropertyValue === 'function'
+      ? elGrid.style.getPropertyValue('--scroll-rows')
+      : null;
+    if (prevRows !== rowsStr) elGrid.style.setProperty('--scroll-rows', rowsStr);
+    const prevRowHeight = typeof elGrid.style.getPropertyValue === 'function'
+      ? elGrid.style.getPropertyValue('--scroll-row-height')
+      : null;
+    if (prevRowHeight !== rowHeightPx) elGrid.style.setProperty('--scroll-row-height', rowHeightPx);
+  }
+
+  return {
+    mode: 'scrolling',
+    fit,
+    cols,
+    rows,
+    visibleFitRows,
+    rowHeight,
+    availableHeight,
+    innerHeight,
+    gap,
+  };
+}
+
 function resetToFirstPage() {
   currentPage = 1;
   elGrid.scrollTop = 0;
@@ -1175,6 +1316,7 @@ function renderTiles() {
       elGrid.appendChild(btn);
     }
     if (typeof renderWordPreview === 'function') renderWordPreview();
+    if (typeof updateScrollingGridMetrics === 'function') updateScrollingGridMetrics(0);
     return;
   }
 
@@ -1230,6 +1372,7 @@ function renderTiles() {
     elGrid.appendChild(btn);
   }
   if (typeof renderWordPreview === 'function') renderWordPreview();
+  if (typeof updateScrollingGridMetrics === 'function') updateScrollingGridMetrics(visibleItems.length);
 }
 
 function renderAll() {
@@ -1979,6 +2122,7 @@ if (elBtnNextPage) {
 
 let viewportResizeTimer = null;
 const onViewportChange = () => {
+  updateScrollingGridMetrics();
   clearTimeout(viewportResizeTimer);
   viewportResizeTimer = setTimeout(() => {
     resetToFirstPage();
@@ -1987,6 +2131,13 @@ const onViewportChange = () => {
 };
 if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
   window.addEventListener('resize', onViewportChange);
+  window.addEventListener('orientationchange', onViewportChange);
+}
+if (typeof ResizeObserver === 'function' && elGrid) {
+  const gridResizeObserver = new ResizeObserver(() => {
+    updateScrollingGridMetrics();
+  });
+  gridResizeObserver.observe(elGrid);
 }
 if (phoneMediaQuery) {
   if (typeof phoneMediaQuery.addEventListener === 'function') {
@@ -2010,6 +2161,17 @@ if (elBtnFullscreen) {
 
 document.addEventListener('fullscreenchange', updateFullscreenUI);
 document.addEventListener('webkitfullscreenchange', updateFullscreenUI);
+
+const onFullscreenLayoutChange = () => {
+  if (typeof updateScrollingGridMetrics === 'function') updateScrollingGridMetrics();
+  if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+    window.requestAnimationFrame(() => {
+      if (typeof updateScrollingGridMetrics === 'function') updateScrollingGridMetrics();
+    });
+  }
+};
+document.addEventListener('fullscreenchange', onFullscreenLayoutChange);
+document.addEventListener('webkitfullscreenchange', onFullscreenLayoutChange);
 
 if (standaloneMediaQuery) {
   if (typeof standaloneMediaQuery.addEventListener === 'function') {

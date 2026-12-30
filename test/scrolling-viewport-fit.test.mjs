@@ -1,0 +1,373 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const rootDir = path.resolve(__dirname, '..');
+
+const stylesCss = fs.readFileSync(path.join(rootDir, 'styles.css'), 'utf8');
+const appJs = fs.readFileSync(path.join(rootDir, 'app.js'), 'utf8');
+
+function extractSection(text, startMarker, endMarker) {
+  const start = text.indexOf(startMarker);
+  assert.notEqual(start, -1, `Missing start marker: ${startMarker}`);
+  const end = endMarker ? text.indexOf(endMarker, start + startMarker.length) : text.length;
+  assert.notEqual(end, -1, `Missing end marker: ${endMarker}`);
+  return text.slice(start, end);
+}
+
+function createFakeGrid({ clientHeight = 0, childCount = 0, gap = 12, paddingTop = 0 } = {}) {
+  const props = new Map();
+  const dataset = {};
+  const attrs = new Map();
+  let setCalls = 0;
+
+  return {
+    clientHeight,
+    children: { length: childCount },
+    childElementCount: childCount,
+    dataset,
+    _props: props,
+    _gap: gap,
+    _paddingTop: paddingTop,
+    _getSetCalls() { return setCalls; },
+    setAttribute(k, v) {
+      attrs.set(k, String(v));
+      if (k === 'data-scroll-fit') dataset.scrollFit = String(v);
+    },
+    getAttribute(k) {
+      if (k === 'data-scroll-fit') return dataset.scrollFit ?? null;
+      return attrs.get(k) ?? null;
+    },
+    removeAttribute(k) {
+      attrs.delete(k);
+      if (k === 'data-scroll-fit') delete dataset.scrollFit;
+    },
+    style: {
+      setProperty(k, v) {
+        setCalls += 1;
+        props.set(k, String(v));
+      },
+      getPropertyValue(k) {
+        return props.get(k) ?? '';
+      },
+      removeProperty(k) {
+        props.delete(k);
+      },
+    },
+  };
+}
+
+function loadScrollingHarness({
+  width = 1366,
+  height = 768,
+  navigationMode = 'scrolling',
+  cols = 'auto',
+  activeTab = 'starters',
+  searchOpen = false,
+  selectedPreviewItem = null,
+  clientHeight = 0,
+  childCount = 24,
+  gap,
+  paddingTop = 0,
+} = {}) {
+  const colsSrc = extractSection(
+    appJs,
+    'function normalizeColsPref(value)',
+    'function updateGridColsNote()'
+  );
+  const metricsSrc = extractSection(
+    appJs,
+    '// ── Viewport-Fitting Scrolling Metrics (Tablet/Laptop/Desktop > 720px) ──',
+    'function resetToFirstPage()'
+  );
+
+  const grid = createFakeGrid({ clientHeight, childCount, gap, paddingTop });
+  const win = {
+    innerWidth: width,
+    innerHeight: height,
+    getComputedStyle(el) {
+      const activeGap = el._gap !== undefined ? el._gap : 12;
+      return {
+        rowGap: `${activeGap}px`,
+        gap: `${activeGap}px`,
+        paddingTop: `${el._paddingTop || 0}px`,
+      };
+    },
+  };
+
+  const sandbox = {
+    window: win,
+    elGrid: grid,
+    prefs: { navigationMode, cols },
+    activeTab,
+    searchOpen,
+    selectedPreviewItem,
+    Number,
+    Math,
+    Boolean,
+    String,
+    parseFloat,
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(colsSrc + '\n' + metricsSrc, sandbox);
+
+  return {
+    grid,
+    sandbox,
+    updateScrollingGridMetrics: (count) => sandbox.updateScrollingGridMetrics(count),
+    setViewport(w, h, nextClientHeight) {
+      win.innerWidth = w;
+      win.innerHeight = h;
+      if (nextClientHeight !== undefined) grid.clientHeight = nextClientHeight;
+    },
+    setState(patch = {}) {
+      if ('activeTab' in patch) sandbox.activeTab = patch.activeTab;
+      if ('searchOpen' in patch) sandbox.searchOpen = patch.searchOpen;
+      if ('selectedPreviewItem' in patch) sandbox.selectedPreviewItem = patch.selectedPreviewItem;
+      if ('navigationMode' in patch) sandbox.prefs.navigationMode = patch.navigationMode;
+      if ('cols' in patch) sandbox.prefs.cols = patch.cols;
+      if ('clientHeight' in patch) grid.clientHeight = patch.clientHeight;
+      if ('childCount' in patch) {
+        grid.children.length = patch.childCount;
+        grid.childElementCount = patch.childCount;
+      }
+      if ('gap' in patch) grid._gap = patch.gap;
+    },
+  };
+}
+
+describe('styles.css viewport-fitting scrolling rules', () => {
+  it('defines stretch and scroll data-scroll-fit rules scoped away from Topics hub', () => {
+    assert.match(
+      stylesCss,
+      /\.tile-grid\.is-scrolling:not\(\.is-topics-hub\)\[data-scroll-fit="stretch"\][\s\S]*?grid-template-rows:\s*repeat\(var\(--scroll-rows,\s*3\),\s*minmax\(0,\s*1fr\)\)\s*!important;[\s\S]*?align-content:\s*stretch;/
+    );
+    assert.match(
+      stylesCss,
+      /\.tile-grid\.is-scrolling:not\(\.is-topics-hub\)\[data-scroll-fit="scroll"\][\s\S]*?grid-template-rows:\s*none\s*!important;[\s\S]*?grid-auto-rows:\s*minmax\(var\(--scroll-row-height,\s*120px\),\s*auto\);[\s\S]*?align-content:\s*start;/
+    );
+    assert.doesNotMatch(stylesCss, /grid-auto-rows:\s*minmax\(82px,\s*auto\)/);
+  });
+
+  it('keeps phone (@media max-width: 720px) scrolling ergonomics at minmax(74px, auto) with align-content: start', () => {
+    assert.match(
+      stylesCss,
+      /@media\s*\(max-width:\s*720px\)\s*\{\s*\.tile-grid\.is-scrolling:not\(\.is-topics-hub\)\s*\{[\s\S]*?grid-auto-rows:\s*minmax\(74px,\s*auto\);[\s\S]*?align-content:\s*start;/
+    );
+  });
+
+  it('preserves Topics hub 3x2 desktop / 2x3 mobile rules untouched', () => {
+    assert.match(
+      stylesCss,
+      /\.tile-grid\.is-topics-hub[\s\S]*?grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\);[\s\S]*?grid-template-rows:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);/
+    );
+    assert.match(
+      stylesCss,
+      /@media\s*\(max-width:\s*720px\)[\s\S]*?\.tile-grid\.is-topics-hub[\s\S]*?grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);[\s\S]*?grid-template-rows:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\);/
+    );
+  });
+});
+
+describe('app.js scrolling viewport-fit wiring contract', () => {
+  it('calls updateScrollingGridMetrics from renderTiles, resize, orientationchange, fullscreenchange, and ResizeObserver', () => {
+    assert.match(appJs, /function updateScrollingGridMetrics\(itemCount\)/);
+    assert.match(appJs, /updateScrollingGridMetrics\(0\)/);
+    assert.match(appJs, /updateScrollingGridMetrics\(visibleItems\.length\)/);
+    assert.match(appJs, /window\.addEventListener\('resize',\s*onViewportChange\)/);
+    assert.match(appJs, /window\.addEventListener\('orientationchange',\s*onViewportChange\)/);
+    assert.match(appJs, /document\.addEventListener\('fullscreenchange',\s*onFullscreenLayoutChange\)/);
+    assert.match(appJs, /document\.addEventListener\('webkitfullscreenchange',\s*onFullscreenLayoutChange\)/);
+    assert.match(appJs, /typeof ResizeObserver === 'function' && elGrid/);
+    assert.match(appJs, /gridResizeObserver\.observe\(elGrid\)/);
+  });
+});
+
+describe('updateScrollingGridMetrics behavioral matrix across viewports', () => {
+  it('1366x768 laptop: stretches 12-tile boards to fill grid and keeps >=110px rows for 24-tile & 72-result Search', () => {
+    const h = loadScrollingHarness({ width: 1366, height: 768, clientHeight: 524, childCount: 12, activeTab: 'urgent' });
+    const urgent = h.updateScrollingGridMetrics(12);
+    assert.equal(urgent.fit, 'stretch');
+    assert.equal(urgent.rows, 3);
+    assert.ok(urgent.rowHeight >= 160, `Expected >=160px on 1366x768 Urgent, got ${urgent.rowHeight}`);
+    assert.equal(h.grid.dataset.scrollFit, 'stretch');
+    assert.equal(h.grid.style.getPropertyValue('--scroll-rows'), '3');
+
+    h.setState({ activeTab: 'starters', childCount: 24 });
+    const home = h.updateScrollingGridMetrics(24);
+    assert.equal(home.fit, 'scroll');
+    assert.equal(home.rows, 6);
+    assert.ok(home.rowHeight >= 115 && home.rowHeight <= 148, `Unexpected Home rowHeight: ${home.rowHeight}`);
+    assert.equal(h.grid.dataset.scrollFit, 'scroll');
+    assert.equal(h.grid.style.getPropertyValue('--scroll-row-height'), `${home.rowHeight}px`);
+
+    // 72-result Search uses auto 4 cols on starters (18 rows) and caps dense prefs at 6 cols on >900px
+    h.setState({ searchOpen: true, clientHeight: 388, childCount: 72 });
+    const search = h.updateScrollingGridMetrics(72);
+    assert.equal(search.fit, 'scroll');
+    assert.equal(search.cols, 4);
+    assert.equal(search.rows, 18);
+    assert.ok(search.rowHeight >= 110, `Expected >=110px on 1366x768 Search, got ${search.rowHeight}`);
+
+    h.setState({ cols: 8 });
+    const searchCapped = h.updateScrollingGridMetrics(72);
+    assert.equal(searchCapped.fit, 'scroll');
+    assert.equal(searchCapped.cols, 6);
+    assert.equal(searchCapped.rows, 12);
+    assert.ok(searchCapped.rowHeight >= 110, `Expected >=110px on 1366x768 capped 6-col Search, got ${searchCapped.rowHeight}`);
+  });
+
+  it('1440x900 desktop: stretches 24 tiles in 5 cols (5 rows) and keeps generous scrolling for 6+ rows & 72-result Search', () => {
+    const h = loadScrollingHarness({ width: 1440, height: 900, clientHeight: 656, cols: 5, activeTab: 'starters' });
+    const fiveCol = h.updateScrollingGridMetrics(24);
+    assert.equal(fiveCol.fit, 'stretch');
+    assert.equal(fiveCol.rows, 5);
+    assert.ok(fiveCol.rowHeight >= 118, `Expected >=118px stretched 5-row height, got ${fiveCol.rowHeight}`);
+    assert.equal(h.grid.dataset.scrollFit, 'stretch');
+
+    // Auto 4 cols (6 rows) scrolls smoothly with 5 full rows filling the viewport
+    h.setState({ cols: 'auto', childCount: 24 });
+    const home = h.updateScrollingGridMetrics(24);
+    assert.equal(home.fit, 'scroll');
+    assert.equal(home.visibleFitRows, 5);
+    assert.ok(home.rowHeight >= 118, `Expected >=118px on 1440x900 Home, got ${home.rowHeight}`);
+
+    // Urgent 12 tiles stretches generously
+    h.setState({ activeTab: 'urgent', childCount: 12 });
+    const urgent = h.updateScrollingGridMetrics(12);
+    assert.equal(urgent.fit, 'stretch');
+    assert.ok(urgent.rowHeight >= 200, `Expected >=200px on 1440x900 Urgent, got ${urgent.rowHeight}`);
+
+    // 72-result Search keeps generous >=110px rows
+    h.setState({ searchOpen: true, clientHeight: 452, childCount: 72 });
+    const search = h.updateScrollingGridMetrics(72);
+    assert.equal(search.fit, 'scroll');
+    assert.ok(search.rowHeight >= 110, `Expected >=110px on 1440x900 Search, got ${search.rowHeight}`);
+  });
+
+  it('1280x720 laptop: stretches 3-row boards and keeps >=110px rows on Home & 72-result Search', () => {
+    const h = loadScrollingHarness({ width: 1280, height: 720, clientHeight: 476, activeTab: 'urgent' });
+    const urgent = h.updateScrollingGridMetrics(12);
+    assert.equal(urgent.fit, 'stretch');
+    assert.ok(urgent.rowHeight >= 140, `Expected >=140px on 1280x720 Urgent, got ${urgent.rowHeight}`);
+
+    h.setState({ activeTab: 'starters', childCount: 24 });
+    const home = h.updateScrollingGridMetrics(24);
+    assert.equal(home.fit, 'scroll');
+    assert.ok(home.rowHeight >= 110 && home.rowHeight <= 148);
+
+    h.setState({ searchOpen: true, clientHeight: 340, childCount: 72 });
+    const search = h.updateScrollingGridMetrics(72);
+    assert.equal(search.fit, 'scroll');
+    assert.ok(search.rowHeight >= 110);
+  });
+
+  it('1180x820 iPad & 768x820 Z Fold unfolded: stretches 3-row boards and keeps >=110px rows in overflow & Search', () => {
+    for (const [w, hVal, searchCap] of [[1180, 820, 6], [768, 820, 4]]) {
+      const h = loadScrollingHarness({ width: w, height: hVal, clientHeight: 576, activeTab: 'urgent' });
+      const urgent = h.updateScrollingGridMetrics(12);
+      assert.equal(urgent.fit, 'stretch', `${w}x${hVal} Urgent should stretch`);
+      assert.ok(urgent.rowHeight >= 175, `${w}x${hVal} Urgent rowHeight too small: ${urgent.rowHeight}`);
+
+      h.setState({ activeTab: 'starters', childCount: 24 });
+      const home = h.updateScrollingGridMetrics(24);
+      assert.equal(home.fit, 'scroll');
+      assert.ok(home.rowHeight >= 120, `${w}x${hVal} Home rowHeight too small: ${home.rowHeight}`);
+
+      h.setState({ searchOpen: true, cols: 8, clientHeight: 440, childCount: 72 });
+      const search = h.updateScrollingGridMetrics(72);
+      assert.equal(search.fit, 'scroll');
+      assert.equal(search.cols, searchCap);
+      assert.ok(search.rowHeight >= 110, `${w}x${hVal} Search rowHeight too small: ${search.rowHeight}`);
+    }
+  });
+
+  it('390x690 phone: leaves scrolling attributes untouched and clears stale desktop values on resize', () => {
+    const h = loadScrollingHarness({ width: 1366, height: 768, clientHeight: 524, activeTab: 'urgent' });
+    h.updateScrollingGridMetrics(12);
+    assert.equal(h.grid.dataset.scrollFit, 'stretch');
+
+    // Resize down to phone
+    h.setViewport(390, 690, 468);
+    const phone = h.updateScrollingGridMetrics(12);
+    assert.equal(phone.mode, 'default');
+    assert.equal(phone.fit, null);
+    assert.equal(h.grid.dataset.scrollFit, undefined);
+    assert.equal(h.grid.style.getPropertyValue('--scroll-rows'), '');
+    assert.equal(h.grid.style.getPropertyValue('--scroll-row-height'), '');
+  });
+
+  it('1920x1080 wide desktop: stretches all 6 rows of Home (24 tiles) with zero scrolling', () => {
+    const h = loadScrollingHarness({ width: 1920, height: 1080, clientHeight: 836, activeTab: 'starters' });
+    const home = h.updateScrollingGridMetrics(24);
+    assert.equal(home.fit, 'stretch');
+    assert.equal(home.rows, 6);
+    assert.equal(home.visibleFitRows, 6);
+    assert.ok(home.rowHeight >= 125, `Expected >=125px on 1920x1080 Home, got ${home.rowHeight}`);
+  });
+
+  it('excludes Topics hub and Paging mode, clearing any prior scrolling metrics', () => {
+    const h = loadScrollingHarness({ width: 1366, height: 768, clientHeight: 524, activeTab: 'urgent' });
+    h.updateScrollingGridMetrics(12);
+    assert.equal(h.grid.dataset.scrollFit, 'stretch');
+
+    h.setState({ activeTab: 'topics', childCount: 6 });
+    const topics = h.updateScrollingGridMetrics(6);
+    assert.equal(topics.mode, 'default');
+    assert.equal(h.grid.dataset.scrollFit, undefined);
+    assert.equal(h.grid.style.getPropertyValue('--scroll-rows'), '');
+    assert.equal(h.grid.style.getPropertyValue('--scroll-row-height'), '');
+
+    h.setState({ activeTab: 'urgent', navigationMode: 'paging', childCount: 12 });
+    const paging = h.updateScrollingGridMetrics(12);
+    assert.equal(paging.mode, 'default');
+    assert.equal(h.grid.dataset.scrollFit, undefined);
+  });
+
+  it('uses viewport height fallback cleanly when clientHeight is 0', () => {
+    const h1366 = loadScrollingHarness({ width: 1366, height: 768, clientHeight: 0, activeTab: 'starters' });
+    const r1366 = h1366.updateScrollingGridMetrics(24);
+    assert.equal(r1366.availableHeight, 524);
+    assert.equal(r1366.fit, 'scroll');
+    assert.ok(r1366.rowHeight >= 115);
+
+    const h1440 = loadScrollingHarness({ width: 1440, height: 900, clientHeight: 0, activeTab: 'starters' });
+    const r1440 = h1440.updateScrollingGridMetrics(24);
+    assert.equal(r1440.availableHeight, 656);
+    assert.equal(r1440.fit, 'scroll');
+
+    const hSearch = loadScrollingHarness({ width: 1366, height: 768, clientHeight: 0, searchOpen: true });
+    const rSearch = hSearch.updateScrollingGridMetrics(72);
+    assert.equal(rSearch.availableHeight, 388);
+    assert.equal(rSearch.fit, 'scroll');
+    assert.ok(rSearch.rowHeight >= 110);
+  });
+
+  it('keeps sparse Search results (2 items) in scroll mode instead of stretching into a giant wall', () => {
+    const h = loadScrollingHarness({ width: 1440, height: 900, clientHeight: 452, searchOpen: true });
+    const sparse = h.updateScrollingGridMetrics(2);
+    assert.equal(sparse.fit, 'scroll');
+    assert.ok(sparse.rowHeight >= 110 && sparse.rowHeight <= 148, `Expected crisp row height, got ${sparse.rowHeight}`);
+  });
+
+  it('recomputes smoothly on fullscreen height expansion and avoids redundant style writes', () => {
+    const h = loadScrollingHarness({ width: 1440, height: 770, clientHeight: 526, cols: 5, activeTab: 'starters' });
+    const windowed = h.updateScrollingGridMetrics(24);
+    assert.equal(windowed.fit, 'scroll'); // 5 rows doesn't fit at >=110px in 520px
+
+    const writesBefore = h.grid._getSetCalls();
+    h.updateScrollingGridMetrics(24);
+    assert.equal(h.grid._getSetCalls(), writesBefore, 'Identical recompute should not rewrite CSS vars');
+
+    // Simulate entering fullscreen: height grows from 770 to 900 (clientHeight 526 -> 656)
+    h.setViewport(1440, 900, 656);
+    const fs = h.updateScrollingGridMetrics(24);
+    assert.equal(fs.fit, 'stretch');
+    assert.equal(fs.rows, 5);
+    assert.ok(fs.rowHeight >= 120);
+    assert.equal(h.grid.dataset.scrollFit, 'stretch');
+  });
+});
