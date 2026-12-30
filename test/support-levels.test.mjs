@@ -1000,27 +1000,44 @@ describe('Settings Interface Level selector, gating & backup persistence', () =>
     const h = loadSupportLevelHarness({ initialPrefs: { supportLevel: 'full' } });
     const boards = getLocalizedBoards('en');
     const urgentIds = ['urgent.restroom', 'urgent.nurse', 'urgent.pain', 'urgent.water'];
+    // Urgent-tab "I need water" is role 'need', not 'urgent'. Home copies are role 'urgent'.
+    // Preview must be on in Full or a role-only bypass lets the Urgent-tab tile highlight instead of speak.
+    const urgentWater = boards.urgent.items.find(i => i.conceptId === 'urgent.water');
+    const starterWater = boards.starters.items.find(i => i.conceptId === 'urgent.water');
+    assert.equal(urgentWater.role, 'need');
+    assert.equal(urgentWater.text, 'I need water');
+    assert.equal(starterWater.role, 'urgent');
 
     for (const level of ['essential', 'standard', 'full']) {
       h.supportLevelRadios[level].checked = true;
       h.supportLevelRadios[level].dispatchEvent('change');
+      // Downgrade cleanup clears previewMode. Re-apply after the change so the Full
+      // iteration cannot hide Urgent-tab preview interception.
+      h.sandbox.previewMode = (level === 'full');
 
-      for (const conceptId of urgentIds) {
-        const tile = boards.urgent.items.find(i => i.conceptId === conceptId);
-        assert.ok(tile, `Missing urgent tile ${conceptId}`);
-        assert.equal(tile.instantSpeak, true);
-        h.sandbox.previewMode = true;
-        h.sandbox.activeTab = 'urgent';
-        h.sandbox.tokenObjects = [];
-        h.sandbox.selectedPreviewItem = null;
-        h.spokenCalls.length = 0;
-        assert.equal(h.sandbox.shouldHighlightBeforeAdd(tile), false, `${conceptId} at ${level}`);
-        h.advanceClock(500);
-        h.sandbox.handleTilePress(tile);
-        assert.equal(h.sandbox.selectedPreviewItem, null, `${conceptId} at ${level} must not open Preview`);
-        assert.equal(h.spokenCalls.length, 1, `Expected instant speak for ${conceptId} at ${level}`);
-        assert.equal(h.spokenCalls[0].full, true);
-        assert.equal(h.spokenCalls[0].text, tile.speakText || tile.text);
+      for (const boardName of ['urgent', 'starters']) {
+        for (const conceptId of urgentIds) {
+          const tile = boards[boardName].items.find(i => i.conceptId === conceptId);
+          assert.ok(tile, `Missing ${boardName} tile ${conceptId}`);
+          assert.equal(tile.instantSpeak, true, `${boardName} ${conceptId}`);
+          h.sandbox.activeTab = boardName;
+          h.sandbox.tokenObjects = [];
+          h.sandbox.selectedPreviewItem = null;
+          h.spokenCalls.length = 0;
+          assert.equal(h.sandbox.previewMode, level === 'full', `${level} previewMode before ${boardName} ${conceptId}`);
+          assert.equal(
+            h.sandbox.shouldHighlightBeforeAdd(tile),
+            false,
+            `${conceptId} on ${boardName} at ${level} must not highlight before add`
+          );
+          h.advanceClock(500);
+          h.sandbox.handleTilePress(tile);
+          assert.equal(h.sandbox.selectedPreviewItem, null, `${conceptId} on ${boardName} at ${level} must not open Preview`);
+          assert.equal(h.spokenCalls.length, 1, `Expected instant speak for ${conceptId} on ${boardName} at ${level}`);
+          assert.equal(h.spokenCalls[0].full, true);
+          assert.equal(h.spokenCalls[0].text, tile.speakText || tile.text);
+          assert.equal(h.sandbox.previewMode, level === 'full', `${level} previewMode after ${boardName} ${conceptId}`);
+        }
       }
     }
   });
