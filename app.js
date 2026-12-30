@@ -4,6 +4,7 @@ import {
   getUiStrings,
   getLocalizedBoards,
   getLocalizedPredictions,
+  getPredictionContextLabel,
   formatLocalizedSentence,
   translateTokens,
   recordLearnedSentence,
@@ -706,9 +707,14 @@ function renderTiles() {
   }
 
   const tokens = getTokenTexts();
-  const lastWord = tokens.length > 0 ? tokens[tokens.length - 1] : '';
-  if (activeTab === 'next' && lastWord) {
-    elModeBadge.textContent = `${ui.afterPrefix} "${lastWord}"`;
+  if (activeTab === 'next' && tokens.length > 0) {
+    const contextLabel = getPredictionContextLabel(tokens, {
+      lang: prefs.lang,
+      customRules: prefs.customRules,
+      learnedTransitions: prefs.learnedTransitions,
+      peopleList: prefs.peopleList,
+    });
+    elModeBadge.textContent = `${ui.afterPrefix} "${contextLabel}"`;
   } else {
     elModeBadge.textContent = boards[activeTab]?.label || ui.tabs.starters;
   }

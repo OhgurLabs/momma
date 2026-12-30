@@ -1661,6 +1661,785 @@ export const PREDICTION_RULES = {
     'on the way', 'up', 'today', 'now',
     'later', 'done', 'late', 'back',
   ],
+
+  // === Declarative Subject + Copula (never inverted question starters) ===
+  'you are': [
+    'going to', 'the best', 'okay', 'right',
+    'so kind', 'helpful', 'tired', 'here',
+    'ready', 'welcome', 'amazing', 'funny',
+    'late', 'early', 'busy', 'sweet',
+  ],
+  'we are': [
+    'waiting', 'going to', 'ready', 'here',
+    'okay', 'leaving', 'late', 'home',
+    'watching', 'eating', 'done', 'all set',
+    'going home', 'calling', 'trying', 'tired',
+  ],
+  'that is': [
+    'good', 'fine', 'great', 'right',
+    'okay', 'better', 'too loud', 'too bright',
+    'too cold', 'too hot', 'enough', 'wrong',
+    'funny', 'helpful', 'true', 'nice',
+  ],
+  'this is': [
+    'good', 'fine', 'great', 'better',
+    'okay', 'too loud', 'too bright', 'too cold',
+    'too hot', 'hurting', 'comfortable', 'working',
+    'hard', 'nice', 'wrong', 'ready',
+  ],
+  'this was': [
+    'good', 'nice', 'great', 'helpful',
+    'better', 'funny', 'hard', 'painful',
+    'scary', 'cold', 'hot', 'okay',
+    'too loud', 'fast', 'long', 'fine',
+  ],
+  'i was': [
+    'sleeping', 'waiting', 'thinking', 'calling',
+    'tired', 'cold', 'hot', 'in pain',
+    'hungry', 'thirsty', 'dizzy', 'just resting',
+    'watching TV', 'asking', 'worried', 'okay',
+  ],
+  'you were': [
+    'right', 'here', 'gone', 'sleeping',
+    'late', 'busy', 'calling', 'helping',
+    'so kind', 'great', 'tired', 'at home',
+    'at work', 'waiting', 'outside', 'okay',
+  ],
+  'we were': [
+    'waiting', 'watching', 'talking', 'eating',
+    'leaving', 'ready', 'here', 'at home',
+    'calling', 'late', 'early', 'done',
+    'hoping', 'trying', 'tired', 'okay',
+  ],
+  'there is': [
+    'a problem', 'pain', 'something wrong', 'someone here',
+    'a game on', 'no rush', 'time', 'water',
+    'food', 'a call', 'a bill', 'good news',
+    'nothing', 'plenty', 'a nurse', 'a doctor',
+  ],
+  'there are': [
+    'visitors', 'people here', 'messages', 'bills',
+    'doctors', 'nurses', 'results', 'questions',
+    'no problems', 'games on', 'two', 'a few',
+    'lots', 'things to do', 'options', 'updates',
+  ],
+  'there was': [
+    'a call', 'a message', 'a problem', 'no answer',
+    'a knock', 'a noise', 'pain', 'a game',
+    'someone here', 'a doctor', 'a nurse', 'good news',
+  ],
+  'there were': [
+    'visitors', 'no messages', 'messages', 'doctors',
+    'nurses', 'results', 'calls', 'people here',
+    'questions', 'no problems', 'bills', 'updates',
+  ],
+  'dad is': [
+    'coming', 'here', 'at home', 'at work',
+    'okay', 'fine', 'calling', 'late',
+    'tired', 'busy', 'on the way', 'sleeping',
+    'outside', 'waiting', 'better', 'sick',
+  ],
+  'mom is': [
+    'coming', 'here', 'at home', 'at work',
+    'okay', 'fine', 'calling', 'late',
+    'tired', 'busy', 'on the way', 'sleeping',
+    'outside', 'waiting', 'better', 'sick',
+  ],
+  'the doctor is': [
+    'coming', 'here', 'back', 'late',
+    'busy', 'on the way', 'rounding', 'calling',
+    'checking on me', 'in the room', 'nice', 'good',
+    'done', 'ready', 'leaving', 'available',
+  ],
+  'the nurse is': [
+    'coming', 'here', 'back', 'late',
+    'busy', 'on the way', 'bringing medicine', 'calling',
+    'checking on me', 'nice', 'good', 'helpful',
+    'done', 'ready', 'leaving', 'changing shift',
+  ],
+  'the game is': [
+    'on', 'starting', 'over', 'tonight',
+    'on TV', 'good', 'close', 'late',
+    'tied', 'done', 'tomorrow', 'today',
+  ],
+  'the medicine is': [
+    'working', 'helping', 'ready', 'coming',
+    'due', 'here', 'wearing off', 'strong',
+    'too much', 'fine', 'done', 'on the way',
+  ],
+  'the food is': [
+    'here', 'ready', 'good', 'cold',
+    'hot', 'coming', 'late', 'okay',
+    'bad', 'done', 'on the way', 'delicious',
+  ],
+  'the test is': [
+    'done', 'over', 'ready', 'starting',
+    'coming up', 'today', 'tomorrow', 'scheduled',
+    'fine', 'good', 'back', 'late',
+  ],
+  'the results are': [
+    'back', 'ready', 'good', 'in',
+    'fine', 'coming', 'normal', 'clear',
+    'done', 'here', 'delayed', 'better',
+  ],
+  'the bill is': [
+    'paid', 'due', 'here', 'high',
+    'overdue', 'fine', 'ready', 'coming',
+    'on the table', 'online', 'in the mail', 'done',
+  ],
+
+  // === Declarative Subject + Modal ===
+  'i can': [
+    'wait', 'try', 'go', 'do it',
+    'hear you', 'see it', 'feel it', 'eat',
+    'drink', 'sleep', 'sit up', 'call',
+    'help', 'watch', 'talk', 'rest',
+  ],
+  'you can': [
+    'go', 'rest', 'eat', 'sit down',
+    'call', 'check on', 'leave', 'wait',
+    'help me', 'stay', 'watch', 'do it',
+    'come back', 'go home', 'turn it off', 'pay',
+  ],
+  'we can': [
+    'go', 'wait', 'watch', 'call',
+    'check on', 'eat', 'rest', 'talk',
+    'do it', 'stay', 'leave', 'try',
+    'go home', 'listen', 'ask', 'pay',
+  ],
+  'they can': [
+    'come', 'wait', 'help', 'call',
+    'stay', 'visit', 'bring it', 'fix it',
+    'check on', 'go', 'do it', 'leave',
+    'come back', 'tell us', 'ask', 'pay',
+  ],
+  'he can': [
+    'come', 'help', 'call', 'stay',
+    'drive me', 'wait', 'bring it', 'fix it',
+    'check on', 'go', 'visit', 'do it',
+  ],
+  'she can': [
+    'come', 'help', 'call', 'stay',
+    'drive me', 'wait', 'bring it', 'fix it',
+    'check on', 'go', 'visit', 'do it',
+  ],
+  'it can': [
+    'wait', 'help', 'work', 'be fixed',
+    'stay', 'stop', 'turn off', 'turn on',
+    'go down', 'go up', 'cool down', 'warm up',
+  ],
+  'that can': [
+    'wait', 'help', 'work', 'be fixed',
+    'stay', 'go', 'be done', 'be later',
+    'be paid', 'be moved', 'stop', 'change',
+  ],
+  'i could': [
+    'use water', 'use rest', 'eat', 'sleep',
+    'try', 'wait', 'go', 'call',
+    'help', 'sit up', 'watch TV', 'do that',
+  ],
+  'you could': [
+    'help me', 'call', 'check on', 'get the nurse',
+    'bring water', 'rest', 'sit down', 'go home',
+    'try', 'wait', 'stay', 'ask',
+  ],
+  'we could': [
+    'go', 'watch', 'call', 'check on',
+    'eat', 'rest', 'wait', 'talk',
+    'try', 'stay', 'ask', 'order food',
+  ],
+  'they could': [
+    'come', 'help', 'call', 'visit',
+    'wait', 'stay', 'bring it', 'fix it',
+    'check on', 'go', 'try', 'tell us',
+  ],
+  'he could': [
+    'come', 'help', 'call', 'visit',
+    'wait', 'stay', 'bring it', 'drive me',
+    'check on', 'try', 'fix it', 'tell us',
+  ],
+  'she could': [
+    'come', 'help', 'call', 'visit',
+    'wait', 'stay', 'bring it', 'drive me',
+    'check on', 'try', 'fix it', 'tell us',
+  ],
+  'it could': [
+    'be better', 'be worse', 'work', 'help',
+    'wait', 'stop', 'change', 'take time',
+    'be fixed', 'be soon', 'happen', 'be ready',
+  ],
+  'i will': [
+    'try', 'wait', 'call', 'be okay',
+    'rest', 'eat', 'drink', 'sleep',
+    'be ready', 'do it', 'tell you', 'ask',
+    'check on', 'pay', 'watch', 'go',
+  ],
+  'you will': [
+    'be okay', 'be fine', 'see', 'know soon',
+    'like it', 'feel better', 'get there', 'be back',
+    'be ready', 'call', 'help', 'find it',
+  ],
+  'we will': [
+    'go', 'go home', 'see', 'know soon',
+    'be okay', 'wait', 'call', 'check on',
+    'eat', 'watch', 'talk', 'do it',
+    'be ready', 'be fine', 'leave soon', 'pay',
+  ],
+  'they will': [
+    'come', 'call', 'be here', 'be back',
+    'help', 'tell us', 'check on', 'fix it',
+    'bring it', 'know soon', 'visit', 'stay',
+    'be okay', 'wait', 'be ready', 'finish',
+  ],
+  'he will': [
+    'come', 'call', 'be here', 'be back',
+    'help', 'tell us', 'check on', 'drive me',
+    'bring it', 'know soon', 'visit', 'stay',
+  ],
+  'she will': [
+    'come', 'call', 'be here', 'be back',
+    'help', 'tell us', 'check on', 'drive me',
+    'bring it', 'know soon', 'visit', 'stay',
+  ],
+  'it will': [
+    'be okay', 'be fine', 'get better', 'stop',
+    'work', 'help', 'pass', 'be soon',
+    'take time', 'be ready', 'be done', 'cool down',
+  ],
+  'that will': [
+    'help', 'work', 'be fine', 'be great',
+    'be good', 'be okay', 'be enough', 'be better',
+    'take time', 'wait', 'do it', 'fix it',
+  ],
+  'this will': [
+    'help', 'work', 'be fine', 'be great',
+    'be good', 'be okay', 'take time', 'be better',
+    'be fast', 'be easy', 'be done', 'stop it',
+  ],
+  'i would': [
+    'like', 'like to', 'love to', 'rather',
+    'try', 'wait', 'go', 'call',
+    'eat', 'drink', 'rest', 'appreciate it',
+  ],
+  'you would': [
+    'like it', 'know', 'understand', 'help',
+    'be great', 'be right', 'see', 'love it',
+    'remember', 'agree', 'call', 'tell me',
+  ],
+  'we would': [
+    'like to', 'love to', 'appreciate it', 'try',
+    'go', 'wait', 'call', 'stay',
+    'watch', 'eat', 'help', 'need to',
+  ],
+  'they would': [
+    'like to', 'love to', 'help', 'come',
+    'call', 'understand', 'know', 'visit',
+    'wait', 'stay', 'bring it', 'agree',
+  ],
+  'he would': [
+    'like to', 'love to', 'help', 'come',
+    'call', 'understand', 'know', 'visit',
+    'wait', 'stay', 'bring it', 'agree',
+  ],
+  'she would': [
+    'like to', 'love to', 'help', 'come',
+    'call', 'understand', 'know', 'visit',
+    'wait', 'stay', 'bring it', 'agree',
+  ],
+  'it would': [
+    'be nice', 'be great', 'be good', 'help',
+    'be better', 'be easier', 'work', 'be fine',
+    'mean a lot', 'be okay', 'be fast', 'be best',
+  ],
+  'that would': [
+    'be great', 'be nice', 'be good', 'help',
+    'be better', 'be easier', 'work', 'be fine',
+    'be wonderful', 'mean a lot', 'be okay', 'be best',
+  ],
+  'i should': [
+    'rest', 'sleep', 'eat', 'drink water',
+    'call', 'check on', 'ask', 'wait',
+    'go', 'sit up', 'lie down', 'pay',
+    'tell them', 'get up', 'take medicine', 'try',
+  ],
+  'they should': [
+    'call', 'come', 'check on', 'be here',
+    'help', 'tell us', 'know', 'wait',
+    'fix it', 'bring it', 'leave', 'pay',
+  ],
+  'he should': [
+    'call', 'come', 'check on', 'be here',
+    'help', 'tell us', 'know', 'wait',
+    'rest', 'eat', 'go home', 'pay',
+  ],
+  'she should': [
+    'call', 'come', 'check on', 'be here',
+    'help', 'tell us', 'know', 'wait',
+    'rest', 'eat', 'go home', 'pay',
+  ],
+  'it should': [
+    'be fine', 'be okay', 'work', 'help',
+    'stop', 'be ready', 'be here', 'be better',
+    'be soon', 'be done', 'be easy', 'be good',
+  ],
+  'that should': [
+    'help', 'work', 'be fine', 'be enough',
+    'be good', 'be okay', 'fix it', 'do it',
+    'be ready', 'be better', 'be easy', 'stop it',
+  ],
+
+  // === Declarative Subject + have/has/had ===
+  'it has': [
+    'to wait', 'been long', 'stopped', 'worked',
+    'helped', 'been good', 'been hard', 'changed',
+    'been better', 'been cold', 'been hot', 'a problem',
+  ],
+  'that has': [
+    'to stop', 'to wait', 'been hard', 'helped',
+    'worked', 'been good', 'been long', 'changed',
+    'been paid', 'been done', 'to change', 'been better',
+  ],
+  'this has': [
+    'to stop', 'to wait', 'been hard', 'helped',
+    'worked', 'been good', 'been long', 'changed',
+    'been painful', 'to change', 'been better', 'been great',
+  ],
+  'i had': [
+    'water', 'food', 'medicine', 'pain',
+    'a question', 'a dream', 'a call', 'a good day',
+    'enough', 'it', 'a headache', 'trouble sleeping',
+  ],
+  'you had': [
+    'to go', 'to wait', 'my phone', 'my glasses',
+    'food', 'water', 'time', 'a long day',
+    'a call', 'news', 'to leave', 'it',
+  ],
+  'we had': [
+    'to go', 'to wait', 'food', 'water',
+    'fun', 'a good time', 'visitors', 'news',
+    'a call', 'trouble', 'to leave', 'to pay',
+  ],
+  'they had': [
+    'to go', 'to leave', 'news', 'food',
+    'to wait', 'a call', 'my things', 'the results',
+    'trouble', 'to check', 'time', 'it',
+  ],
+  'he had': [
+    'to go', 'to leave', 'news', 'to call',
+    'to work', 'a question', 'my phone', 'it',
+    'to wait', 'food', 'time', 'to check',
+  ],
+  'she had': [
+    'to go', 'to leave', 'news', 'to call',
+    'to work', 'a question', 'my phone', 'it',
+    'to wait', 'food', 'time', 'to check',
+  ],
+  'it had': [
+    'stopped', 'worked', 'to be done', 'helped',
+    'changed', 'been good', 'been long', 'a problem',
+  ],
+
+  // === Declarative Subject + do/does/did ===
+  'i do': [
+    'not know', 'not want', 'not feel good', 'understand',
+    'want to', 'need to', 'my best', 'it',
+    'that', 'agree', 'remember', 'better',
+  ],
+  'you do': [
+    'great', 'so much', 'well', 'not have to',
+    'not need to', 'it', 'that', 'understand',
+    'a good job', 'know', 'better', 'too much',
+  ],
+  'we do': [
+    'not know', 'not have to', 'well', 'it',
+    'that', 'our best', 'need to', 'want to',
+    'better', 'together', 'great', 'agree',
+  ],
+  'they do': [
+    'not know', 'well', 'it', 'that',
+    'a good job', 'great', 'their best', 'too much',
+    'better', 'not have to', 'understand', 'agree',
+  ],
+  'he does': [
+    'not know', 'well', 'it', 'that',
+    'a good job', 'his best', 'great', 'too much',
+    'better', 'not want to', 'understand', 'know',
+  ],
+  'she does': [
+    'not know', 'well', 'it', 'that',
+    'a good job', 'her best', 'great', 'too much',
+    'better', 'not want to', 'understand', 'know',
+  ],
+  'it does': [
+    'not work', 'not hurt', 'not help', 'not matter',
+    'hurt', 'help', 'work', 'better',
+    'well', 'great', 'too much', 'fine',
+  ],
+  'that does': [
+    'not work', 'not help', 'not matter', 'not hurt',
+    'help', 'work', 'better', 'well',
+    'great', 'good', 'fine', 'sound good',
+  ],
+  'this does': [
+    'not work', 'not help', 'not fit', 'not hurt',
+    'help', 'work', 'better', 'well',
+    'great', 'good', 'fine', 'sound good',
+  ],
+  'i did': [
+    'it', 'not know', 'my best', 'not do that',
+    'not hear', 'not see', 'okay', 'well',
+    'better', 'already', 'that', 'not sleep well',
+  ],
+  'you did': [
+    'great', 'a good job', 'well', 'so much',
+    'it', 'that', 'better', 'not tell me',
+    'good', 'fine', 'okay', 'enough',
+  ],
+  'we did': [
+    'it', 'great', 'well', 'our best',
+    'a good job', 'that', 'better', 'okay',
+    'good', 'not know', 'fine', 'enough',
+  ],
+  'they did': [
+    'it', 'great', 'well', 'a good job',
+    'not call', 'not come', 'that', 'better',
+    'good', 'not tell us', 'fine', 'okay',
+  ],
+  'he did': [
+    'it', 'great', 'well', 'a good job',
+    'not call', 'not come', 'that', 'better',
+    'good', 'not say', 'fine', 'okay',
+  ],
+  'she did': [
+    'it', 'great', 'well', 'a good job',
+    'not call', 'not come', 'that', 'better',
+    'good', 'not say', 'fine', 'okay',
+  ],
+  'it did': [
+    'not work', 'not help', 'not hurt', 'not stop',
+    'well', 'great', 'better', 'work',
+    'help', 'hurt', 'stop', 'fine',
+  ],
+  'that did': [
+    'not work', 'not help', 'not hurt', 'help',
+    'work', 'better', 'well', 'great',
+    'good', 'fine', 'stop it', 'sound good',
+  ],
+
+  // === Common mid-chain bridge rules for smooth 4-5 word flows ===
+  'going to': [
+    'be okay', 'be fine', 'be good', 'be great',
+    'be better', 'work', 'help', 'call',
+    'check on', 'go home', 'rest', 'sleep',
+    'eat', 'wait', 'watch', 'be back',
+  ],
+  'the best': [
+    'thank you', 'I love you', 'ever', 'always',
+    'at this', 'nurse', 'doctor', 'family',
+    'friend', 'so much', 'right now', 'today',
+  ],
+  'waiting': [
+    'for the doctor', 'for the nurse', 'for', 'for you',
+    'for results', 'for dinner', 'for medicine', 'here',
+    'long', 'patiently', 'now', 'still',
+  ],
+  'coming': [
+    'back', 'soon', 'here', 'now',
+    'today', 'tonight', 'tomorrow', 'later',
+    'in a minute', 'over', 'home', 'right now',
+  ],
+  'coming back': [
+    'soon', 'today', 'tonight', 'tomorrow',
+    'later', 'in a minute', 'right now', 'now',
+    'with help', 'with water', 'with medicine', 'please',
+  ],
+  'go home': [
+    'from here', 'soon', 'today', 'tonight',
+    'tomorrow', 'now', 'please', 'later',
+    'with you', 'this week', 'when ready', 'right now',
+  ],
+  'to be': [
+    'okay', 'fine', 'good', 'better',
+    'honest', 'careful', 'ready', 'home',
+    'here', 'back', 'done', 'comfortable',
+  ],
+  'be': [
+    'okay', 'fine', 'good', 'better',
+    'ready', 'careful', 'back', 'here',
+    'home', 'done', 'comfortable', 'patient',
+  ],
+  'sit up': [
+    'please', 'slowly', 'higher', 'a little',
+    'right now', 'now', 'to eat', 'to drink',
+    'to watch TV', 'in bed', 'with help', 'thank you',
+  ],
+
+  // === Object-Position Pronoun Follow-ups (never match 1-word subject rules) ===
+  'tell you': [
+    'something', 'I love you', 'thank you', 'that',
+    'about', 'what happened', 'later', 'right now',
+    'now', 'the news', 'to call', 'how I feel',
+  ],
+  'call you': [
+    'later', 'tonight', 'tomorrow', 'back',
+    'soon', 'now', 'right now', 'when ready',
+    'please', 'today', 'in a minute', 'after',
+  ],
+  'help you': [
+    'please', 'with that', 'now', 'right now',
+    'later', 'today', 'tonight', 'get it',
+    'find it', 'understand', 'call', 'thank you',
+  ],
+  'see you': [
+    'soon', 'later', 'tonight', 'tomorrow',
+    'today', 'again', 'right now', 'there',
+    'in a minute', 'this week', 'next time', 'now',
+  ],
+  'ask you': [
+    'something', 'a question', 'about', 'for help',
+    'later', 'right now', 'now', 'please',
+    'to call', 'to check on', 'to wait', 'today',
+  ],
+  'love you': [
+    'so much', 'too', 'always', 'forever',
+    'more', 'thank you', 'goodnight', 'today',
+    'tonight', 'now', 'very much', 'please',
+  ],
+  'miss you': [
+    'so much', 'too', 'already', 'always',
+    'every day', 'today', 'tonight', 'now',
+    'come visit', 'call me', 'please', 'thank you',
+  ],
+  'with you': [
+    'now', 'right now', 'later', 'today',
+    'tonight', 'tomorrow', 'always', 'please',
+    'all day', 'soon', 'here', 'thank you',
+  ],
+  'for you': [
+    'now', 'right now', 'later', 'today',
+    'tonight', 'tomorrow', 'always', 'please',
+    'thank you', 'so much', 'here', 'soon',
+  ],
+  'to you': [
+    'now', 'right now', 'later', 'today',
+    'tonight', 'soon', 'tomorrow', 'about',
+    'please', 'thank you', 'when I can', 'again',
+  ],
+  'need you': [
+    'here', 'now', 'right now', 'to help',
+    'to stay', 'to call', 'with me', 'please',
+    'today', 'tonight', 'soon', 'to listen',
+  ],
+  'want you': [
+    'here', 'to stay', 'to know', 'to call',
+    'with me', 'now', 'right now', 'please',
+    'today', 'tonight', 'to help', 'to check on',
+  ],
+  'help me': [
+    'sit up', 'lie down', 'please', 'right now',
+    'now', 'up', 'with this', 'get water',
+    'get the nurse', 'find my phone', 'fix my pillow', 'call',
+  ],
+  'can you help me': [
+    'sit up', 'lie down', 'please', 'right now',
+    'up', 'get water', 'fix my pillow', 'find my phone',
+    'get the nurse', 'with this', 'now', 'call',
+  ],
+  'tell me': [
+    'what happened', 'when', 'now', 'right now',
+    'later', 'the truth', 'more', 'please',
+    'again', 'about', 'what he said', 'what she said',
+  ],
+  'call me': [
+    'later', 'tonight', 'tomorrow', 'back',
+    'soon', 'now', 'right now', 'please',
+    'today', 'when you can', 'if needed', 'again',
+  ],
+  'see me': [
+    'soon', 'later', 'today', 'tonight',
+    'tomorrow', 'now', 'right now', 'please',
+    'again', 'in a minute', 'when you can', 'here',
+  ],
+  'ask me': [
+    'later', 'now', 'right now', 'about',
+    'again', 'tomorrow', 'today', 'please',
+    'anything', 'when ready', 'tonight', 'thank you',
+  ],
+  'with me': [
+    'now', 'right now', 'please', 'today',
+    'tonight', 'tomorrow', 'later', 'here',
+    'a minute', 'always', 'soon', 'thank you',
+  ],
+  'for me': [
+    'please', 'now', 'right now', 'later',
+    'today', 'tonight', 'tomorrow', 'thank you',
+    'so much', 'again', 'if you can', 'soon',
+  ],
+  'to me': [
+    'please', 'now', 'right now', 'later',
+    'today', 'tonight', 'about', 'slowly',
+    'clearly', 'again', 'soon', 'thank you',
+  ],
+  'help him': [
+    'please', 'now', 'right now', 'later',
+    'today', 'tonight', 'with that', 'call him',
+    'check on him', 'find it', 'get water', 'thank you',
+  ],
+  'help her': [
+    'please', 'now', 'right now', 'later',
+    'today', 'tonight', 'with that', 'call her',
+    'check on her', 'find it', 'get water', 'thank you',
+  ],
+  'help them': [
+    'please', 'now', 'right now', 'later',
+    'today', 'tonight', 'with that', 'call them',
+    'check on them', 'find it', 'get ready', 'thank you',
+  ],
+  'help us': [
+    'please', 'now', 'right now', 'later',
+    'today', 'tonight', 'with this', 'get the nurse',
+    'figure it out', 'get home', 'find it', 'thank you',
+  ],
+  'tell them': [
+    'hi', 'I love them', 'thank you', 'to call me',
+    'now', 'right now', 'later', 'today',
+    'tonight', 'please', 'I miss them', 'the news',
+  ],
+  'tell us': [
+    'now', 'right now', 'later', 'today',
+    'tonight', 'the truth', 'more', 'please',
+    'what happened', 'when', 'about', 'soon',
+  ],
+  'ask him': [
+    'about', 'to call me', 'please', 'now',
+    'right now', 'later', 'today', 'tonight',
+    'when', 'if he can', 'for help', 'thank you',
+  ],
+  'ask her': [
+    'about', 'to call me', 'please', 'now',
+    'right now', 'later', 'today', 'tonight',
+    'when', 'if she can', 'for help', 'thank you',
+  ],
+  'ask them': [
+    'about', 'to call me', 'please', 'now',
+    'right now', 'later', 'today', 'tonight',
+    'when', 'if they can', 'for help', 'thank you',
+  ],
+  'ask us': [
+    'later', 'now', 'right now', 'about',
+    'again', 'tomorrow', 'today', 'please',
+    'anything', 'when ready', 'tonight', 'thank you',
+  ],
+  'call him': [
+    'please', 'now', 'right now', 'later',
+    'today', 'tonight', 'back', 'check on him',
+    'tell him hi', 'ask him', 'soon', 'thank you',
+  ],
+  'call them': [
+    'please', 'now', 'right now', 'later',
+    'today', 'tonight', 'back', 'check on them',
+    'tell them hi', 'ask them', 'soon', 'thank you',
+  ],
+  'call us': [
+    'later', 'tonight', 'tomorrow', 'back',
+    'soon', 'now', 'right now', 'please',
+    'today', 'when you can', 'if needed', 'again',
+  ],
+  'see him': [
+    'soon', 'later', 'today', 'tonight',
+    'tomorrow', 'now', 'right now', 'please',
+    'again', 'when I can', 'here', 'thank you',
+  ],
+  'see her': [
+    'soon', 'later', 'today', 'tonight',
+    'tomorrow', 'now', 'right now', 'please',
+    'again', 'when I can', 'here', 'thank you',
+  ],
+  'see them': [
+    'soon', 'later', 'today', 'tonight',
+    'tomorrow', 'now', 'right now', 'please',
+    'again', 'when I can', 'here', 'thank you',
+  ],
+  'see us': [
+    'soon', 'later', 'today', 'tonight',
+    'tomorrow', 'now', 'right now', 'please',
+    'again', 'when you can', 'here', 'thank you',
+  ],
+  'thank him': [
+    'for me', 'please', 'so much', 'later',
+    'today', 'tonight', 'now', 'for helping',
+    'for calling', 'for coming', 'again', 'always',
+  ],
+  'thank her': [
+    'for me', 'please', 'so much', 'later',
+    'today', 'tonight', 'now', 'for helping',
+    'for calling', 'for coming', 'again', 'always',
+  ],
+  'thank them': [
+    'for me', 'please', 'so much', 'later',
+    'today', 'tonight', 'now', 'for helping',
+    'for calling', 'for coming', 'again', 'always',
+  ],
+  'with him': [
+    'now', 'right now', 'later', 'today',
+    'tonight', 'tomorrow', 'please', 'soon',
+    'here', 'all day', 'always', 'thank you',
+  ],
+  'with her': [
+    'now', 'right now', 'later', 'today',
+    'tonight', 'tomorrow', 'please', 'soon',
+    'here', 'all day', 'always', 'thank you',
+  ],
+  'with them': [
+    'now', 'right now', 'later', 'today',
+    'tonight', 'tomorrow', 'please', 'soon',
+    'here', 'all day', 'always', 'thank you',
+  ],
+  'with us': [
+    'now', 'right now', 'later', 'today',
+    'tonight', 'tomorrow', 'please', 'soon',
+    'here', 'all day', 'always', 'thank you',
+  ],
+  'for him': [
+    'please', 'now', 'right now', 'later',
+    'today', 'tonight', 'tomorrow', 'soon',
+    'here', 'thank you', 'so much', 'always',
+  ],
+  'for her': [
+    'please', 'now', 'right now', 'later',
+    'today', 'tonight', 'tomorrow', 'soon',
+    'here', 'thank you', 'so much', 'always',
+  ],
+  'for them': [
+    'please', 'now', 'right now', 'later',
+    'today', 'tonight', 'tomorrow', 'soon',
+    'here', 'thank you', 'so much', 'always',
+  ],
+  'for us': [
+    'please', 'now', 'right now', 'later',
+    'today', 'tonight', 'tomorrow', 'soon',
+    'here', 'thank you', 'so much', 'always',
+  ],
+  'to him': [
+    'please', 'now', 'right now', 'later',
+    'today', 'tonight', 'tomorrow', 'soon',
+    'about', 'again', 'when I can', 'thank you',
+  ],
+  'to her': [
+    'please', 'now', 'right now', 'later',
+    'today', 'tonight', 'tomorrow', 'soon',
+    'about', 'again', 'when I can', 'thank you',
+  ],
+  'to them': [
+    'please', 'now', 'right now', 'later',
+    'today', 'tonight', 'tomorrow', 'soon',
+    'about', 'again', 'when I can', 'thank you',
+  ],
+  'to us': [
+    'please', 'now', 'right now', 'later',
+    'today', 'tonight', 'tomorrow', 'soon',
+    'about', 'again', 'when you can', 'thank you',
+  ],
 };
 
 for (const personName of DEFAULT_PEOPLE) {
@@ -1732,8 +2511,10 @@ const GRAMMAR_SUBJECTS_PL = [
 ];
 
 const GRAMMAR_SUBJECTS_1SG = [
-  'I', 'I going home', 'I staying', 'I okay', 'I ready', 'I next',
+  'I', 'I okay', 'I ready', 'I going home', 'I staying', 'I next',
   'I supposed to', 'I doing okay', 'I allowed to', 'I finished', 'I waiting', 'I leaving',
+  'I late', 'I early', 'I done', 'I sleeping', 'I hungry', 'I thirsty',
+  'I cold', 'I hot', 'I safe', 'I fine', 'I right', 'I in trouble',
 ];
 
 const GRAMMAR_ACTION_VERBS = [
@@ -1810,6 +2591,88 @@ const GRAMMAR_PREPOSITION_OBJECTS = [
   'the house', 'the bill', 'therapy', 'a blanket', 'my head', 'my back',
 ];
 
+const GRAMMAR_INVERTED_AUX_WORDS = new Set([
+  'are', 'is', 'am', 'was', 'were',
+  'can', 'could', 'will', 'would', 'should',
+  'do', 'does', 'did',
+  'have', 'has', 'had',
+]);
+
+const GRAMMAR_WH_MODIFIERS = new Set([
+  'time', 'long', 'much', 'many', 'often', 'soon', 'far',
+  'day', 'channel', 'color', 'kind', 'size', 'one',
+]);
+
+const GRAMMAR_DEMONSTRATIVES = new Set(['this', 'that', 'these', 'those']);
+
+const GRAMMAR_DECLARATIVE_SUBJECT_STARTER_RULES = new Set([
+  'i', 'you', 'we', 'they', 'he', 'she', 'it', 'this', 'that',
+]);
+
+const GRAMMAR_OBJECT_PRONOUN_WORDS = new Set(['you', 'me', 'him', 'her', 'them', 'us']);
+
+const GRAMMAR_OBJECT_PRONOUN_PREV = new Set([
+  'tell', 'call', 'help', 'see', 'ask', 'thank', 'love', 'miss',
+  'with', 'for', 'to', 'about', 'check', 'text', 'told', 'called',
+  'helped', 'saw', 'on', 'from', 'at', 'by', 'give', 'show',
+  'bring', 'hand', 'watch', 'listen', 'join', 'visit', 'meet', 'pay',
+  'hear', 'get', 'keep', 'find', 'leave', 'need', 'want',
+]);
+
+const GRAMMAR_TEMPORAL_SUBJECTS = new Set([
+  'tomorrow', 'today', 'tonight', 'yesterday', 'morning', 'afternoon', 'evening',
+]);
+
+const GRAMMAR_DECL_BE_PREDICATES = [
+  'okay', 'here', 'ready', 'going to', 'coming', 'good',
+  'fine', 'better', 'late', 'busy', 'tired', 'home',
+  'waiting', 'calling', 'leaving', 'on the way', 'nice', 'helpful',
+  'sleeping', 'awake', 'outside', 'at home', 'done', 'safe',
+];
+
+const GRAMMAR_DECL_BE_PAST_PREDICATES = [
+  'here', 'okay', 'fine', 'good', 'better', 'tired',
+  'late', 'busy', 'sleeping', 'waiting', 'calling', 'leaving',
+  'at home', 'at work', 'outside', 'sick', 'nice', 'helpful',
+  'in pain', 'cold', 'hot', 'right', 'done', 'safe',
+];
+
+const GRAMMAR_DECL_EXISTENTIAL_BE = [
+  'a problem', 'something', 'someone here', 'pain', 'water', 'food',
+  'a call', 'a message', 'no rush', 'time', 'good news', 'nothing',
+  'visitors', 'a nurse', 'a doctor', 'results', 'questions', 'a bill',
+  'a game on', 'no answer', 'help', 'medicine', 'options', 'updates',
+];
+
+const GRAMMAR_DECL_MODAL_VERBS = [
+  'be', 'be okay', 'be here', 'be back', 'be ready', 'be better',
+  'go', 'go home', 'come', 'come back', 'call', 'check on',
+  'help', 'wait', 'stay', 'leave', 'eat', 'drink',
+  'rest', 'sleep', 'talk', 'know', 'try', 'work',
+];
+
+const GRAMMAR_DECL_HAVE_COMPLEMENTS = [
+  'to go', 'to call', 'to wait', 'time', 'it', 'news',
+  'a question', 'food', 'water', 'medicine', 'been waiting', 'been here',
+  'called', 'left', 'my phone', 'my glasses', 'pain', 'enough',
+  'to rest', 'to leave', 'to pay', 'trouble', 'the results', 'company',
+];
+
+const GRAMMAR_DECL_DO_COMPLEMENTS = [
+  'not', 'it', 'that', 'well', 'better', 'great',
+  'not know', 'not want', 'not work', 'not help', 'not hurt', 'not matter',
+  'a good job', 'so much', 'okay', 'fine',
+  'good', 'enough', 'already', 'too much', 'understand', 'agree',
+  'everything', 'anything',
+];
+
+const GRAMMAR_POST_OBJECT_PRONOUN = [
+  'now', 'right now', 'later', 'today', 'tonight', 'tomorrow',
+  'soon', 'please', 'thank you', 'so much', 'about', 'again',
+  'here', 'always', 'with this', 'when ready', 'when you can', 'back',
+  'something', 'a question', 'for help', 'the news', 'to call', 'hi',
+];
+
 const GRAMMAR_3SG_AUXILIARIES = new Set([
   'is', 'was', 'has', 'does', "isn't", "wasn't", "hasn't", "doesn't",
 ]);
@@ -1825,7 +2688,8 @@ function getAuxType(word) {
   return null;
 }
 
-function isInterrogativeAuxAt(words, auxIdx, auxType) {
+function isInterrogativeAuxAt(words, auxIdx, auxType, { allowCopulaCompleteWh = false } = {}) {
+  if (!Array.isArray(words) || auxIdx < 0 || auxIdx >= words.length) return false;
   const auxWord = words[auxIdx].toLowerCase();
   const prev = auxIdx > 0 ? words[auxIdx - 1].toLowerCase() : '';
   const first = words[0].toLowerCase();
@@ -1834,14 +2698,85 @@ function isInterrogativeAuxAt(words, auxIdx, auxType) {
   }
   const inQuestionPos =
     auxIdx === 0 ||
-    prev === 'please' ||
-    GRAMMAR_WH_WORDS.has(prev) ||
-    (GRAMMAR_WH_WORDS.has(first) && auxIdx <= 2);
+    (auxIdx === 1 && prev === 'please') ||
+    (auxIdx === 1 && GRAMMAR_WH_WORDS.has(prev)) ||
+    (auxIdx === 2 && GRAMMAR_WH_WORDS.has(first) && GRAMMAR_WH_MODIFIERS.has(prev));
   if (!inQuestionPos) return false;
-  if (auxType === 'be' && (GRAMMAR_COPULA_COMPLETE_WH.has(prev) || GRAMMAR_COPULA_COMPLETE_WH.has(first))) {
+  if (!allowCopulaCompleteWh && auxType === 'be' && (GRAMMAR_COPULA_COMPLETE_WH.has(prev) || GRAMMAR_COPULA_COMPLETE_WH.has(first))) {
     return false;
   }
   return true;
+}
+
+function detectDeclarativeSubjectAuxContext(words, activePeopleSet = null) {
+  if (!Array.isArray(words) || words.length < 2) return null;
+  const lastIdx = words.length - 1;
+  const lastWord = words[lastIdx].toLowerCase();
+  const auxType = getAuxType(lastWord);
+  if (!auxType) return null;
+  if (isInterrogativeAuxAt(words, lastIdx, auxType, { allowCopulaCompleteWh: true })) {
+    return null;
+  }
+
+  const prevWord = words[lastIdx - 1].toLowerCase();
+  const isPastBe = lastWord === 'was' || lastWord === 'were' || lastWord === "wasn't" || lastWord === "weren't";
+
+  // Existential "there is/are/was/were"
+  if (prevWord === 'there' && auxType === 'be') {
+    return { type: auxType, isPastBe, isExistential: true, wordCount: 2 };
+  }
+
+  // Case A: Subject pronoun, demonstrative, or temporal subject + aux
+  if (
+    GRAMMAR_SUBJECT_PRONOUNS.has(prevWord) ||
+    GRAMMAR_DEMONSTRATIVES.has(prevWord) ||
+    GRAMMAR_TEMPORAL_SUBJECTS.has(prevWord)
+  ) {
+    return { type: auxType, isPastBe, isExistential: false, wordCount: 2 };
+  }
+
+  // Case B: <article/possessive> <noun> + aux (e.g., "The doctor is", "My glasses are")
+  if (words.length >= 3) {
+    const prev2Word = words[lastIdx - 2].toLowerCase();
+    if (GRAMMAR_ARTICLES_POSSESSIVES.has(prev2Word)) {
+      const isNonNoun =
+        GRAMMAR_ARTICLES_POSSESSIVES.has(prevWord) ||
+        GRAMMAR_PREPOSITIONS.has(prevWord) ||
+        GRAMMAR_AUXILIARIES.has(prevWord) ||
+        GRAMMAR_WH_WORDS.has(prevWord) ||
+        prevWord === 'and' ||
+        prevWord === 'or' ||
+        prevWord === 'not' ||
+        prevWord === 'please';
+      if (!isNonNoun) {
+        return { type: auxType, isPastBe, isExistential: false, wordCount: 3 };
+      }
+    }
+    // Case C: <2-word person name> + aux (e.g., "Aunt Bea is")
+    if (activePeopleSet) {
+      const twoWordPerson = normalizeKey(`${prev2Word} ${prevWord}`);
+      if (activePeopleSet.has(twoWordPerson)) {
+        return { type: auxType, isPastBe, isExistential: false, wordCount: 3 };
+      }
+    }
+  }
+
+  // Case D: <single-word person name> or <subject noun> + aux (e.g., "Dad is", "Therapy is")
+  const isKnownPerson = Boolean(activePeopleSet && activePeopleSet.has(prevWord));
+  if (isKnownPerson || GRAMMAR_SUBJECT_NOUNS.has(prevWord)) {
+    return { type: auxType, isPastBe, isExistential: false, wordCount: 2 };
+  }
+
+  return null;
+}
+
+function detectObjectPronounContext(words) {
+  if (!Array.isArray(words) || words.length < 2) return null;
+  const lastWord = words[words.length - 1].toLowerCase();
+  const prevWord = words[words.length - 2].toLowerCase();
+  if (!GRAMMAR_OBJECT_PRONOUN_WORDS.has(lastWord)) return null;
+  if (!GRAMMAR_OBJECT_PRONOUN_PREV.has(prevWord)) return null;
+  return { prevWord, pronoun: lastWord, wordCount: 2 };
 }
 
 function detectAuxSubjectContext(words, activePeopleSet = null) {
@@ -1852,7 +2787,12 @@ function detectAuxSubjectContext(words, activePeopleSet = null) {
   // Case 1: <aux> <subject pronoun> (e.g. "When will I", "Can he", "Did you")
   const prevAuxType = getAuxType(prevWord);
   if (prevAuxType && GRAMMAR_SUBJECT_PRONOUNS.has(lastWord)) {
-    return { type: prevAuxType, minRuleWords: 2, isNounPhrase: false };
+    return {
+      type: prevAuxType,
+      minRuleWords: 2,
+      isNounPhrase: false,
+      wordCount: words.length >= 3 && isInterrogativeAuxAt(words, words.length - 2, prevAuxType, { allowCopulaCompleteWh: true }) && GRAMMAR_WH_WORDS.has(words[words.length - 3].toLowerCase()) ? 3 : 2,
+    };
   }
 
   // Case 2: <aux> <article/possessive> <noun> (e.g. "When will the doctor", "What did the nurse")
@@ -1868,7 +2808,7 @@ function detectAuxSubjectContext(words, activePeopleSet = null) {
       lastWord === 'not' ||
       lastWord === 'please';
     if (prev2AuxType && !isNonNounTail && isInterrogativeAuxAt(words, words.length - 3, prev2AuxType)) {
-      return { type: prev2AuxType, minRuleWords: 3, isNounPhrase: true };
+      return { type: prev2AuxType, minRuleWords: 3, isNounPhrase: true, wordCount: 3 };
     }
   }
 
@@ -1878,7 +2818,7 @@ function detectAuxSubjectContext(words, activePeopleSet = null) {
     const prev2AuxType = getAuxType(prev2Word);
     const lastTwoKey = normalizeKey(`${prevWord} ${lastWord}`);
     if (prev2AuxType && activePeopleSet.has(lastTwoKey) && isInterrogativeAuxAt(words, words.length - 3, prev2AuxType)) {
-      return { type: prev2AuxType, minRuleWords: 3, isNounPhrase: true };
+      return { type: prev2AuxType, minRuleWords: 3, isNounPhrase: true, wordCount: 3 };
     }
   }
 
@@ -1891,7 +2831,7 @@ function detectAuxSubjectContext(words, activePeopleSet = null) {
   ) {
     const isKnownPerson = Boolean(activePeopleSet && activePeopleSet.has(lastWord));
     if (isKnownPerson || GRAMMAR_SUBJECT_NOUNS.has(lastWord)) {
-      return { type: prevAuxType, minRuleWords: 2, isNounPhrase: true };
+      return { type: prevAuxType, minRuleWords: 2, isNounPhrase: true, wordCount: 2 };
     }
   }
 
@@ -1900,8 +2840,9 @@ function detectAuxSubjectContext(words, activePeopleSet = null) {
 
 function getGrammarFallback(words, activePeopleSet = null) {
   if (!Array.isArray(words) || words.length === 0) return null;
-  const lastWord = words[words.length - 1].toLowerCase();
-  const prevWord = words.length >= 2 ? words[words.length - 2].toLowerCase() : '';
+  const lastIdx = words.length - 1;
+  const lastWord = words[lastIdx].toLowerCase();
+  const prevWord = words.length >= 2 ? words[lastIdx - 1].toLowerCase() : '';
 
   const auxSubject = detectAuxSubjectContext(words, activePeopleSet);
   if (auxSubject) {
@@ -1915,18 +2856,58 @@ function getGrammarFallback(words, activePeopleSet = null) {
       return GRAMMAR_BE_PREDICATES;
     }
   }
-  if (lastWord === 'am') {
-    return GRAMMAR_SUBJECTS_1SG;
+
+  const declSubjAux = detectDeclarativeSubjectAuxContext(words, activePeopleSet);
+  if (declSubjAux) {
+    if (declSubjAux.type === 'be') {
+      if (declSubjAux.isExistential) return GRAMMAR_DECL_EXISTENTIAL_BE;
+      return declSubjAux.isPastBe ? GRAMMAR_DECL_BE_PAST_PREDICATES : GRAMMAR_DECL_BE_PREDICATES;
+    }
+    if (declSubjAux.type === 'do_modal') {
+      if (lastWord === 'do' || lastWord === 'does' || lastWord === 'did' || lastWord === "don't" || lastWord === "doesn't" || lastWord === "didn't") {
+        return GRAMMAR_DECL_DO_COMPLEMENTS;
+      }
+      return GRAMMAR_DECL_MODAL_VERBS;
+    }
+    if (declSubjAux.type === 'have') {
+      return GRAMMAR_DECL_HAVE_COMPLEMENTS;
+    }
   }
-  if (GRAMMAR_3SG_AUXILIARIES.has(lastWord)) {
-    return GRAMMAR_SUBJECTS_3SG;
+
+  const objPronoun = detectObjectPronounContext(words);
+  if (objPronoun) {
+    return GRAMMAR_POST_OBJECT_PRONOUN;
   }
-  if (GRAMMAR_PL_AUXILIARIES.has(lastWord)) {
-    return GRAMMAR_SUBJECTS_PL;
+
+  const lastAuxType = getAuxType(lastWord);
+  if (lastAuxType) {
+    const isInterrogative = isInterrogativeAuxAt(words, lastIdx, lastAuxType, { allowCopulaCompleteWh: true });
+    if (isInterrogative) {
+      if (lastWord === 'am') {
+        return GRAMMAR_SUBJECTS_1SG;
+      }
+      if (GRAMMAR_3SG_AUXILIARIES.has(lastWord)) {
+        return GRAMMAR_SUBJECTS_3SG;
+      }
+      if (GRAMMAR_PL_AUXILIARIES.has(lastWord)) {
+        return GRAMMAR_SUBJECTS_PL;
+      }
+      return GRAMMAR_SUBJECTS;
+    }
+    // Non-interrogative aux after an unrecognized subject word: default to declarative complements
+    if (lastAuxType === 'be') {
+      const isPastBe = lastWord === 'was' || lastWord === 'were' || lastWord === "wasn't" || lastWord === "weren't";
+      return isPastBe ? GRAMMAR_DECL_BE_PAST_PREDICATES : GRAMMAR_DECL_BE_PREDICATES;
+    }
+    if (lastAuxType === 'have') {
+      return GRAMMAR_DECL_HAVE_COMPLEMENTS;
+    }
+    if (lastWord === 'do' || lastWord === 'does' || lastWord === 'did' || lastWord === "don't" || lastWord === "doesn't" || lastWord === "didn't") {
+      return GRAMMAR_DECL_DO_COMPLEMENTS;
+    }
+    return GRAMMAR_DECL_MODAL_VERBS;
   }
-  if (GRAMMAR_AUXILIARIES.has(lastWord)) {
-    return GRAMMAR_SUBJECTS;
-  }
+
   if (lastWord === 'her' && prevWord && GRAMMAR_OBJECT_PRONOUN_TRIGGERS.has(prevWord)) {
     return null;
   }
@@ -1941,8 +2922,6 @@ function getGrammarFallback(words, activePeopleSet = null) {
   }
   return null;
 }
-
-const GRAMMAR_DEMONSTRATIVES = new Set(['this', 'that', 'these', 'those']);
 
 function isIncompleteQuestion(rawWords, activePeopleSet = null) {
   if (!Array.isArray(rawWords) || rawWords.length === 0) return false;
@@ -2151,6 +3130,158 @@ export function paginateItems(items, page = 1, pageSize = 12) {
   };
 }
 
+function formatMatchedContext(words, wordCount) {
+  const safeCount = Math.min(Math.max(1, wordCount), words.length);
+  return words.slice(words.length - safeCount).join(' ');
+}
+
+function shouldSkipPredictionRuleKey(key, words, { auxSubject, declSubjAux, objPronoun }) {
+  const wordCount = key.split(/\s+/).length;
+  const minRuleWords = auxSubject ? auxSubject.minRuleWords : 0;
+  if (minRuleWords > 0 && wordCount < minRuleWords) return true;
+
+  if (wordCount === 1) {
+    const auxType = getAuxType(key);
+    if (
+      (GRAMMAR_INVERTED_AUX_WORDS.has(key) || auxType !== null) &&
+      (declSubjAux || !isInterrogativeAuxAt(words, words.length - 1, auxType, { allowCopulaCompleteWh: true }))
+    ) {
+      return true;
+    }
+    if (
+      objPronoun &&
+      (GRAMMAR_OBJECT_PRONOUN_WORDS.has(key) || GRAMMAR_DECLARATIVE_SUBJECT_STARTER_RULES.has(key))
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function resolvePredictionContextLabel(cleanTokens, words, suffixKeys, options, {
+  customRules,
+  isPersonTrigger,
+  isActivePerson,
+  lastTileKey,
+  auxSubject,
+  declSubjAux,
+  objPronoun,
+}) {
+  // 1. Custom rule match (longest suffix first)
+  for (const key of suffixKeys) {
+    if (Array.isArray(customRules[key]) && customRules[key].length > 0) {
+      const wc = key.split(/\s+/).length;
+      return formatMatchedContext(words, wc);
+    }
+  }
+
+  // 2. Person trigger match
+  if (isPersonTrigger) {
+    const triggerKey = suffixKeys.find(k => EN_PERSON_TRIGGERS.has(k));
+    if (triggerKey) {
+      return formatMatchedContext(words, triggerKey.split(/\s+/).length);
+    }
+    return cleanTokens[cleanTokens.length - 1];
+  }
+
+  // 3. Explicit PREDICTION_RULES match (respecting aux & object-pronoun guards)
+  for (const key of suffixKeys) {
+    if (shouldSkipPredictionRuleKey(key, words, { auxSubject, declSubjAux, objPronoun })) continue;
+    const list = PREDICTION_RULES[key];
+    if (Array.isArray(list) && list.length > 0) {
+      const wc = key.split(/\s+/).length;
+      if (wc === 1) {
+        const lastIdx = words.length - 1;
+        const lastAuxType = getAuxType(key);
+        if (lastAuxType && isInterrogativeAuxAt(words, lastIdx, lastAuxType, { allowCopulaCompleteWh: true })) {
+          if (lastIdx === 1 && GRAMMAR_WH_WORDS.has(words[0].toLowerCase())) {
+            return formatMatchedContext(words, 2);
+          }
+          if (lastIdx === 2 && GRAMMAR_WH_WORDS.has(words[0].toLowerCase()) && GRAMMAR_WH_MODIFIERS.has(words[1].toLowerCase())) {
+            return formatMatchedContext(words, 3);
+          }
+        }
+      }
+      return formatMatchedContext(words, wc);
+    }
+  }
+
+  // 4. Active person fallback
+  if (!auxSubject && !declSubjAux && isActivePerson) {
+    return cleanTokens[cleanTokens.length - 1];
+  }
+
+  // 5. Grammar context match
+  if (auxSubject) {
+    return formatMatchedContext(words, auxSubject.wordCount || 2);
+  }
+  if (declSubjAux) {
+    return formatMatchedContext(words, declSubjAux.wordCount || 2);
+  }
+  if (objPronoun) {
+    return formatMatchedContext(words, objPronoun.wordCount || 2);
+  }
+
+  // 6. Interrogative WH + aux fallback (e.g. "When might")
+  const lastIdx = words.length - 1;
+  const lastAuxType = getAuxType(words[lastIdx].toLowerCase());
+  if (lastAuxType && isInterrogativeAuxAt(words, lastIdx, lastAuxType, { allowCopulaCompleteWh: true })) {
+    if (lastIdx === 1 && GRAMMAR_WH_WORDS.has(words[0].toLowerCase())) {
+      return formatMatchedContext(words, 2);
+    }
+    if (lastIdx === 2 && GRAMMAR_WH_WORDS.has(words[0].toLowerCase()) && GRAMMAR_WH_MODIFIERS.has(words[1].toLowerCase())) {
+      return formatMatchedContext(words, 3);
+    }
+  }
+
+  return cleanTokens[cleanTokens.length - 1];
+}
+
+export function getPredictionContextLabel(tokens, options = {}) {
+  const cleanTokens = (Array.isArray(tokens) ? tokens : [])
+    .map(t => String(t || '').trim())
+    .filter(Boolean);
+  if (cleanTokens.length === 0) return '';
+
+  const langCode = options.lang || 'en';
+  if (langCode && langCode !== 'en' && LANGUAGE_PACKS[langCode]) {
+    return cleanTokens[cleanTokens.length - 1];
+  }
+
+  const customRules = options.customRules || {};
+  const customPeople = Array.isArray(options.customPeople) ? options.customPeople : [];
+  const activePeople = resolvePeopleList({
+    peopleList: options.peopleList,
+    customPeople,
+  });
+  const activePeopleSet = new Set(activePeople.map(normalizeKey));
+
+  const words = cleanTokens.join(' ').split(/\s+/).filter(Boolean);
+  const suffixKeys = [];
+  for (let n = Math.min(5, words.length); n >= 1; n--) {
+    suffixKeys.push(normalizeKey(words.slice(-n).join(' ')));
+  }
+  const lastTileKey = normalizeKey(cleanTokens[cleanTokens.length - 1]);
+  if (!suffixKeys.includes(lastTileKey)) suffixKeys.unshift(lastTileKey);
+
+  const isPersonTrigger = matchesPersonTrigger(lastTileKey, suffixKeys, EN_PERSON_TRIGGERS);
+  const isActivePerson = activePeopleSet.has(lastTileKey);
+  const auxSubject = detectAuxSubjectContext(words, activePeopleSet);
+  const declSubjAux = detectDeclarativeSubjectAuxContext(words, activePeopleSet);
+  const objPronoun = detectObjectPronounContext(words);
+
+  return resolvePredictionContextLabel(cleanTokens, words, suffixKeys, options, {
+    customRules,
+    isPersonTrigger,
+    isActivePerson,
+    lastTileKey,
+    auxSubject,
+    declSubjAux,
+    objPronoun,
+  });
+}
+
 export function getPredictions(tokens, options = {}) {
   const limit = Number.isInteger(options.limit) && options.limit > 0 ? options.limit : 24;
   const customRules = options.customRules || {};
@@ -2175,6 +3306,7 @@ export function getPredictions(tokens, options = {}) {
   }
 
   const words = cleanTokens.join(' ').split(/\s+/).filter(Boolean);
+  const lastWord = words.length > 0 ? normalizeKey(words[words.length - 1]) : '';
   const suffixKeys = [];
   for (let n = Math.min(5, words.length); n >= 1; n--) {
     suffixKeys.push(normalizeKey(words.slice(-n).join(' ')));
@@ -2193,6 +3325,9 @@ export function getPredictions(tokens, options = {}) {
     if (!cleaned) return;
     const norm = normalizeKey(cleaned);
     if (seen.has(norm) || norm === lastTileKey) return;
+    // Prevent adjacent duplicate words (e.g., "to to", "the the", "you you")
+    const firstCandWord = norm.split(/\s+/)[0] || '';
+    if (source !== 'custom' && lastWord && firstCandWord === lastWord) return;
     if (isPersonTrigger && source !== 'custom' && source !== 'people' && removedDefaultPeople.has(norm)) {
       return;
     }
@@ -2239,17 +3374,18 @@ export function getPredictions(tokens, options = {}) {
   }
 
   const auxSubject = detectAuxSubjectContext(words, activePeopleSet);
-  const minRuleWords = auxSubject ? auxSubject.minRuleWords : 0;
+  const declSubjAux = detectDeclarativeSubjectAuxContext(words, activePeopleSet);
+  const objPronoun = detectObjectPronounContext(words);
 
   for (const key of suffixKeys) {
-    if (minRuleWords > 0 && key.split(/\s+/).length < minRuleWords) continue;
+    if (shouldSkipPredictionRuleKey(key, words, { auxSubject, declSubjAux, objPronoun })) continue;
     const list = PREDICTION_RULES[key];
     if (Array.isArray(list)) {
       for (const item of list) pushItem(item, null, 'rule');
     }
   }
 
-  if (!auxSubject && isActivePerson && !PREDICTION_RULES[lastTileKey]) {
+  if (!auxSubject && !declSubjAux && isActivePerson && !PREDICTION_RULES[lastTileKey]) {
     for (const item of DEFAULT_PERSON_FOLLOW_UPS) pushItem(item, null, 'rule');
   }
 

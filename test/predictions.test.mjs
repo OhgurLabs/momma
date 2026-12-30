@@ -17,6 +17,7 @@ import {
   removePerson,
   resetPeopleList,
   getPredictions,
+  getPredictionContextLabel,
   formatSentence,
   recordLearnedSentence,
   paginateItems,
@@ -351,9 +352,9 @@ describe('Momma Voice Large-Button Predictive Engine', () => {
 
   it('applies defense-in-depth grammar-class fallbacks (source: grammar) before NATURAL_ENDINGS', () => {
     const cases = [
-      { tokens: ['Tomorrow', 'should'], expectAny: ['I', 'you', 'we', 'the', 'he', 'she', 'they'] },
+      { tokens: ['Tomorrow', 'should'], expectAny: ['be', 'be okay', 'be better', 'go', 'help', 'work'] },
       { tokens: ['When', 'might'], expectAny: ['I', 'you', 'we', 'the', 'the doctor', 'the nurse'] },
-      { tokens: ['They', 'must'], expectAny: ['I', 'you', 'we', 'the', 'he', 'she'] },
+      { tokens: ['They', 'must'], expectAny: ['be', 'be here', 'go', 'come', 'know', 'wait'] },
       { tokens: ['When', 'should', 'I'], expectAny: ['go home', 'eat', 'drink', 'know', 'get', 'see'] },
       { tokens: ['Can', 'he'], expectAny: ['go home', 'eat', 'drink', 'help', 'come back', 'call'] },
       { tokens: ['Where', 'is', 'her'], expectAny: ['doctor', 'nurse', 'phone', 'glasses', 'medicine'] },
@@ -1636,5 +1637,241 @@ describe('Offline Canonical Two-Way Translation (10 x 10 pairs)', () => {
         `Wrong multi-tap translation for ${lang}->${target}: "${starter.text}" + "${predText}"`,
       );
     }
+  });
+});
+
+describe('Declarative vs Interrogative Rules, Object-Pronoun Guards, Duplicates & Context Labels', () => {
+  it('prevents question-inversion collisions on all declarative Subject + Copula pairs', () => {
+    const invertedQuestionLeaks = new Set([
+      'you', 'we', 'they', 'i', 'he', 'she', 'it', 'the',
+      'you okay', 'you coming', 'you staying', 'you leaving',
+      'we ready', 'we leaving', 'they coming', 'they okay',
+      'my glasses here', 'there visitors', 'the doctor here', 'the nurse coming',
+    ]);
+    const copulaPairs = [
+      { tokens: ['You', 'are'], mustInclude: ['going to', 'the best', 'okay', 'right'] },
+      { tokens: ['We', 'are'], mustInclude: ['waiting', 'going to', 'ready', 'here'] },
+      { tokens: ['They', 'are'], mustInclude: ['coming', 'here', 'late', 'okay'] },
+      { tokens: ['He', 'is'], mustInclude: ['coming', 'here', 'okay', 'late'] },
+      { tokens: ['She', 'is'], mustInclude: ['coming', 'here', 'okay', 'late'] },
+      { tokens: ['It', 'is'], mustInclude: ['good', 'bad', 'cold', 'hot'] },
+      { tokens: ['That', 'is'], mustInclude: ['good', 'fine', 'right', 'okay'] },
+      { tokens: ['This', 'is'], mustInclude: ['good', 'fine', 'better', 'okay'] },
+      { tokens: ['I', 'am'], mustInclude: ['okay', 'tired', 'cold', 'in pain'] },
+      { tokens: ['I', 'was'], mustInclude: ['sleeping', 'waiting', 'tired', 'okay'] },
+      { tokens: ['You', 'were'], mustInclude: ['right', 'here', 'late', 'okay'] },
+      { tokens: ['We', 'were'], mustInclude: ['waiting', 'watching', 'ready', 'here'] },
+      { tokens: ['They', 'were'], mustInclude: ['here', 'late', 'nice', 'waiting'] },
+      { tokens: ['This', 'was'], mustInclude: ['good', 'nice', 'helpful', 'okay'] },
+      { tokens: ['Dad', 'is'], mustInclude: ['coming', 'here', 'okay', 'late'] },
+      { tokens: ['Mom', 'is'], mustInclude: ['coming', 'here', 'okay', 'late'] },
+      { tokens: ['Pops', 'is'], opts: { peopleList: ['Pops', 'Dad'] }, mustInclude: ['okay', 'here', 'ready', 'coming'] },
+      { tokens: ['Pops', 'was'], opts: { peopleList: ['Pops', 'Dad'] }, mustInclude: ['here', 'okay', 'tired', 'fine'] },
+      { tokens: ['The', 'doctor', 'is'], mustInclude: ['coming', 'here', 'back', 'late'] },
+      { tokens: ['The', 'nurse', 'is'], mustInclude: ['coming', 'here', 'back', 'late'] },
+      { tokens: ['The', 'therapist', 'is'], mustInclude: ['okay', 'here', 'ready', 'coming'] },
+      { tokens: ['The', 'results', 'are'], mustInclude: ['back', 'ready', 'good', 'fine'] },
+      { tokens: ['There', 'is'], mustInclude: ['a problem', 'pain', 'water', 'time'] },
+      { tokens: ['There', 'are'], mustInclude: ['visitors', 'messages', 'questions', 'results'] },
+    ];
+
+    for (const { tokens, opts = {}, mustInclude } of copulaPairs) {
+      const preds = getPredictions(tokens, opts);
+      assert.equal(preds.length, 24, `Expected 24 predictions for ${JSON.stringify(tokens)}`);
+      assert.ok(
+        preds.every(p => p.source !== 'fallback'),
+        `Unexpected fallback after declarative ${JSON.stringify(tokens)}: ${JSON.stringify(preds.filter(p => p.source === 'fallback'))}`,
+      );
+      const texts = preds.map(p => p.text);
+      const norms = texts.map(t => t.toLowerCase());
+      assert.equal(new Set(norms).size, 24, `Duplicate tiles for ${JSON.stringify(tokens)}`);
+      for (const norm of norms) {
+        assert.ok(
+          !invertedQuestionLeaks.has(norm),
+          `Inverted question tile "${norm}" leaked into declarative ${JSON.stringify(tokens)}: ${JSON.stringify(texts)}`,
+        );
+      }
+      for (const expected of mustInclude) {
+        assert.ok(texts.includes(expected), `Missing "${expected}" in ${JSON.stringify(tokens)} -> ${JSON.stringify(texts)}`);
+      }
+    }
+  });
+
+  it('routes all declarative Subject + Modal, Have, and Do pairs cleanly without question-inversion rules', () => {
+    const bareSubjects = new Set(['i', 'you', 'we', 'they', 'he', 'she', 'the', 'you get nurse', 'you help me', 'you know']);
+    const declPairs = [
+      ['I', 'can'], ['You', 'can'], ['We', 'can'], ['They', 'can'], ['He', 'can'], ['She', 'can'], ['It', 'can'],
+      ['I', 'could'], ['You', 'could'], ['We', 'could'], ['They', 'could'], ['He', 'could'], ['She', 'could'], ['It', 'could'],
+      ['I', 'will'], ['You', 'will'], ['We', 'will'], ['They', 'will'], ['He', 'will'], ['She', 'will'], ['It', 'will'],
+      ['I', 'would'], ['You', 'would'], ['We', 'would'], ['They', 'would'], ['He', 'would'], ['She', 'would'], ['It', 'would'],
+      ['I', 'should'], ['You', 'should'], ['We', 'should'], ['They', 'should'], ['He', 'should'], ['She', 'should'], ['It', 'should'],
+      ['I', 'have'], ['You', 'have'], ['We', 'have'], ['They', 'have'], ['He', 'has'], ['She', 'has'], ['It', 'has'],
+      ['I', 'had'], ['You', 'had'], ['We', 'had'], ['They', 'had'], ['He', 'had'], ['She', 'had'], ['It', 'had'],
+      ['I', 'do'], ['You', 'do'], ['We', 'do'], ['They', 'do'], ['He', 'does'], ['She', 'does'], ['It', 'does'],
+      ['I', 'did'], ['You', 'did'], ['We', 'did'], ['They', 'did'], ['He', 'did'], ['She', 'did'], ['It', 'did'],
+      ['Dad', 'can'], ['The', 'doctor', 'will'], ['The', 'nurse', 'should'], ['The', 'medicine', 'does'],
+      ['Pops', 'can'], ['Aunt', 'Bea', 'will'], ['They', 'must'], ['Tomorrow', 'should'],
+    ];
+    const opts = { peopleList: ['Pops', 'Aunt Bea', 'Dad'] };
+
+    for (const tokens of declPairs) {
+      const preds = getPredictions(tokens, opts);
+      assert.equal(preds.length, 24, `Expected 24 predictions for ${JSON.stringify(tokens)}`);
+      assert.ok(
+        preds.every(p => p.source !== 'fallback'),
+        `Unexpected fallback after ${JSON.stringify(tokens)}: ${JSON.stringify(preds.filter(p => p.source === 'fallback'))}`,
+      );
+      const norms = preds.map(p => p.text.toLowerCase());
+      assert.equal(new Set(norms).size, 24, `Duplicate tiles for ${JSON.stringify(tokens)}`);
+      for (const bad of bareSubjects) {
+        assert.ok(!norms.includes(bad), `Question-inversion subject "${bad}" leaked into declarative ${JSON.stringify(tokens)}: ${JSON.stringify(norms)}`);
+      }
+    }
+
+    // Subject-specific agreement sanity for "do" complements
+    assert.ok(!getPredictions(['I', 'do']).map(p => p.text).includes('their best'));
+    assert.ok(!getPredictions(['You', 'do']).map(p => p.text).includes('my best'));
+  });
+
+  it('keeps clause-start and WH+aux inverted auxiliary questions working properly', () => {
+    const auxStarters = [
+      'are', 'is', 'am', 'was', 'were',
+      'can', 'could', 'will', 'would', 'should',
+      'do', 'does', 'did',
+      'have', 'has', 'had',
+    ];
+    for (const aux of auxStarters) {
+      const preds = getPredictions([aux]);
+      assert.equal(preds.length, 24, `Expected 24 predictions for clause-start "${aux}"`);
+      assert.ok(
+        preds.every(p => p.source !== 'fallback'),
+        `Clause-start "${aux}" must not fall back to NATURAL_ENDINGS`,
+      );
+    }
+
+    // Explicit interrogative checks
+    assert.ok(getPredictions(['Are']).map(p => p.text).includes('you'));
+    assert.ok(getPredictions(['Is']).map(p => p.text).includes('it'));
+    assert.ok(getPredictions(['Am']).map(p => p.text).includes('I'));
+    assert.ok(getPredictions(['When', 'will']).map(p => p.text).includes('I'));
+    assert.ok(getPredictions(['When', 'might']).map(p => p.text).includes('I'));
+    assert.ok(getPredictions(['What', 'time', 'will']).map(p => p.text).includes('the'));
+    assert.ok(getPredictions(['How', 'long', 'is']).map(p => p.text).includes('it'));
+    assert.ok(getPredictions(['Can', 'he']).map(p => p.text).includes('come'));
+  });
+
+  it('guards object-position pronouns from matching 1-word subject-starter rules', () => {
+    const bannedVerbStarters = new Set(['are', 'is', 'am', 'was', 'were', 'can', 'could', 'will', 'would', 'should', 'did', 'does', 'need to', 'have to']);
+    const objectCases = [
+      ['I', 'want', 'to', 'tell', 'you'],
+      ['Can', 'you', 'help', 'me'],
+      ['Please', 'call', 'you'],
+      ['Please', 'ask', 'him'],
+      ['Please', 'ask', 'her'],
+      ['Please', 'tell', 'them'],
+      ['Please', 'tell', 'us'],
+      ['Come', 'with', 'me'],
+      ['Wait', 'for', 'us'],
+      ['Talk', 'to', 'you'],
+      ['I', 'love', 'you'],
+      ['I', 'miss', 'you'],
+      ['I', 'want', 'to', 'see', 'them'],
+      ['Thank', 'you'],
+      ['I', 'need', 'you'],
+    ];
+
+    for (const tokens of objectCases) {
+      const preds = getPredictions(tokens);
+      assert.equal(preds.length, 24, `Expected 24 predictions for ${JSON.stringify(tokens)}`);
+      const norms = preds.map(p => p.text.toLowerCase());
+      for (const bad of bannedVerbStarters) {
+        assert.ok(
+          !norms.includes(bad),
+          `Object pronoun ${JSON.stringify(tokens)} matched subject-starter verb "${bad}": ${JSON.stringify(norms)}`,
+        );
+      }
+      assert.ok(
+        preds.every(p => p.source !== 'fallback'),
+        `Unexpected fallback after object pronoun ${JSON.stringify(tokens)}`,
+      );
+    }
+  });
+
+  it('filters adjacent duplicate-word suggestions across all built-in rules', () => {
+    const cases = [
+      ['I', 'want', 'to'],
+      ['I', 'want', 'to', 'go', 'to'],
+      ['the'],
+      ['When', 'will', 'the'],
+      ['You'],
+      ['You', 'are'],
+      ['When', 'is'],
+      ['I'],
+      ['a'],
+      ['in'],
+    ];
+
+    for (const tokens of cases) {
+      const words = tokens.join(' ').trim().toLowerCase().split(/\s+/);
+      const lastWord = words[words.length - 1];
+      const preds = getPredictions(tokens);
+      for (const pred of preds) {
+        const firstCandWord = pred.text.trim().toLowerCase().split(/\s+/)[0];
+        assert.notEqual(
+          firstCandWord,
+          lastWord,
+          `Adjacent duplicate "${lastWord} ${firstCandWord}" offered for ${JSON.stringify(tokens)} via tile "${pred.text}"`,
+        );
+      }
+    }
+  });
+
+  it('exports accurate getPredictionContextLabel matching multi-word phrases and grammar contexts', () => {
+    assert.equal(getPredictionContextLabel([]), '');
+    assert.equal(getPredictionContextLabel(['are']), 'are');
+    assert.equal(getPredictionContextLabel(['You', 'are']), 'You are');
+    assert.equal(getPredictionContextLabel(['We', 'are']), 'We are');
+    assert.equal(getPredictionContextLabel(['When', 'will', 'I']), 'When will I');
+    assert.equal(getPredictionContextLabel(['When', 'will', 'the', 'doctor']), 'When will the doctor');
+    assert.equal(getPredictionContextLabel(['What', 'did', 'the']), 'What did the');
+    assert.equal(getPredictionContextLabel(['What', 'time', 'will']), 'What time will');
+    assert.equal(getPredictionContextLabel(['When', 'might']), 'When might');
+    assert.equal(getPredictionContextLabel(['I', 'want', 'to', 'tell', 'you']), 'tell you');
+    assert.equal(getPredictionContextLabel(['Can', 'you', 'help', 'me']), 'Can you help me');
+    assert.equal(getPredictionContextLabel(['Please', 'ask', 'him']), 'ask him');
+    assert.equal(getPredictionContextLabel(['Come', 'with', 'me']), 'with me');
+    assert.equal(getPredictionContextLabel(['Pops', 'is'], { peopleList: ['Pops', 'Dad'] }), 'Pops is');
+    assert.equal(getPredictionContextLabel(['The', 'therapist', 'is']), 'The therapist is');
+    assert.equal(getPredictionContextLabel(['They', 'must']), 'They must');
+    assert.equal(getPredictionContextLabel(['I', 'want', 'to', 'call']), 'to call');
+    assert.equal(getPredictionContextLabel(['You', 'are'], { customRules: { 'you are': ['wonderful'] } }), 'You are');
+    assert.equal(getPredictionContextLabel(['Yo', 'necesito'], { lang: 'es' }), 'necesito');
+  });
+
+  it('supports smooth 4-to-5 word declarative and interrogative target completions', () => {
+    const assertChain = (steps, expectedSentence) => {
+      const built = [];
+      for (let i = 0; i < steps.length; i++) {
+        if (i > 0) {
+          const preds = getPredictions(built).map(p => p.text.toLowerCase());
+          assert.ok(
+            preds.includes(steps[i].toLowerCase()),
+            `Chain broken at ${JSON.stringify(built)} -> expected "${steps[i]}", got ${JSON.stringify(preds)}`,
+          );
+        }
+        built.push(steps[i]);
+      }
+      assert.equal(formatSentence(built), expectedSentence);
+    };
+
+    assertChain(['You', 'are', 'going to', 'be okay'], 'You are going to be okay');
+    assertChain(['You', 'are', 'the best', 'thank you'], 'You are the best thank you');
+    assertChain(['We', 'are', 'waiting', 'for the doctor'], 'We are waiting for the doctor');
+    assertChain(['She', 'is', 'coming', 'back', 'soon'], 'She is coming back soon');
+    assertChain(['When', 'will', 'I', 'go home', 'from here'], 'When will I go home from here?');
+    assertChain(['When', 'will', 'the', 'doctor', 'come'], 'When will the doctor come?');
+    assertChain(['Can', 'you', 'help me', 'sit up', 'please'], 'Can you help me sit up please?');
+    assertChain(['I', 'want', 'to', 'call', 'Dad', 'tonight'], 'I want to call Dad tonight');
+    assertChain(['What', 'did', 'the', 'doctor say'], 'What did the doctor say?');
   });
 });
