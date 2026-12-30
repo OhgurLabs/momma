@@ -251,6 +251,7 @@ describe('Momma Voice Large-Button Predictive Engine', () => {
 
 import {
   SUPPORTED_LANGUAGES,
+  LANGUAGE_PACKS,
   getLanguageMeta,
   getUiStrings,
   getLocalizedBoards,
@@ -259,30 +260,80 @@ import {
 } from '../predictions.js';
 
 describe('Top 10 World Languages & Per-Device Custom Words', () => {
-  it('exposes all 10 world languages with complete boards, UI strings, and native predictions', () => {
+  it('exposes all 10 world languages with localized tabs, pagination UI, 24-tile boards, and 24 unique predictions', () => {
     assert.equal(SUPPORTED_LANGUAGES.length, 10);
     const codes = SUPPORTED_LANGUAGES.map(l => l.code);
     for (const c of ['en', 'es', 'zh', 'hi', 'ar', 'fr', 'pt', 'de', 'ja', 'ko']) {
       assert.ok(codes.includes(c), `Missing language: ${c}`);
       const meta = getLanguageMeta(c);
       assert.ok(meta.bcp47.includes('-'), `Expected BCP-47 locale for ${c}`);
+
       const ui = getUiStrings(c);
       assert.ok(ui.speak && ui.undo && ui.clear && ui.testPhrase);
+      assert.ok(ui.tabs.statements, `Missing statements tab label for ${c}`);
+      assert.ok(ui.tabs.questions, `Missing questions tab label for ${c}`);
+      assert.ok(ui.prevPage, `Missing prevPage UI label for ${c}`);
+      assert.ok(ui.nextPage, `Missing nextPage UI label for ${c}`);
+      assert.ok(ui.pageLabel && ui.pageLabel.includes('{page}') && ui.pageLabel.includes('{total}'), `Invalid pageLabel for ${c}: ${ui.pageLabel}`);
+
+      if (c !== 'en') {
+        const pack = LANGUAGE_PACKS[c];
+        assert.ok(pack.ui?.tabs?.statements, `${c} must define pack.ui.tabs.statements explicitly`);
+        assert.ok(pack.ui?.tabs?.questions, `${c} must define pack.ui.tabs.questions explicitly`);
+        assert.ok(pack.ui?.prevPage, `${c} must define pack.ui.prevPage explicitly`);
+        assert.ok(pack.ui?.nextPage, `${c} must define pack.ui.nextPage explicitly`);
+        assert.ok(pack.ui?.pageLabel, `${c} must define pack.ui.pageLabel explicitly`);
+        assert.ok(Array.isArray(pack.statements) && pack.statements.length === 24, `${c} must define 24 pack.statements items`);
+        assert.ok(Array.isArray(pack.questions) && pack.questions.length === 24, `${c} must define 24 pack.questions items`);
+        assert.ok(Array.isArray(pack.endings) && pack.endings.length >= 24, `${c} must define >=24 pack.endings`);
+        const endingNorms = pack.endings.map(e => e.trim().toLowerCase());
+        assert.equal(new Set(endingNorms).size, endingNorms.length, `Duplicate endings in ${c}`);
+      }
+
       const boards = getLocalizedBoards(c);
-      for (const bid of ['starters', 'urgent', 'people', 'momma', 'tv', 'replies']) {
+      for (const bid of ['starters', 'statements', 'questions', 'urgent', 'people', 'momma', 'tv', 'replies']) {
         assert.ok(boards[bid].items.length >= 12, `${c}.${bid} must have >=12 items`);
       }
-      // First non-urgent starter expands cleanly with unique predictions
-      // (English defaults to 24; non-English packs are expanded to 24 in the localization subtask)
-      const starterWord = boards.starters.items[4].text;
-      const expectedCount = c === 'en' ? 24 : 12;
-      const next = getLocalizedPredictions([starterWord], c === 'en' ? { lang: c } : { lang: c, limit: 12 });
-      assert.equal(next.length, expectedCount, `Expected ${expectedCount} predictions in ${c} after ${starterWord}`);
-      const norms = next.map(n => n.text.toLowerCase());
-      assert.equal(new Set(norms).size, norms.length, `Duplicate prediction in ${c}`);
+
+      for (const bid of ['starters', 'statements', 'questions']) {
+        const items = boards[bid].items;
+        assert.equal(items.length, 24, `Expected 24 tiles in ${c}.${bid}, got ${items.length}`);
+        const norms = items.map(i => i.text.trim().toLowerCase());
+        assert.equal(new Set(norms).size, 24, `Duplicate tile in ${c}.${bid}`);
+
+        const p1 = paginateItems(items, 1, 12);
+        const p2 = paginateItems(items, 2, 12);
+        assert.equal(p1.totalPages, 2, `Expected 2 pages for ${c}.${bid}`);
+        assert.equal(p1.items.length, 12);
+        assert.equal(p2.items.length, 12);
+      }
+
+      // Empty tokens return 24 unique localized starters
+      const emptyNext = getLocalizedPredictions([], { lang: c });
+      assert.equal(emptyNext.length, 24, `Expected 24 empty-token predictions in ${c}`);
+      assert.equal(new Set(emptyNext.map(n => n.text.trim().toLowerCase())).size, 24, `Duplicate empty-token prediction in ${c}`);
+
+      // Every tile across starters, statements, and questions expands to 24 unique predictions
+      for (const bid of ['starters', 'statements', 'questions']) {
+        for (const tile of boards[bid].items) {
+          const next = getLocalizedPredictions([tile.text], { lang: c });
+          assert.equal(next.length, 24, `Expected 24 predictions in ${c}.${bid} after "${tile.text}", got ${next.length}`);
+          const norms = next.map(n => n.text.trim().toLowerCase());
+          assert.equal(new Set(norms).size, 24, `Duplicate prediction in ${c}.${bid} after "${tile.text}"`);
+          assert.ok(!norms.includes(tile.text.trim().toLowerCase()), `Should not echo last tile "${tile.text}" in ${c}.${bid}`);
+        }
+      }
     }
     assert.equal(getLanguageMeta('ar').dir, 'rtl');
     assert.equal(getLanguageMeta('en').dir, 'ltr');
+  });
+
+  it('wires non-English pack.statements and pack.questions into getLocalizedBoards without English leaks', () => {
+    for (const c of ['es', 'zh', 'hi', 'ar', 'fr', 'pt', 'de', 'ja', 'ko']) {
+      const boards = getLocalizedBoards(c);
+      assert.deepEqual(boards.statements.items, LANGUAGE_PACKS[c].statements, `${c} statements should come from pack.statements`);
+      assert.deepEqual(boards.questions.items, LANGUAGE_PACKS[c].questions, `${c} questions should come from pack.questions`);
+    }
   });
 
   it('formats CJK sentences without spaces and Spanish/Arabic sentences cleanly', () => {
