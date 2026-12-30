@@ -211,6 +211,7 @@ describe('Momma Voice Large-Button Predictive Engine', () => {
       ['When', 'will', 'I'],
       ['When', 'will', 'the'],
       ['When', 'will', 'the', 'doctor'],
+      ['When', 'will', 'the doctor'],
       ['When', 'will', 'the', 'nurse'],
       ['When', 'will', 'the', 'medicine'],
       ['When', 'will', 'therapy'],
@@ -243,7 +244,9 @@ describe('Momma Voice Large-Button Predictive Engine', () => {
     for (const complete of [
       ['When', 'will', 'I', 'go home'],
       ['When', 'will', 'the', 'doctor', 'come'],
+      ['When', 'will', 'the doctor', 'come'],
       ['When', 'will', 'the', 'nurse', 'be here'],
+      ['When', 'will', 'the', 'medicine', 'work'],
       ['When', 'will', 'therapy', 'start'],
       ['When', 'will', 'Dad', 'call'],
       ['Will', 'the', 'doctor', 'come'],
@@ -285,6 +288,30 @@ describe('Momma Voice Large-Button Predictive Engine', () => {
       assert.ok(whenWillTheTexts.includes(noun), `Missing "${noun}" after When -> will -> the`);
     }
     assert.ok(whenWillThe.slice(0, 12).every(p => p.source !== 'fallback'), 'When -> will -> the top 12 must not fall back');
+
+    const followUpFlows = [
+      { tokens: ['When', 'will', 'the', 'doctor'], verbs: ['come', 'be here', 'be back', 'call'], completion: 'come', expected: 'When will the doctor come?' },
+      { tokens: ['When', 'will', 'the doctor'], verbs: ['come', 'be here', 'be back', 'call'], completion: 'come', expected: 'When will the doctor come?' },
+      { tokens: ['When', 'will', 'the', 'nurse'], verbs: ['come', 'be here', 'bring medicine'], completion: 'come', expected: 'When will the nurse come?' },
+      { tokens: ['When', 'will', 'the', 'medicine'], verbs: ['work', 'wear off', 'kick in', 'arrive'], completion: 'work', expected: 'When will the medicine work?' },
+      { tokens: ['When', 'will', 'therapy'], verbs: ['start', 'come', 'be here', 'end'], completion: 'start', expected: 'When will therapy start?' },
+      { tokens: ['When', 'will', 'Dad'], verbs: ['come', 'be here', 'call', 'visit'], completion: 'call', expected: 'When will Dad call?' },
+      { tokens: ['Will', 'the', 'doctor'], verbs: ['come', 'be here', 'call', 'check on me'], completion: 'come', expected: 'Will the doctor come?' },
+    ];
+    for (const { tokens, verbs, completion, expected } of followUpFlows) {
+      const preds = getPredictions(tokens);
+      const texts = preds.map(p => p.text);
+      assert.equal(preds.length, 24, `Expected 24 predictions for ${JSON.stringify(tokens)}`);
+      assert.ok(preds.slice(0, 12).every(p => p.source !== 'fallback'), `Top 12 for ${JSON.stringify(tokens)} must not fall back`);
+      for (const verb of verbs) {
+        assert.ok(texts.includes(verb), `Missing bare-infinitive "${verb}" after ${JSON.stringify(tokens)}: ${JSON.stringify(texts)}`);
+      }
+      for (const bad of ['is coming', 'called', 'said']) {
+        assert.ok(!texts.includes(bad), `Unexpected declarative predicate "${bad}" after ${JSON.stringify(tokens)}`);
+      }
+      assert.ok(!formatSentence(tokens).endsWith('?'), `Expected no premature "?" for ${JSON.stringify(tokens)}`);
+      assert.equal(formatSentence([...tokens, completion]), expected);
+    }
 
     const requiredCombos = [
       ['when', 'will'], ['when', 'can'], ['when', 'is'], ['when', 'are'], ['when', 'do'], ['when', 'did'], ['when', 'does'],
