@@ -1937,6 +1937,99 @@ describe('Offline Canonical Two-Way Translation (12 x 12 pairs)', () => {
       );
     }
   });
+
+  it('separates declarative vs interrogative auxiliary concept IDs so I -> have -> pain translates cleanly to Spanish', () => {
+    const starterI = getLocalizedBoards('en').starters.items.find(i => i.conceptId === 'core.i');
+    assert.ok(starterI, 'Missing core.i starter tile');
+
+    // Walk getPredictions(['I']) -> 'have' -> getPredictions(['I', 'have']) -> 'pain'
+    const afterI = getPredictions([starterI.text]);
+    const haveTok = afterI.find(p => p.text.toLowerCase() === 'have');
+    assert.ok(haveTok, 'Expected "have" in predictions after "I"');
+    assert.equal(haveTok.conceptId, 'core.have', 'Declarative "have" after "I" must map to core.have, never q.have');
+
+    const afterIHave = getPredictions([starterI.text, haveTok.text]);
+    const painTok = afterIHave.find(p => p.text.toLowerCase() === 'pain');
+    assert.ok(painTok, 'Expected "pain" in predictions after "I have"');
+    assert.equal(painTok.conceptId, 'noun.pain');
+
+    const esTranslation = translateTokens([starterI, haveTok, painTok], 'es');
+    assert.deepEqual(esTranslation, {
+      translatedSentence: 'Yo tengo dolor',
+      hasUntranslated: false,
+      targetLangCode: 'es',
+    });
+    assert.ok(!esTranslation.translatedSentence.includes('Han'));
+
+    // Non-1st-person-singular contexts must not receive q.have or 1st-person core.have
+    const afterTheyHave = getPredictions(['They']).find(p => p.text.toLowerCase() === 'have');
+    assert.ok(afterTheyHave, 'Expected "have" after "They"');
+    assert.equal(afterTheyHave.conceptId, undefined);
+    const afterCanYouHave = getPredictions(['Can you']).find(p => p.text.toLowerCase() === 'have');
+    assert.ok(afterCanYouHave, 'Expected "have" after "Can you"');
+    assert.equal(afterCanYouHave.conceptId, undefined);
+
+    // Default declarative lookups of colliding auxiliaries must NEVER return q.* IDs
+    const collidingAuxiliaries = [
+      'have', 'would', 'should', 'may', 'was', 'were',
+      'is', 'are', 'will', 'can', 'could', 'do', 'does', 'did',
+    ];
+    for (const aux of collidingAuxiliaries) {
+      const cid = lookupConceptIdForText(aux, 'en');
+      assert.ok(!cid || !cid.startsWith('q.'), `Declarative lookup for "${aux}" leaked interrogative conceptId "${cid}"`);
+    }
+    assert.equal(lookupConceptIdForText('have', 'en'), 'core.have');
+    // Interrogative lookup still resolves q.* when explicitly requested (and core.have still wins for "have")
+    assert.equal(lookupConceptIdForText('would', 'en', { allowInterrogative: true }), 'q.would');
+    assert.equal(lookupConceptIdForText('have', 'en', { allowInterrogative: true }), 'core.have');
+
+    // Direct Questions-board tiles keep their q.* conceptIds untouched
+    const qBoard = getLocalizedBoards('en').questions.items;
+    for (const [text, expectedCid] of [
+      ['Have', 'q.have'],
+      ['Would', 'q.would'],
+      ['Should', 'q.should'],
+      ['May', 'q.may'],
+      ['Was', 'q.was'],
+      ['Were', 'q.were'],
+      ['Is', 'q.is'],
+      ['Are', 'q.are'],
+      ['Will', 'q.will'],
+    ]) {
+      const tile = qBoard.find(i => i.text === text);
+      assert.equal(tile?.conceptId, expectedCid, `Expected Questions tile "${text}" to keep ${expectedCid}`);
+    }
+
+    // Declarative subject predictions across English and non-English languages never leak interrogative auxiliary IDs
+    const bannedInterrogativeAux = new Set([
+      'q.have', 'q.would', 'q.should', 'q.may', 'q.was', 'q.were',
+      'q.is', 'q.are', 'q.will', 'q.can', 'q.could', 'q.do', 'q.does', 'q.did',
+      'q.can_i', 'q.can_we', 'q.can_you', 'q.would_you', 'q.have_you',
+    ]);
+    for (const subject of ['I', 'You', 'We', 'They', 'He', 'She', 'It', 'That', 'This', 'There']) {
+      for (const pred of getPredictions([subject])) {
+        assert.ok(
+          !bannedInterrogativeAux.has(pred.conceptId),
+          `Declarative English prediction "${subject}" -> "${pred.text}" leaked ${pred.conceptId}`,
+        );
+      }
+    }
+    for (const [lang, subjects] of [
+      ['es', ['Yo']],
+      ['de', ['Wir', 'Ich']],
+      ['pt', ['Eu', 'Nós', 'Ele', 'Ela']],
+      ['zh', ['我们', '他', '她', '他们']],
+    ]) {
+      for (const subject of subjects) {
+        for (const pred of getLocalizedPredictions([subject], { lang })) {
+          assert.ok(
+            !bannedInterrogativeAux.has(pred.conceptId),
+            `Declarative ${lang} prediction "${subject}" -> "${pred.text}" leaked ${pred.conceptId}`,
+          );
+        }
+      }
+    }
+  });
 });
 
 describe('Declarative vs Interrogative Rules, Object-Pronoun Guards, Duplicates & Context Labels', () => {

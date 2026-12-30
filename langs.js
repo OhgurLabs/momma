@@ -2734,6 +2734,7 @@ export const COMMON_CONCEPTS = {
 
 // Canonical fragment concept table for multi-tap sentence building (never whole urgent phrases)
 export const FRAGMENT_CONCEPTS = {
+  'core.have':        { en: 'have',           es: 'tengo',      zh: '有',      hi: 'पास है',   ar: 'لدي',       fr: 'ai',            pt: 'tenho',      de: 'habe',           ja: 'あります',   ko: '있어요',   hmn: 'muaj',      hy: 'ունեմ' },
   'noun.water':       { en: 'water',          es: 'agua',       zh: '水',      hi: 'पानी',      ar: 'ماء',       fr: 'eau',           pt: 'água',       de: 'Wasser',         ja: 'お水',       ko: '물',       hmn: 'dej',       hy: 'ջուր' },
   'noun.restroom':    { en: 'restroom',       es: 'baño',       zh: '洗手间',  hi: 'बाथरूम',   ar: 'الحمّام',   fr: 'toilettes',     pt: 'banheiro',   de: 'Toilette',       ja: 'トイレ',     ko: '화장실',   hmn: 'chav dej',  hy: 'զուգարան' },
   'noun.medicine':    { en: 'medicine',       es: 'medicina',   zh: '药',      hi: 'दवाई',     ar: 'دواء',      fr: 'médicament',    pt: 'remédio',    de: 'Medikamente',    ja: 'お薬',       ko: '약',       hmn: 'tshuaj',    hy: 'դեղ' },
