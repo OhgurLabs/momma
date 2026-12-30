@@ -197,12 +197,12 @@ describe('app.js Two-Way Translation wiring & speech routing', () => {
     assert.match(speakSentenceFn, /speakText\(spoken,\s*\{\s*isFullSentence:\s*true,\s*lang:\s*speakLang\s*\}\)/);
   });
 
-  it('renders all 10 languages plus Same as Display Language option in #speak-language-select', () => {
+  it('renders all 11 languages plus Same as Display Language option in #speak-language-select', () => {
     const selectFn = extractSection(appJs, 'function renderSpeakLanguageSelect(', 'function renderVoiceSelect(');
     assert.match(selectFn, /sameOpt\.value = 'same'/);
     assert.match(selectFn, /Same as Display Language/);
     assert.match(selectFn, /for \(const lang of SUPPORTED_LANGUAGES\)/);
-    assert.equal(SUPPORTED_LANGUAGES.length, 10);
+    assert.equal(SUPPORTED_LANGUAGES.length, 11);
 
     // Sanity check live translation integration behavior for UI cases
     const urgent = translateTokens(

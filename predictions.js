@@ -3839,7 +3839,7 @@ export function getLocalizedBoards(langCode = 'en', { customBoardWords = {}, cus
     questions:  { label: ui.tabs.questions,  items: pack?.questions      || CATEGORY_BOARDS.questions.items },
     urgent:     { label: ui.tabs.urgent,     items: pack ? pack.urgent   : CATEGORY_BOARDS.urgent.items },
     people:     { label: ui.tabs.people,     items: peopleItems },
-    momma:      { label: ui.tabs.momma,      items: CATEGORY_BOARDS.momma.items },
+    momma:      { label: ui.tabs.momma,      items: pack?.momma || CATEGORY_BOARDS.momma.items },
     tv:         { label: ui.tabs.tv,         items: pack ? pack.tv       : CATEGORY_BOARDS.tv.items },
     replies:    { label: ui.tabs.replies,    items: pack ? pack.replies  : CATEGORY_BOARDS.replies.items },
   };

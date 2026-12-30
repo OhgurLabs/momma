@@ -697,14 +697,14 @@ import {
   formatLocalizedSentence,
 } from '../predictions.js';
 
-describe('Top 10 World Languages & Per-Device Custom Words', () => {
-  it('exposes all 10 world languages with localized tabs, pagination UI, 24-tile boards, and 24 unique predictions', () => {
-    assert.equal(SUPPORTED_LANGUAGES.length, 10);
+describe('World Languages (11) & Per-Device Custom Words', () => {
+  it('exposes all 11 languages with localized tabs, pagination UI, 24-tile boards, and 24 unique predictions', () => {
+    assert.equal(SUPPORTED_LANGUAGES.length, 11);
     const codes = SUPPORTED_LANGUAGES.map(l => l.code);
-    for (const c of ['en', 'es', 'zh', 'hi', 'ar', 'fr', 'pt', 'de', 'ja', 'ko']) {
+    for (const c of ['en', 'es', 'zh', 'hi', 'ar', 'fr', 'pt', 'de', 'ja', 'ko', 'hmn']) {
       assert.ok(codes.includes(c), `Missing language: ${c}`);
       const meta = getLanguageMeta(c);
-      assert.ok(meta.bcp47.includes('-'), `Expected BCP-47 locale for ${c}`);
+      assert.match(meta.bcp47, /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/, `Expected valid BCP-47 tag for ${c}: ${meta.bcp47}`);
 
       const ui = getUiStrings(c);
       assert.ok(ui.speak && ui.undo && ui.clear && ui.testPhrase);
@@ -766,11 +766,14 @@ describe('Top 10 World Languages & Per-Device Custom Words', () => {
     assert.equal(getLanguageMeta('en').dir, 'ltr');
   });
 
-  it('wires non-English pack.statements and pack.questions into getLocalizedBoards without English leaks', () => {
-    for (const c of ['es', 'zh', 'hi', 'ar', 'fr', 'pt', 'de', 'ja', 'ko']) {
+  it('wires non-English pack.statements, pack.questions, and pack.momma into getLocalizedBoards without English leaks', () => {
+    for (const c of ['es', 'zh', 'hi', 'ar', 'fr', 'pt', 'de', 'ja', 'ko', 'hmn']) {
       const boards = getLocalizedBoards(c);
       assert.deepEqual(boards.statements.items, LANGUAGE_PACKS[c].statements, `${c} statements should come from pack.statements`);
       assert.deepEqual(boards.questions.items, LANGUAGE_PACKS[c].questions, `${c} questions should come from pack.questions`);
+      if (LANGUAGE_PACKS[c].momma) {
+        assert.deepEqual(boards.momma.items, LANGUAGE_PACKS[c].momma, `${c} momma should come from pack.momma`);
+      }
     }
   });
 
@@ -858,7 +861,7 @@ describe('Editable Per-Device peopleList & 10-Language Propagation', () => {
     assert.ok(list.includes('Pops'));
   });
 
-  it('renders resolved peopleList followed by localized Nurse and Doctor tiles and Quick Edit UI strings across all 10 languages', () => {
+  it('renders resolved peopleList followed by localized Nurse and Doctor tiles and Quick Edit UI strings across all 11 languages', () => {
     const customList = ['Pops', 'Nana'];
     const expectedExtras = {
       en: ['Nurse', 'Doctor'],
@@ -871,6 +874,7 @@ describe('Editable Per-Device peopleList & 10-Language Propagation', () => {
       de: ['Pflegekraft', 'Arzt'],
       ja: ['看護師さん', '先生'],
       ko: ['간호사', '의사'],
+      hmn: ['Neeg saib mob', 'Kws kho mob'],
     };
 
     for (const [code, [nurse, doctor]] of Object.entries(expectedExtras)) {
@@ -928,7 +932,7 @@ describe('Editable Per-Device peopleList & 10-Language Propagation', () => {
     assert.ok(defaultAfterCall.includes('Friend'));
   });
 
-  it('propagates peopleList and excludes removed defaults across all 9 non-English trigger sets', () => {
+  it('propagates peopleList and excludes removed defaults across all 10 non-English trigger sets', () => {
     const expectedTriggers = {
       es: ['llamar', 'revisar', 'decir', 'preguntar'],
       zh: ['打电话', '看看', '告诉', '问'],
@@ -939,6 +943,7 @@ describe('Editable Per-Device peopleList & 10-Language Propagation', () => {
       de: ['anrufen', 'nachsehen', 'sagen', 'fragen'],
       ja: ['電話', '確認', '伝えて', '聞いて'],
       ko: ['전화', '확인', '말해줘요', '물어봐요'],
+      hmn: ['hu', 'saib xyuas', 'qhia', 'nug'],
     };
 
     const peopleList = ['Pops', 'Nana'];
@@ -966,7 +971,7 @@ describe('Editable Per-Device peopleList & 10-Language Propagation', () => {
     }
     assert.deepEqual(enFollowUps.slice(0, DEFAULT_PERSON_FOLLOW_UPS.length), DEFAULT_PERSON_FOLLOW_UPS);
 
-    for (const code of ['es', 'zh', 'hi', 'ar', 'fr', 'pt', 'de', 'ja', 'ko']) {
+    for (const code of ['es', 'zh', 'hi', 'ar', 'fr', 'pt', 'de', 'ja', 'ko', 'hmn']) {
       const pack = LANGUAGE_PACKS[code];
       assert.ok(Array.isArray(pack.personFollowUps) && pack.personFollowUps.length >= 12, `Missing personFollowUps for ${code}`);
       const next = getLocalizedPredictions(['Pops'], { lang: code, peopleList });
@@ -1309,6 +1314,19 @@ describe('Offline Canonical Two-Way Translation (10 x 10 pairs)', () => {
       { tokens: [{ text: 'I am in pain', conceptId: 'urgent.pain', instantSpeak: true }, { text: 'in my back', conceptId: 'pain.back' }], target: 'es', expected: 'Tengo dolor en la espalda' },
       { tokens: [{ text: 'Turn off TV', conceptId: 'tv.turn_off', instantSpeak: true }], target: 'es', expected: 'Apagar TV' },
       { tokens: [{ text: 'Thank you', conceptId: 'reply.thank_you', instantSpeak: true }], target: 'es', expected: 'Gracias' },
+      // hmn -> en
+      { tokens: [{ text: 'Chav dej', speakText: 'Kuv xav mus chav dej', conceptId: 'urgent.restroom', instantSpeak: true }], target: 'en', expected: 'I need to use the restroom' },
+      { tokens: [{ text: 'Hu neeg saib mob', speakText: 'Thov hu tus neeg saib mob', conceptId: 'urgent.nurse', instantSpeak: true }], target: 'en', expected: 'Please get the nurse' },
+      { tokens: [{ text: 'Kuv', conceptId: 'core.i' }], target: 'en', expected: 'I' },
+      { tokens: [{ text: 'Thaum twg yog', conceptId: 'q.when_is' }], target: 'en', expected: 'When is' },
+      { tokens: [{ text: 'Ntev npaum li cas', conceptId: 'q.how_long' }], target: 'en', expected: 'How long?' },
+      { tokens: [{ text: 'Kuv mob', conceptId: 'urgent.pain', instantSpeak: true }, { text: 'hauv kuv lub taub hau', conceptId: 'pain.head' }], target: 'en', expected: 'I am in pain in my head' },
+      { tokens: [{ text: 'Qhib TV', conceptId: 'tv.turn_on', instantSpeak: true }], target: 'en', expected: 'Turn on TV' },
+      { tokens: [{ text: 'Hais dua', speakText: 'Thov hais dua ib zaug', conceptId: 'reply.say_again', instantSpeak: true }], target: 'en', expected: 'Please say that again' },
+      // en -> hmn
+      { tokens: [{ text: 'Restroom', speakText: 'I need to use the restroom', conceptId: 'urgent.restroom', instantSpeak: true }], target: 'hmn', expected: 'Kuv xav mus chav dej' },
+      { tokens: [{ text: 'I am in pain', conceptId: 'urgent.pain', instantSpeak: true }, { text: 'in my head', conceptId: 'pain.head' }], target: 'hmn', expected: 'Kuv mob hauv kuv lub taub hau' },
+      { tokens: [{ text: 'Thank you', conceptId: 'reply.thank_you', instantSpeak: true }], target: 'hmn', expected: 'Ua tsaug' },
       // noSpaces (zh/ja) and RTL (ar) formatting
       { tokens: [{ text: 'I am in pain', conceptId: 'urgent.pain', instantSpeak: true }, { text: 'in my head', conceptId: 'pain.head' }], target: 'zh', expected: '我很疼头疼' },
       { tokens: [{ text: 'I am in pain', conceptId: 'urgent.pain', instantSpeak: true }, { text: 'in my head', conceptId: 'pain.head' }], target: 'ja', expected: '痛いです頭が痛い' },
@@ -1323,7 +1341,7 @@ describe('Offline Canonical Two-Way Translation (10 x 10 pairs)', () => {
     }
   });
 
-  it('supports lossless round-trip translation across all 10 x 10 language pairs for every required conceptId', () => {
+  it('supports lossless round-trip translation across all 11 x 11 language pairs for every required conceptId', () => {
     const codes = SUPPORTED_LANGUAGES.map(l => l.code);
     for (const cid of REQUIRED_CONCEPT_IDS) {
       for (const src of codes) {
@@ -1465,6 +1483,23 @@ describe('Offline Canonical Two-Way Translation (10 x 10 pairs)', () => {
     );
     assert.deepEqual(zhPainToEn, {
       translatedSentence: 'I am in pain in my chest',
+      hasUntranslated: false,
+      targetLangCode: 'en',
+    });
+
+    // Hmong Kuv mob -> hauv kuv lub taub hau -> translates cleanly to en
+    const hmnPainNext = getLocalizedPredictions(['Kuv mob'], { lang: 'hmn' });
+    const headHmn = hmnPainNext.find(p => p.text === 'hauv kuv lub taub hau');
+    assert.equal(headHmn?.conceptId, 'pain.head');
+    assert.equal(hmnPainNext.find(p => p.text === 'mob heev')?.conceptId, 'pain.bad');
+    assert.equal(hmnPainNext.find(p => p.text === 'zoo dua lawm')?.conceptId, 'pain.better');
+    assert.equal(hmnPainNext.find(p => p.text === 'hu neeg saib mob')?.conceptId, 'pain.get_nurse');
+    const hmnPainToEn = translateTokens(
+      [LANGUAGE_PACKS.hmn.urgent.find(u => u.conceptId === 'urgent.pain'), headHmn],
+      'en',
+    );
+    assert.deepEqual(hmnPainToEn, {
+      translatedSentence: 'I am in pain in my head',
       hasUntranslated: false,
       targetLangCode: 'en',
     });
@@ -1620,11 +1655,20 @@ describe('Offline Canonical Two-Way Translation (10 x 10 pairs)', () => {
       { lang: 'ko', target: 'en', starterCid: 'core.i_need', predText: '도움',        expected: 'I need help',           hasUntranslated: false },
       { lang: 'ko', target: 'en', starterCid: 'core.i_need', predText: '베개',        expected: 'I need pillow',         hasUntranslated: false },
       { lang: 'ko', target: 'en', starterCid: 'core.i_want', predText: '물',          expected: 'I want water',          hasUntranslated: false },
+      // hmn -> en
+      { lang: 'hmn', target: 'en', starterCid: 'core.i_need', predText: 'dej',       expected: 'I need water',          hasUntranslated: false },
+      { lang: 'hmn', target: 'en', starterCid: 'core.i_need', predText: 'chav dej',  expected: 'I need restroom',       hasUntranslated: false },
+      { lang: 'hmn', target: 'en', starterCid: 'core.i_need', predText: 'tshuaj',    expected: 'I need medicine',       hasUntranslated: false },
+      { lang: 'hmn', target: 'en', starterCid: 'core.i_need', predText: 'kev pab',   expected: 'I need help',           hasUntranslated: false },
+      { lang: 'hmn', target: 'en', starterCid: 'core.i_need', predText: 'hauv ncoo', expected: 'I need pillow',         hasUntranslated: false },
+      { lang: 'hmn', target: 'en', starterCid: 'core.i_want', predText: 'haus dej',  expected: 'I want to drink water', hasUntranslated: false },
+      { lang: 'hmn', target: 'en', starterCid: 'core.i_want', predText: 'zaum',      expected: 'I want to sit up',      hasUntranslated: false },
+      { lang: 'hmn', target: 'en', starterCid: 'core.i_want', predText: 'pw',        expected: 'I want to lie down',    hasUntranslated: false },
     ];
 
-    // Confirm all 10 languages are covered by both starter assertions
+    // Confirm all 11 languages are covered by both starter assertions
     const coveredLangs = new Set(cases.map(c => c.lang));
-    assert.equal(coveredLangs.size, 10);
+    assert.equal(coveredLangs.size, 11);
     for (const { code } of SUPPORTED_LANGUAGES) {
       assert.ok(cases.some(c => c.lang === code && c.starterCid === 'core.i_need'), `Missing core.i_need test for ${code}`);
       assert.ok(cases.some(c => c.lang === code && c.starterCid === 'core.i_want'), `Missing core.i_want test for ${code}`);
