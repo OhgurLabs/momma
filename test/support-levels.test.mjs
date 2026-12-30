@@ -1360,4 +1360,34 @@ describe('Progressive-disclosure translation & inline-filter state transitions',
     assert.equal(h.body.classList.contains('is-filtering'), true);
     assert.deepEqual(h.getRenderedTileLabels(), standardLabels);
   });
+
+  it('prevents modal header squishing, tall translation skyscraper controls, and Fold title truncation', () => {
+    const modalBtnBlock = extractSection(stylesCss, '.modal-header .icon-btn {', '}');
+    assert.match(modalBtnBlock, /flex:\s*0\s+0\s+auto/);
+    assert.match(modalBtnBlock, /white-space:\s*nowrap/);
+    assert.match(modalBtnBlock, /min-height:\s*44px/);
+
+    const dualBlock = extractSection(stylesCss, '.sentence-display.is-dual {', '}');
+    assert.match(dualBlock, /max-height:/);
+    assert.match(dualBlock, /overflow-y:\s*auto/);
+
+    const filterWrapBlock = extractSection(stylesCss, '.inline-filter-wrap {', '}');
+    assert.match(filterWrapBlock, /align-self:\s*center/);
+    assert.match(filterWrapBlock, /max-height:/);
+
+    const actionsBtnBlock = extractSection(stylesCss, '.sentence-actions .action-btn {', '}');
+    assert.match(actionsBtnBlock, /max-height:/);
+
+    const noteBlock = extractSection(stylesCss, '.sentence-untranslated-note {', '}');
+    assert.match(noteBlock, /white-space:\s*normal/);
+    assert.match(noteBlock, /max-width:\s*100%/);
+
+    const foldBlock = extractSection(stylesCss, '@media (max-width: 860px) and (min-width: 601px)', '@media (max-width: 600px)');
+    assert.match(foldBlock, /body\.is-translating\s+\.top-bar\s+\.icon-btn\s+\.btn-label\s*\{\s*display:\s*none;\s*\}/);
+
+    const narrowPhoneBlock = extractSection(stylesCss, '@media (max-width: 440px)', '/* ── Ergonomic Non-Squish Overrides');
+    assert.match(narrowPhoneBlock, /\.top-actions\s+\.icon-btn\s*\{[^}]*min-width:\s*34px;[^}]*min-height:\s*38px/);
+    assert.match(narrowPhoneBlock, /\.top-bar\s+#btn-fullscreen\s*\{[^}]*min-width:\s*34px;[^}]*min-height:\s*38px/);
+    assert.doesNotMatch(narrowPhoneBlock, /\n  \.icon-btn\s*\{/);
+  });
 });

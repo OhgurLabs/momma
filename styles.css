@@ -326,6 +326,8 @@ html:-webkit-full-screen .app-shell {
   flex: 0 0 clamp(148px, 19vw, 220px);
   min-width: 0;
   min-height: 44px;
+  max-height: 82px;
+  align-self: center;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -459,9 +461,12 @@ body.theme-night.is-filtering .inline-letter-input::placeholder {
 .sentence-display.is-dual {
   flex-direction: column;
   align-items: stretch;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 6px;
   padding: 10px 16px;
+  max-height: clamp(118px, 24vh, 176px);
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .sentence-display.is-dual .sentence-text {
@@ -526,7 +531,8 @@ body.theme-night.is-filtering .inline-letter-input::placeholder {
 .sentence-untranslated-note {
   display: inline-flex;
   align-items: center;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  max-width: 100%;
   padding: 2px 9px;
   border-radius: 999px;
   background: var(--urgent-bg);
@@ -535,7 +541,8 @@ body.theme-night.is-filtering .inline-letter-input::placeholder {
   font-size: 12px;
   font-weight: 700;
   line-height: 1.2;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 
 .sentence-untranslated-note[hidden] {
@@ -544,8 +551,13 @@ body.theme-night.is-filtering .inline-letter-input::placeholder {
 
 .sentence-actions {
   display: flex;
+  align-items: center;
   gap: 10px;
   flex: 0 0 auto;
+}
+
+.sentence-actions .action-btn {
+  max-height: 82px;
 }
 
 .action-btn {
@@ -1229,14 +1241,24 @@ body.theme-night .topic-card-icon {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 10px;
   padding: 14px 18px;
   border-bottom: 1px solid var(--border);
 }
 
 .modal-header h2 {
   margin: 0;
+  flex: 1 1 auto;
+  min-width: 0;
   font-size: 20px;
   font-weight: 800;
+}
+
+.modal-header .icon-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  min-height: 44px;
+  padding: 0 12px;
 }
 
 .modal-body {
@@ -1890,6 +1912,8 @@ body.theme-night .topic-card-icon {
   .inline-filter-wrap {
     flex: 0 0 clamp(132px, 36vw, 152px);
     min-height: 44px;
+    max-height: 68px;
+    align-self: center;
     padding: 2px 4px 2px 8px;
     border-radius: 14px;
   }
@@ -2869,7 +2893,7 @@ body.theme-night .word-tile.is-selected {
     gap: 3px;
     flex-shrink: 0;
   }
-  .icon-btn {
+  .top-actions .icon-btn {
     min-width: 34px;
     min-height: 38px;
     padding: 0 4px;
@@ -3021,6 +3045,16 @@ body.has-word-preview .tile-grid:not(.is-topics-hub) {
   }
   .top-bar .icon-btn .btn-label {
     font-size: 13px;
+  }
+  body.is-translating .top-bar .icon-btn .btn-label {
+    display: none;
+  }
+  body.is-translating .brand-group {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  body.is-translating .app-title {
+    flex: 0 0 auto;
   }
   .tile-grid[data-cols-tier="dense"] .word-tile-label {
     font-size: clamp(11.5px, 1.85vw, 14.5px);
