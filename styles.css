@@ -631,6 +631,11 @@ html, body {
   font-weight: 700;
 }
 
+.kbd-input::placeholder {
+  color: var(--tile-text);
+  opacity: .8;
+}
+
 .toast {
   position: fixed;
   bottom: 18px;
