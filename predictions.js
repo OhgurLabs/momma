@@ -6113,6 +6113,9 @@ export function recordLearnedSentence(learnedTransitions, tokens) {
   return next;
 }
 
+export const DEFAULT_TAB_IDS = ['starters', 'statements', 'questions', 'urgent', 'people', 'momma', 'tv', 'replies'];
+export const TOPIC_BOARD_IDS = ['sports', 'food', 'comfort', 'entertainment', 'feelings', 'places'];
+
 export const EN_UI = {
   placeholder: 'Tap any button below…',
   speak: 'Speak', undo: 'Undo', clear: 'Clear',
@@ -6131,6 +6134,13 @@ export const EN_UI = {
     momma: 'Momma',
     tv: 'TV & Fun',
     replies: 'Replies',
+    topics: 'Topics',
+    sports: 'Sports & Games',
+    food: 'Food & Drinks',
+    comfort: 'Comfort & Body',
+    entertainment: 'TV, Music & Room',
+    feelings: 'Feelings & Social',
+    places: 'Time & Places',
   },
   quickEditPeople: 'Quick Edit People',
   addPerson: 'Add',
@@ -6171,14 +6181,20 @@ export function getLocalizedBoards(langCode = 'en', { customBoardWords = {}, cus
   ];
 
   const baseBoards = {
-    starters:   { label: ui.tabs.starters,   items: pack ? pack.starters : CATEGORY_BOARDS.starters.items },
-    statements: { label: ui.tabs.statements, items: pack?.statements     || CATEGORY_BOARDS.statements.items },
-    questions:  { label: ui.tabs.questions,  items: pack?.questions      || CATEGORY_BOARDS.questions.items },
-    urgent:     { label: ui.tabs.urgent,     items: pack ? pack.urgent   : CATEGORY_BOARDS.urgent.items },
-    people:     { label: ui.tabs.people,     items: peopleItems },
-    momma:      { label: ui.tabs.momma,      items: pack?.momma || CATEGORY_BOARDS.momma.items },
-    tv:         { label: ui.tabs.tv,         items: pack ? pack.tv       : CATEGORY_BOARDS.tv.items },
-    replies:    { label: ui.tabs.replies,    items: pack ? pack.replies  : CATEGORY_BOARDS.replies.items },
+    starters:      { label: ui.tabs.starters,      items: pack ? pack.starters : CATEGORY_BOARDS.starters.items },
+    statements:    { label: ui.tabs.statements,    items: pack?.statements     || CATEGORY_BOARDS.statements.items },
+    questions:     { label: ui.tabs.questions,     items: pack?.questions      || CATEGORY_BOARDS.questions.items },
+    urgent:        { label: ui.tabs.urgent,        items: pack ? pack.urgent   : CATEGORY_BOARDS.urgent.items },
+    people:        { label: ui.tabs.people,        items: peopleItems },
+    momma:         { label: ui.tabs.momma,         items: pack?.momma || CATEGORY_BOARDS.momma.items },
+    tv:            { label: ui.tabs.tv,            items: pack ? pack.tv       : CATEGORY_BOARDS.tv.items },
+    replies:       { label: ui.tabs.replies,       items: pack ? pack.replies  : CATEGORY_BOARDS.replies.items },
+    sports:        { label: ui.tabs.sports,        items: pack?.sports        || CATEGORY_BOARDS.sports.items },
+    food:          { label: ui.tabs.food,          items: pack?.food          || CATEGORY_BOARDS.food.items },
+    comfort:       { label: ui.tabs.comfort,       items: pack?.comfort       || CATEGORY_BOARDS.comfort.items },
+    entertainment: { label: ui.tabs.entertainment, items: pack?.entertainment || CATEGORY_BOARDS.entertainment.items },
+    feelings:      { label: ui.tabs.feelings,      items: pack?.feelings      || CATEGORY_BOARDS.feelings.items },
+    places:        { label: ui.tabs.places,        items: pack?.places        || CATEGORY_BOARDS.places.items },
   };
 
   const merged = {};
@@ -6374,8 +6390,8 @@ export function formatLocalizedSentence(tokens, langCode = 'en', options = {}) {
 }
 
 // === Offline Canonical Two-Way Translation Engine (10 x 10 = 90 pairs, zero cloud) ===
-const FORWARD_BOARD_ORDER = ['urgent', 'tv', 'replies', 'statements', 'questions', 'starters', 'people'];
-const REVERSE_BOARD_ORDER = ['people', 'tv', 'replies', 'statements', 'questions', 'starters', 'urgent'];
+const FORWARD_BOARD_ORDER = ['urgent', 'tv', 'replies', 'statements', 'questions', 'starters', 'people', ...TOPIC_BOARD_IDS];
+const REVERSE_BOARD_ORDER = ['people', 'tv', 'replies', 'statements', 'questions', 'starters', 'urgent', ...TOPIC_BOARD_IDS];
 
 function getRawBoardItemsForLang(langCode, boardId) {
   if (langCode === 'en') {
