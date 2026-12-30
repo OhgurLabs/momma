@@ -1834,3 +1834,149 @@ html[dir="rtl"] .qp-name {
 html[dir="rtl"] .page-arrow {
   transform: scaleX(-1);
 }
+
+/* ── Inline Word & Name Finder (v1.1.2) ──────────────── */
+.icon-btn-search[aria-expanded="true"] {
+  background: var(--select-bg);
+  color: var(--select-text);
+  border-color: var(--select-border);
+}
+
+.search-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--surface);
+  border: 2px solid var(--select-border);
+  border-radius: 16px;
+  flex: 0 0 auto;
+}
+.search-bar[hidden] {
+  display: none !important;
+}
+
+.search-input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 12px;
+  font-size: 18px;
+  font-weight: 700;
+  border-radius: 12px;
+  border: 2px solid var(--tile-border);
+  background: var(--tile-bg);
+  color: var(--tile-text);
+  outline: none;
+}
+.search-input:focus {
+  border-color: var(--focus);
+}
+.search-input::placeholder {
+  color: #6B5D5F;
+  font-weight: 600;
+}
+body.theme-night .search-input::placeholder {
+  color: var(--text-muted);
+}
+
+.search-ctrl-btn {
+  flex: 0 0 auto;
+  min-height: 44px;
+  min-width: 46px;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 2px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.search-ctrl-btn:active {
+  transform: scale(0.96);
+}
+.search-done-btn {
+  background: var(--clear-bg);
+  color: var(--clear-text);
+  border-color: var(--clear-border);
+}
+
+.search-letter-strip {
+  display: grid;
+  grid-template-columns: repeat(13, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.search-letter-btn {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding: 0;
+  border-radius: 10px;
+  border: 1.5px solid var(--tile-border);
+  border-bottom: 3px solid var(--tile-edge);
+  background: var(--tile-bg);
+  color: var(--tile-text);
+  font-size: 17px;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.search-letter-btn:active {
+  transform: scale(0.94);
+  background: var(--tile-bg-press);
+}
+
+@media (max-width: 600px) {
+  .search-bar {
+    padding: 6px 8px;
+    gap: 6px;
+  }
+  .search-input {
+    min-height: 40px;
+    font-size: 16px;
+    padding: 6px 10px;
+  }
+  .search-ctrl-btn {
+    min-height: 40px;
+    min-width: 42px;
+    font-size: 14px;
+    padding: 0 10px;
+  }
+  .search-letter-strip {
+    grid-template-columns: repeat(9, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .search-letter-btn {
+    min-width: 0;
+    min-height: 34px;
+    font-size: 15px;
+  }
+}
+
+@media (max-width: 440px) {
+  .top-bar {
+    gap: 6px;
+  }
+  .app-title {
+    font-size: 16px;
+  }
+  .top-actions {
+    gap: 4px;
+  }
+  .icon-btn {
+    min-width: 38px;
+    min-height: 40px;
+    padding: 0 6px;
+  }
+}

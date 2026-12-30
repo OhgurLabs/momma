@@ -24,6 +24,10 @@
         </button>
       </div>
       <div class="top-actions">
+        <button type="button" class="icon-btn icon-btn-search" id="btn-search" aria-label="Find a word or name" aria-expanded="false">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <span class="btn-label" id="lbl-find">Find</span>
+        </button>
         <button type="button" class="icon-btn" id="btn-history" aria-label="Recent sentences">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
           <span class="btn-label" id="lbl-recent">Recent</span>
@@ -77,6 +81,15 @@
         <span id="lbl-quick-edit-people">Quick Edit People</span>
       </button>
     </nav>
+
+    <section class="search-bar" id="search-bar" aria-label="Find a word or name" hidden>
+      <div class="search-input-row">
+        <input type="search" id="word-search-input" class="search-input" placeholder="Type 1–2 letters (e.g. R → Rachel, Re → Rebecca)…" autocomplete="off" autocorrect="off" spellcheck="false" />
+        <button type="button" class="search-ctrl-btn" id="btn-search-back" aria-label="Delete one letter">⌫</button>
+        <button type="button" class="search-ctrl-btn search-done-btn" id="btn-search-close" aria-label="Close finder">✕ Done</button>
+      </div>
+      <div class="search-letter-strip" id="search-letters" aria-label="Quick letter buttons"></div>
+    </section>
 
     <main class="tile-grid" id="tile-grid" aria-label="Word choices"></main>
 

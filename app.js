@@ -24,6 +24,7 @@ import {
   getNeuralVoicesForLang,
   getDefaultNeuralVoice,
 } from './tts-neural.js';
+import { searchVocabulary } from './search-vocab.js';
 
 const STORAGE_KEY = 'momma-voice-state-v2';
 
@@ -178,6 +179,8 @@ let prefs = loadPrefs();
 let tokenObjects = [];
 let activeTab = 'starters';
 let currentPage = 1;
+let searchOpen = false;
+let searchQuery = '';
 let allVoices = [];
 let lastTapKey = '';
 let lastTapAt = 0;
@@ -259,6 +262,12 @@ const elBtnNextPage = document.getElementById('btn-next-page');
 const elLblPrevPage = document.getElementById('lbl-prev-page');
 const elLblNextPage = document.getElementById('lbl-next-page');
 const elPageIndicator = document.getElementById('page-indicator');
+const elBtnSearch = document.getElementById('btn-search');
+const elSearchBar = document.getElementById('search-bar');
+const elSearchInput = document.getElementById('word-search-input');
+const elBtnSearchBack = document.getElementById('btn-search-back');
+const elBtnSearchClose = document.getElementById('btn-search-close');
+const elSearchLetters = document.getElementById('search-letters');
 const elBtnQuickEditPeople = document.getElementById('btn-quick-edit-people');
 const elToast = document.getElementById('toast');
 
@@ -716,6 +725,13 @@ function renderTabs() {
     btn.setAttribute('aria-selected', String(activeTab === t.id));
     btn.textContent = t.label;
     btn.addEventListener('click', () => {
+      if (searchOpen) {
+        searchOpen = false;
+        searchQuery = '';
+        if (elSearchBar) elSearchBar.hidden = true;
+        if (elBtnSearch) elBtnSearch.setAttribute('aria-expanded', 'false');
+        if (elSearchInput) elSearchInput.value = '';
+      }
       activeTab = t.id;
       resetToFirstPage();
       renderAll();
@@ -725,13 +741,27 @@ function renderTabs() {
 }
 
 function getCurrentTiles() {
+  if (searchOpen) {
+    const boards = getLocalizedBoards(prefs.lang, {
+      customBoardWords: prefs.customBoardWords,
+      peopleList: prefs.peopleList,
+    });
+    return searchVocabulary(searchQuery, {
+      peopleList: prefs.peopleList,
+      customBoardWords: prefs.customBoardWords,
+      boards,
+      limit: 48,
+    });
+  }
   const boards = getLocalizedBoards(prefs.lang, {
     customBoardWords: prefs.customBoardWords,
     peopleList: prefs.peopleList,
   });
   const TOTAL_LIMIT = 24;
   const tokens = getTokenTexts();
-  if (activeTab === 'next' && tokens.length > 0) {
+  if (searchOpen) {
+    elModeBadge.textContent = searchQuery.trim() ? `Find: "${searchQuery.trim()}"` : 'Find Word or Name';
+  } else if (activeTab === 'next' && tokens.length > 0) {
     return getLocalizedPredictions(tokens, {
       lang: prefs.lang,
       limit: TOTAL_LIMIT,
@@ -785,7 +815,9 @@ function renderTiles() {
   }
 
   const tokens = getTokenTexts();
-  if (activeTab === 'next' && tokens.length > 0) {
+  if (searchOpen) {
+    elModeBadge.textContent = searchQuery.trim() ? `Find: "${searchQuery.trim()}"` : 'Find Word or Name';
+  } else if (activeTab === 'next' && tokens.length > 0) {
     const contextLabel = getPredictionContextLabel(tokens, {
       lang: prefs.lang,
       customRules: prefs.customRules,
@@ -829,6 +861,7 @@ function renderAll() {
 
 // ── Core Interactions ──────────────────────────────────
 function handleTileTap(item, opts = {}) {
+  if (item.insertText) item = { ...item, text: item.insertText, speakText: item.insertText };
   const displayOrSpoken = String(item.speakText || item.text || '').trim();
   if (!displayOrSpoken) return;
 
@@ -848,6 +881,13 @@ function handleTileTap(item, opts = {}) {
   }
 
   tokenObjects.push(buildTokenObject(item, opts));
+  if (typeof searchOpen !== 'undefined' && searchOpen) {
+    searchOpen = false;
+    searchQuery = '';
+    if (typeof elSearchBar !== 'undefined' && elSearchBar) elSearchBar.hidden = true;
+    if (typeof elBtnSearch !== 'undefined' && elBtnSearch) elBtnSearch.setAttribute('aria-expanded', 'false');
+    if (typeof elSearchInput !== 'undefined' && elSearchInput) elSearchInput.value = '';
+  }
   activeTab = 'next';
   resetToFirstPage();
   if (prefs.speakOnTap) {
@@ -1550,6 +1590,74 @@ elBtnTheme.addEventListener('click', () => {
 document.getElementById('btn-history').addEventListener('click', () => {
   renderHistoryModal();
   openModal('modal-history');
+});
+
+
+// ── Inline Word & Name Finder Wiring ───────────────────
+function setSearchOpen(open, focusInput = true) {
+  searchOpen = Boolean(open);
+  if (elSearchBar) elSearchBar.hidden = !searchOpen;
+  if (elBtnSearch) elBtnSearch.setAttribute('aria-expanded', searchOpen ? 'true' : 'false');
+  if (!searchOpen) {
+    searchQuery = '';
+    if (elSearchInput) elSearchInput.value = '';
+  }
+  resetToFirstPage();
+  renderAll();
+  if (searchOpen && focusInput && elSearchInput && !isPhoneViewport()) {
+    setTimeout(() => { try { elSearchInput.focus(); } catch {} }, 40);
+  }
+}
+
+if (elSearchLetters) {
+  elSearchLetters.innerHTML = '';
+  for (const ch of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'search-letter-btn';
+    b.textContent = ch;
+    b.setAttribute('aria-label', `Letter ${ch}`);
+    b.addEventListener('click', () => {
+      const nextChar = searchQuery.length === 0 ? ch : ch.toLowerCase();
+      searchQuery += nextChar;
+      if (elSearchInput) elSearchInput.value = searchQuery;
+      resetToFirstPage();
+      renderTiles();
+    });
+    elSearchLetters.appendChild(b);
+  }
+}
+
+elBtnSearch?.addEventListener('click', () => {
+  setSearchOpen(!searchOpen, true);
+});
+
+elSearchInput?.addEventListener('input', () => {
+  searchQuery = elSearchInput.value || '';
+  resetToFirstPage();
+  renderTiles();
+});
+
+elSearchInput?.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    setSearchOpen(false, false);
+  } else if (e.key === 'Enter') {
+    e.preventDefault();
+    const first = getCurrentTiles()[0];
+    if (first) handleTileTap(first);
+  }
+});
+
+elBtnSearchBack?.addEventListener('click', () => {
+  if (!searchQuery) return;
+  searchQuery = searchQuery.slice(0, -1);
+  if (elSearchInput) elSearchInput.value = searchQuery;
+  resetToFirstPage();
+  renderTiles();
+});
+
+elBtnSearchClose?.addEventListener('click', () => {
+  setSearchOpen(false, false);
 });
 
 document.getElementById('btn-keyboard').addEventListener('click', () => {

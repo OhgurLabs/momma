@@ -1,5 +1,15 @@
 # Release Notes — Momma’s Voice
 
+## v1.1.2 (2026-12-30)
+
+### What’s New
+- **Inline Word & Name Finder (`🔍` in Top Bar):** Tap `🔍` at any point mid-sentence to find a word or specific name without losing the sentence you are building.
+- **Big Touch-Friendly A–Z Quick-Letter Grid:** All 26 letters are immediately visible in a zero-scroll tactile grid (or tap the search box to type with the phone keyboard). Tapping `R` narrows to `Rachel / Rebecca / Randy…`; tapping `E` refines `Re` straight to `Rebecca`.
+- **400+ First Names & 600+ Everyday Words Built In (100% Offline):** Includes common A–Z first names, family/caregiver contacts, hospital/home/email/sports words, plus a 1-tap `Use "<typed>"` tile for any custom or hyper-specific name.
+- **Search & Email Chains:** Added natural multi-step prediction chains for `I → want → to → search → my email → for`, `Can → you → check my email → for`, `find`, and `look up`.
+
+---
+
 ## v1.1.1 (2026-12-30)
 
 ### Fixed (All v1.1.0 Multilingual Known Issues Resolved)

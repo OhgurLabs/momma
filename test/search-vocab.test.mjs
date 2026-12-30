@@ -1,0 +1,50 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { searchVocabulary, COMMON_FIRST_NAMES, COMMON_WORDS, isKnownFirstName } from '../search-vocab.js';
+import { getPredictions, formatSentence } from '../predictions.js';
+
+describe('Offline Word & Name Finder (search-vocab.js)', () => {
+  it('covers all 26 letters A-Z in COMMON_FIRST_NAMES with Rachel, Rebecca, Randy', () => {
+    const letters = new Set(COMMON_FIRST_NAMES.map(n => n[0].toUpperCase()));
+    assert.equal(letters.size, 26);
+    assert.ok(isKnownFirstName('Rachel'));
+    assert.ok(isKnownFirstName('Rebecca'));
+    assert.ok(isKnownFirstName('Randy'));
+  });
+
+  it('filters R -> Rachel/Rebecca/Randy and refines Re -> Rebecca cleanly', () => {
+    const rHits = searchVocabulary('R', { peopleList: ['Dad', 'Mom', 'Brett'], limit: 48 }).map(x => x.text);
+    assert.ok(rHits.includes('Rachel'), 'R should match Rachel');
+    assert.ok(rHits.includes('Rebecca'), 'R should match Rebecca');
+    assert.ok(rHits.includes('Randy'), 'R should match Randy');
+
+    const reHits = searchVocabulary('Re', { peopleList: ['Dad', 'Mom', 'Brett'], limit: 48 }).map(x => x.text);
+    assert.ok(reHits.includes('Rebecca'), 'Re should match Rebecca');
+    assert.ok(!reHits.includes('Randy'), 'Re should filter out Randy');
+    assert.ok(!reHits.includes('Rachel'), 'Re should filter out Rachel');
+  });
+
+  it('prioritizes editable People list and provides 1-tap Use "<typed>" fallback for hyper-specific names', () => {
+    const bHits = searchVocabulary('Br', { peopleList: ['Dad', 'Brett', 'Cindy'], limit: 24 }).map(x => x.text);
+    assert.equal(bHits[0], 'Brett');
+
+    const rare = searchVocabulary('Kowalski', { peopleList: ['Dad', 'Brett'], limit: 24 });
+    assert.equal(rare[0].text, 'Use "Kowalski"');
+    assert.equal(rare[0].insertText, 'Kowalski');
+  });
+
+  it('supports natural email/search chains in predictions.js', () => {
+    const afterWantTo = getPredictions(['I', 'want', 'to']).map(x => x.text);
+    assert.ok(afterWantTo.includes('search') || afterWantTo.includes('check my email'));
+
+    const afterSearch = getPredictions(['I', 'want', 'to', 'search']).map(x => x.text);
+    assert.ok(afterSearch.includes('my email'));
+    assert.ok(afterSearch.includes('for'));
+
+    const afterEmail = getPredictions(['I', 'want', 'to', 'search', 'my email']).map(x => x.text);
+    assert.ok(afterEmail.includes('for'));
+
+    const sentence = formatSentence(['I', 'want', 'to', 'search', 'my email', 'for', 'Rebecca']);
+    assert.equal(sentence, 'I want to search my email for Rebecca');
+  });
+});
