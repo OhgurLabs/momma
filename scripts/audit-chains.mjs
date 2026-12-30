@@ -1,9 +1,13 @@
 #!/usr/bin/env node
-// Momma Voice — Deterministic 4-to-5 Word Chain Generator & Linguistic Anomaly Gate
-// Run fast deterministic audit: node scripts/audit-chains.mjs --no-browser
+// Momma Voice — Reproducible 4-to-5 Word Chain Generator, Linguistic Anomaly Gate & Visual Browser Audit
+// Full run (default --visual): node scripts/audit-chains.mjs
+// Fast deterministic run:      node scripts/audit-chains.mjs --no-browser
 // Reusable exports are imported directly by test/predictions.test.mjs.
 
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -20,7 +24,46 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..');
 const REPORT_DIR = path.join(ROOT_DIR, 'audit-reports', 'latest');
+const SCREENSHOTS_DIR = path.join(REPORT_DIR, 'screenshots');
 const CHAINS_JSON_PATH = path.join(REPORT_DIR, 'chains.json');
+const REPORT_JSON_PATH = path.join(REPORT_DIR, 'report.json');
+const REPORT_HTML_PATH = path.join(REPORT_DIR, 'report.html');
+
+export const VISUAL_VIEWPORTS = [
+  { name: 'desktop', label: 'Desktop (1104×840)', width: 1104, height: 840, deviceScaleFactor: 1, mobile: false },
+  { name: 'mobile', label: 'Mobile (390×690)', width: 390, height: 690, deviceScaleFactor: 2, mobile: true },
+];
+
+export const VISUAL_AUDIT_CHAINS = [
+  // All 11 target adult chains across Home, Statements, Questions, Momma
+  { id: 'you_are_going_to_be_okay', category: 'target_adult', board: 'starters', steps: ['You', 'are', 'going to', 'be', 'okay'], captureSteps: [2], label: 'You → are → going to → be → okay' },
+  { id: 'you_are_the_best', category: 'target_adult', board: 'starters', steps: ['You', 'are', 'the best', 'thank you'], captureSteps: [], label: 'You → are → the best → thank you' },
+  { id: 'i_want_to_call_dad_tonight', category: 'target_adult', board: 'statements', steps: ['I', 'want', 'to', 'call', 'Dad', 'tonight'], captureSteps: [], label: 'I → want → to → call → Dad → tonight' },
+  { id: 'when_will_i_go_home', category: 'target_adult', board: 'questions', steps: ['When', 'will', 'I', 'go home', 'from here'], captureSteps: [3], label: 'When → will → I → go home → from here' },
+  { id: 'when_will_the_doctor_come_back', category: 'target_adult', board: 'questions', steps: ['When', 'will', 'the', 'doctor', 'come back'], captureSteps: [], label: 'When → will → the → doctor → come back' },
+  { id: 'can_you_help_me_sit_up', category: 'target_adult', board: 'questions', steps: ['Can', 'you', 'help', 'me', 'sit up', 'please'], captureSteps: [4], label: 'Can → you → help → me → sit up → please' },
+  { id: 'we_are_waiting_for_doctor', category: 'target_adult', board: 'statements', steps: ['We', 'are', 'waiting', 'for', 'the doctor'], captureSteps: [2], label: 'We → are → waiting → for → the doctor' },
+  { id: 'please_tell_dad_i_love_him', category: 'target_adult', board: 'statements', steps: ['Please', 'tell', 'Dad', 'I', 'love him'], captureSteps: [], label: 'Please → tell → Dad → I → love him' },
+  { id: 'check_on_dad_tonight_please', category: 'target_adult', board: 'momma', steps: ['Check on', 'Dad', 'tonight', 'please'], captureSteps: [], label: 'Check on → Dad → tonight → please' },
+  { id: 'what_did_the_doctor_say', category: 'target_adult', board: 'questions', steps: ['What', 'did', 'the', 'doctor', 'say'], captureSteps: [4], label: 'What → did → the → doctor → say' },
+  { id: 'she_is_coming_back_soon', category: 'target_adult', board: 'statements', steps: ['She', 'is', 'coming', 'back', 'soon'], captureSteps: [], label: 'She → is → coming → back → soon' },
+  // Object-pronoun guard & cross-tab chain
+  { id: 'i_want_to_tell_you_something', category: 'object_pronoun', board: 'statements', steps: ['I', 'want', 'to', 'tell', 'you', 'something'], captureSteps: [5], label: 'I → want → to → tell → you → something' },
+  // Declarative Subject + Copula / Modal / Have chains
+  { id: 'they_are_coming_back_soon', category: 'declarative_subj_aux', board: 'statements', steps: ['They', 'are', 'coming', 'back', 'soon'], captureSteps: [2], label: 'They → are → coming → back → soon' },
+  { id: 'i_am_tired_right_now', category: 'declarative_subj_aux', board: 'statements', steps: ['I', 'am', 'tired', 'right now'], captureSteps: [2], label: 'I → am → tired → right now' },
+  { id: 'he_is_coming_back_soon', category: 'declarative_subj_aux', board: 'statements', steps: ['He', 'is', 'coming', 'back', 'soon'], captureSteps: [], label: 'He → is → coming → back → soon' },
+  { id: 'you_can_help_me_right_now', category: 'declarative_subj_aux', board: 'starters', steps: ['You', 'can', 'help me', 'right now'], captureSteps: [2], label: 'You → can → help me → right now' },
+  { id: 'you_should_call_dad_tonight', category: 'declarative_subj_aux', board: 'starters', steps: ['You', 'should', 'call', 'Dad', 'tonight'], captureSteps: [], label: 'You → should → call → Dad → tonight' },
+  { id: 'i_have_a_question_for_doctor', category: 'declarative_subj_aux', board: 'statements', steps: ['I', 'have', 'a question', 'for the doctor'], captureSteps: [], label: 'I → have → a question → for the doctor' },
+  { id: 'i_need_to_use_restroom', category: 'board_starter', board: 'statements', steps: ['I', 'need', 'to', 'use restroom', 'right now'], captureSteps: [], label: 'I → need → to → use restroom → right now' },
+  // Momma, Urgent, People, TV & Fun coverage
+  { id: 'momma_go_to_restroom', category: 'board_momma', board: 'momma', steps: ['Go', 'to restroom', 'please', 'get the nurse'], captureSteps: [], label: 'Go → to restroom → please → get the nurse' },
+  { id: 'urgent_i_am_in_pain', category: 'board_urgent', board: 'urgent', steps: ['I am in pain', 'in my head', 'right now'], captureSteps: [], label: 'I am in pain → in my head → right now' },
+  { id: 'urgent_i_need_water', category: 'board_urgent', board: 'urgent', steps: ['I need water', 'with ice', 'please'], captureSteps: [], label: 'I need water → with ice → please' },
+  { id: 'people_dad_is_coming_back', category: 'board_people', board: 'people', steps: ['Dad', 'is coming', 'back', 'soon'], captureSteps: [], label: 'Dad → is coming → back → soon' },
+  { id: 'tv_watch_the_game_tonight', category: 'board_tv', board: 'tv', steps: ['Watch', 'the game', 'tonight', 'now'], captureSteps: [], label: 'Watch → the game → tonight → now' },
+];
 
 export const ENGLISH_AUDIT_BOARDS = [
   'starters',
@@ -598,6 +641,1121 @@ export function auditChainAnomalies(auditResult, options = {}) {
   return anomalies;
 }
 
+// ── Step C: Real Headless Chromium Visual Chain Harness (Zero External Deps) ──
+
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
+  '.wasm': 'application/wasm',
+};
+
+function findChromiumBinary() {
+  const envPath = process.env.CHROME_PATH;
+  if (envPath && fs.existsSync(envPath)) return envPath;
+
+  const pwBase = path.join(os.homedir(), '.cache', 'ms-playwright');
+  if (fs.existsSync(pwBase)) {
+    try {
+      const entries = fs.readdirSync(pwBase).sort().reverse();
+      for (const entry of entries) {
+        if (!entry.startsWith('chromium-')) continue;
+        const dir = path.join(pwBase, entry);
+        for (const sub of fs.readdirSync(dir)) {
+          if (!sub.startsWith('chrome-linux')) continue;
+          const candidate = path.join(dir, sub, 'chrome');
+          if (fs.existsSync(candidate)) return candidate;
+        }
+      }
+      for (const entry of entries) {
+        if (!entry.startsWith('chromium_headless_shell-')) continue;
+        const dir = path.join(pwBase, entry);
+        for (const sub of fs.readdirSync(dir)) {
+          if (!sub.startsWith('chrome-headless-shell-linux')) continue;
+          const candidate = path.join(dir, sub, 'chrome-headless-shell');
+          if (fs.existsSync(candidate)) return candidate;
+        }
+      }
+    } catch {
+      // ignore unreadable cache directory
+    }
+  }
+
+  const pathDirs = (process.env.PATH || '').split(path.delimiter).filter(Boolean);
+  for (const name of ['chromium-browser', 'chromium', 'google-chrome']) {
+    for (const dir of pathDirs) {
+      const candidate = path.join(dir, name);
+      try {
+        if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) return candidate;
+      } catch {
+        // continue
+      }
+    }
+  }
+  throw new Error('Could not find Chromium/Chrome binary. Set CHROME_PATH or install chromium-browser.');
+}
+
+function startStaticServer(rootDir) {
+  const resolvedRoot = path.resolve(rootDir);
+  const server = http.createServer((req, res) => {
+    const reqUrl = new URL(req.url || '/', 'http://127.0.0.1');
+    let relPath = decodeURIComponent(reqUrl.pathname);
+    if (relPath === '/favicon.ico') {
+      res.writeHead(204);
+      res.end();
+      return;
+    }
+    if (relPath === '/') relPath = '/index.html';
+    const filePath = path.resolve(resolvedRoot, '.' + relPath);
+    if (!filePath.startsWith(resolvedRoot + path.sep) && filePath !== resolvedRoot) {
+      res.writeHead(403, { 'Content-Type': 'text/plain' });
+      res.end('Forbidden');
+      return;
+    }
+    fs.readFile(filePath, (err, data) => {
+      if (err) {
+        res.writeHead(404, { 'Content-Type': 'text/plain' });
+        res.end('Not found');
+        return;
+      }
+      const ext = path.extname(filePath).toLowerCase();
+      res.writeHead(200, {
+        'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+        'Cache-Control': 'no-store',
+      });
+      res.end(data);
+    });
+  });
+
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const addr = server.address();
+      resolve({
+        url: `http://127.0.0.1:${addr.port}/`,
+        close: () => new Promise(res => server.close(() => res())),
+      });
+    });
+  });
+}
+
+function waitForDevToolsEndpoint(proc, timeoutMs = 15000) {
+  return new Promise((resolve, reject) => {
+    let buffer = '';
+    const timer = setTimeout(() => {
+      reject(new Error(`Timed out waiting for Chromium DevTools endpoint. stderr:\n${buffer}`));
+    }, timeoutMs);
+
+    const onData = (chunk) => {
+      buffer += chunk.toString('utf8');
+      const match = buffer.match(/DevTools listening on (ws:\/\/[^\s]+)/);
+      if (match) {
+        clearTimeout(timer);
+        proc.stderr.off('data', onData);
+        resolve(match[1]);
+      }
+    };
+    const onExit = (code, signal) => {
+      clearTimeout(timer);
+      reject(new Error(`Chromium exited early (code=${code}, signal=${signal}). stderr:\n${buffer}`));
+    };
+    proc.stderr.on('data', onData);
+    proc.once('exit', onExit);
+    proc.once('spawn', () => {
+      // keep exit listener until match resolves
+    });
+    const origResolve = resolve;
+    resolve = (val) => {
+      proc.off('exit', onExit);
+      origResolve(val);
+    };
+  });
+}
+
+function createCdpClient(wsUrl) {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(wsUrl);
+    let nextId = 1;
+    const pending = new Map();
+    const listeners = new Map();
+    let closed = false;
+
+    const cleanup = (err) => {
+      if (closed) return;
+      closed = true;
+      for (const [, p] of pending) {
+        clearTimeout(p.timer);
+        p.reject(err || new Error('CDP WebSocket closed'));
+      }
+      pending.clear();
+    };
+
+    ws.addEventListener('open', () => {
+      resolve({
+        send(method, params = {}, timeoutMs = 15000) {
+          if (closed) return Promise.reject(new Error(`CDP closed before ${method}`));
+          const id = nextId++;
+          return new Promise((res, rej) => {
+            const timer = setTimeout(() => {
+              pending.delete(id);
+              rej(new Error(`CDP timeout on ${method}`));
+            }, timeoutMs);
+            pending.set(id, { resolve: res, reject: rej, timer });
+            ws.send(JSON.stringify({ id, method, params }));
+          });
+        },
+        on(eventName, handler) {
+          if (!listeners.has(eventName)) listeners.set(eventName, new Set());
+          listeners.get(eventName).add(handler);
+        },
+        off(eventName, handler) {
+          listeners.get(eventName)?.delete(handler);
+        },
+        close() {
+          if (closed) return;
+          cleanup(new Error('CDP client closed'));
+          try { ws.close(); } catch {}
+        },
+      });
+    });
+
+    ws.addEventListener('message', (event) => {
+      let msg;
+      try {
+        msg = JSON.parse(String(event.data));
+      } catch {
+        return;
+      }
+      if (typeof msg.id === 'number') {
+        const entry = pending.get(msg.id);
+        if (!entry) return;
+        pending.delete(msg.id);
+        clearTimeout(entry.timer);
+        if (msg.error) entry.reject(new Error(`CDP ${msg.error.code}: ${msg.error.message}`));
+        else entry.resolve(msg.result);
+      } else if (msg.method) {
+        const handlers = listeners.get(msg.method);
+        if (handlers) {
+          for (const h of handlers) {
+            try { h(msg.params); } catch {}
+          }
+        }
+      }
+    });
+
+    ws.addEventListener('error', (err) => {
+      if (!closed && pending.size === 0) reject(new Error(`CDP WebSocket error: ${err?.message || err}`));
+      cleanup(new Error('CDP WebSocket error'));
+    });
+
+    ws.addEventListener('close', () => cleanup(new Error('CDP WebSocket closed')));
+  });
+}
+
+async function launchChromium(chromePath) {
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'momma-voice-audit-'));
+  const isHeadlessShell = path.basename(chromePath).includes('headless-shell');
+  const args = [
+    ...(isHeadlessShell ? [] : ['--headless=new']),
+    '--disable-gpu',
+    '--no-sandbox',
+    '--disable-setuid-sandbox',
+    '--disable-dev-shm-usage',
+    '--disable-extensions',
+    '--disable-background-networking',
+    '--disable-sync',
+    '--disable-default-apps',
+    '--mute-audio',
+    '--no-first-run',
+    '--no-default-browser-check',
+    '--remote-debugging-port=0',
+    `--user-data-dir=${userDataDir}`,
+    'about:blank',
+  ];
+
+  const proc = spawn(chromePath, args, { stdio: ['ignore', 'ignore', 'pipe'] });
+  const close = async () => {
+    try {
+      if (proc.exitCode === null && !proc.killed) {
+        proc.kill('SIGTERM');
+        await new Promise((res) => {
+          const t = setTimeout(() => {
+            try { proc.kill('SIGKILL'); } catch {}
+            res();
+          }, 2000);
+          proc.once('exit', () => {
+            clearTimeout(t);
+            res();
+          });
+        });
+      }
+    } catch {}
+    try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch {}
+  };
+
+  try {
+    const browserWsUrl = await waitForDevToolsEndpoint(proc);
+    const httpPort = new URL(browserWsUrl).port;
+    let targetWsUrl = '';
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const resp = await fetch(`http://127.0.0.1:${httpPort}/json/list`);
+      const targets = await resp.json();
+      const pageTarget = targets.find(t => t.type === 'page' && t.webSocketDebuggerUrl);
+      if (pageTarget) {
+        targetWsUrl = pageTarget.webSocketDebuggerUrl;
+        break;
+      }
+      await new Promise(r => setTimeout(r, 100));
+    }
+    if (!targetWsUrl) throw new Error('Could not find Chromium page target WebSocket URL');
+    const cdp = await createCdpClient(targetWsUrl);
+    return {
+      cdp,
+      async shutdown() {
+        cdp.close();
+        await close();
+      },
+    };
+  } catch (err) {
+    await close();
+    throw err;
+  }
+}
+
+async function evalJson(cdp, expression) {
+  const result = await cdp.send('Runtime.evaluate', {
+    expression,
+    returnByValue: true,
+    awaitPromise: true,
+  });
+  if (result.exceptionDetails) {
+    const msg = result.exceptionDetails.exception?.description || result.exceptionDetails.text || 'Evaluation failed';
+    throw new Error(`Browser eval error: ${msg}`);
+  }
+  return result.result?.value;
+}
+
+async function captureScreenshot(cdp, filePath) {
+  const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' });
+  fs.writeFileSync(filePath, Buffer.from(data, 'base64'));
+}
+
+async function waitForAppReady(cdp, timeoutMs = 10000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const ready = await evalJson(cdp, `Boolean(document.querySelector('#tile-grid .word-tile') && document.querySelector('#category-tabs .tab-btn'))`);
+    if (ready) return;
+    await new Promise(r => setTimeout(r, 60));
+  }
+  throw new Error('Timed out waiting for Momma Voice UI to render tiles');
+}
+
+async function clickBoardTab(cdp, boardId) {
+  const boardLabel = CATEGORY_BOARDS[boardId]?.label;
+  if (!boardLabel) throw new Error(`Unknown board id: ${boardId}`);
+  const clicked = await evalJson(cdp, `(() => {
+    const target = ${JSON.stringify(boardLabel.toLowerCase())};
+    const tabs = [...document.querySelectorAll('#category-tabs .tab-btn')];
+    const btn = tabs.find(b => b.textContent.trim().toLowerCase() === target);
+    if (!btn) return false;
+    btn.scrollIntoView({ block: 'nearest', inline: 'center' });
+    btn.click();
+    return true;
+  })()`);
+  if (!clicked) throw new Error(`Tab button not found for board "${boardId}" (${boardLabel})`);
+}
+
+async function clickTileWithPaging(cdp, label) {
+  const normTarget = normalizeKey(label);
+  const tryClickOnCurrentPage = async () => evalJson(cdp, `(() => {
+    const target = ${JSON.stringify(normTarget)};
+    const tiles = [...document.querySelectorAll('#tile-grid .word-tile')];
+    const btn = tiles.find(el => (el.querySelector('.word-tile-label')?.textContent || '').trim().toLowerCase().replace(/\\s+/g, ' ') === target);
+    if (!btn) return null;
+    const rect = btn.getBoundingClientRect();
+    btn.click();
+    return { text: (btn.querySelector('.word-tile-label')?.textContent || '').trim(), width: rect.width, height: rect.height };
+  })()`);
+
+  let hit = await tryClickOnCurrentPage();
+  if (hit) return { ...hit, via: 'page1' };
+
+  // Paginate forward through remaining pages of the current tab
+  for (let p = 0; p < 6; p++) {
+    const advanced = await evalJson(cdp, `(() => {
+      const bar = document.getElementById('pagination-bar');
+      const next = document.getElementById('btn-next-page');
+      if (!bar || bar.hidden || !next || next.disabled) return false;
+      next.click();
+      return true;
+    })()`);
+    if (!advanced) break;
+    hit = await tryClickOnCurrentPage();
+    if (hit) return { ...hit, via: `page${p + 2}` };
+  }
+  return null;
+}
+
+async function clickTileAcrossApp(cdp, label, preferredBoardId, stepIndex) {
+  if (stepIndex === 0) {
+    await clickBoardTab(cdp, preferredBoardId);
+    const hit = await clickTileWithPaging(cdp, label);
+    if (hit) return { ...hit, via: `${preferredBoardId}:${hit.via}` };
+  } else {
+    const hit = await clickTileWithPaging(cdp, label);
+    if (hit) return { ...hit, via: `next:${hit.via}` };
+  }
+
+  // Fallback: real tab switch across English boards (e.g. I -> want -> to -> tell -> you)
+  for (const boardId of ENGLISH_AUDIT_BOARDS) {
+    const board = CATEGORY_BOARDS[boardId];
+    if (!board?.items?.some(it => normalizeKey(it.text) === normalizeKey(label))) continue;
+    await clickBoardTab(cdp, boardId);
+    const hit = await clickTileWithPaging(cdp, label);
+    if (hit) return { ...hit, via: `tab:${boardId}:${hit.via}` };
+  }
+  return null;
+}
+
+async function inspectCurrentDomState(cdp) {
+  return evalJson(cdp, `(() => {
+    const shell = document.querySelector('.app-shell');
+    const grid = document.getElementById('tile-grid');
+    const pagination = document.getElementById('pagination-bar');
+    const modeBadge = document.getElementById('mode-badge');
+    const sentenceContent = document.getElementById('sentence-content');
+    const activeTabBtn = document.querySelector('#category-tabs .tab-btn.is-active');
+    const pageIndicator = document.getElementById('page-indicator');
+
+    const innerW = window.innerWidth;
+    const innerH = window.innerHeight;
+    const overflowX = Math.max(
+      0,
+      document.documentElement.scrollWidth - innerW,
+      shell ? shell.scrollWidth - shell.clientWidth : 0
+    );
+
+    const gridRect = grid ? grid.getBoundingClientRect() : null;
+    const tiles = [...document.querySelectorAll('#tile-grid .word-tile')];
+    let clippedBottom = 0;
+    const clippedDetails = [];
+
+    if (shell && shell.scrollHeight - innerH > 1.5) {
+      clippedBottom += 1;
+      clippedDetails.push({ target: '.app-shell', delta: Number((shell.scrollHeight - innerH).toFixed(2)) });
+    }
+    if (pagination && !pagination.hidden) {
+      const pRect = pagination.getBoundingClientRect();
+      if (pRect.bottom - innerH > 1.5) {
+        clippedBottom += 1;
+        clippedDetails.push({ target: '#pagination-bar', delta: Number((pRect.bottom - innerH).toFixed(2)) });
+      }
+    }
+
+    const midWordBreaks = [];
+    const offeredTiles = [];
+    let emptyLabels = 0;
+    const seenNorms = new Map();
+    const duplicateTiles = [];
+
+    for (const tile of tiles) {
+      const rect = tile.getBoundingClientRect();
+      const labelEl = tile.querySelector('.word-tile-label');
+      const text = (labelEl?.textContent || '').trim();
+      const role = tile.dataset.role || 'next';
+      offeredTiles.push({ text, role });
+
+      if (!text) {
+        emptyLabels += 1;
+      } else {
+        const norm = text.toLowerCase().replace(/\\s+/g, ' ');
+        seenNorms.set(norm, (seenNorms.get(norm) || 0) + 1);
+      }
+
+      if (gridRect && rect.bottom - gridRect.bottom > 1.5) {
+        clippedBottom += 1;
+        clippedDetails.push({ target: text || 'tile', delta: Number((rect.bottom - gridRect.bottom).toFixed(2)) });
+      }
+      if (rect.bottom - innerH > 1.5) {
+        clippedBottom += 1;
+        clippedDetails.push({ target: (text || 'tile') + ':viewport', delta: Number((rect.bottom - innerH).toFixed(2)) });
+      }
+
+      if (labelEl && labelEl.firstChild && labelEl.firstChild.nodeType === Node.TEXT_NODE) {
+        const node = labelEl.firstChild;
+        const full = node.nodeValue || '';
+        const wordRegex = /\\S+/g;
+        let m;
+        while ((m = wordRegex.exec(full)) !== null) {
+          const range = document.createRange();
+          range.setStart(node, m.index);
+          range.setEnd(node, m.index + m[0].length);
+          const rects = [...range.getClientRects()].filter(r => r.width > 0.5 && r.height > 0.5);
+          const lines = new Set(rects.map(r => Math.round(r.top / 4)));
+          if (lines.size > 1) {
+            midWordBreaks.push({ tileText: text, word: m[0], lineCount: lines.size });
+          }
+        }
+      }
+    }
+
+    for (const [norm, count] of seenNorms.entries()) {
+      if (count > 1) duplicateTiles.push(norm);
+    }
+
+    const badgeStyle = modeBadge ? getComputedStyle(modeBadge) : null;
+    return {
+      viewport: { width: innerW, height: innerH },
+      sentence: (sentenceContent?.textContent || '').trim(),
+      modeBadge: (modeBadge?.textContent || '').trim(),
+      modeBadgeVisible: Boolean(badgeStyle && badgeStyle.display !== 'none' && badgeStyle.visibility !== 'hidden'),
+      activeTab: (activeTabBtn?.textContent || '').trim(),
+      pageInfo: pagination && !pagination.hidden ? (pageIndicator?.textContent || '').trim() : 'Page 1 / 1',
+      overflowX: Number(overflowX.toFixed(2)),
+      clippedBottom,
+      clippedDetails,
+      midWordBreaks,
+      emptyLabels,
+      duplicateTiles,
+      offeredTiles,
+    };
+  })()`);
+}
+
+function checkDomTileLinguisticLeaks(tokens, offeredTiles) {
+  const leaks = [];
+  const words = tokens.join(' ').trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const lastWord = words[words.length - 1] || '';
+  const prevWord = words.length >= 2 ? words[words.length - 2] : '';
+  const isDeclSubjAux = AUX_WORDS.has(lastWord) && DECL_SUBJECT_WORDS.has(prevWord);
+  const isObjPronoun = OBJECT_PRONOUN_WORDS.has(lastWord) && OBJECT_PRONOUN_PREV.has(prevWord);
+
+  for (const tile of offeredTiles) {
+    const norm = normalizeKey(tile.text);
+    const firstWord = norm.split(/\s+/)[0] || '';
+    if (lastWord && firstWord === lastWord) {
+      leaks.push(`Adjacent duplicate "${lastWord} ${firstWord}" via tile "${tile.text}"`);
+    }
+    if (isDeclSubjAux) {
+      const isItHaveValid = (lastWord === 'have' || lastWord === 'has' || lastWord === 'had') && norm === 'it';
+      if (
+        INVERTED_QUESTION_LEAK_TILES.has(norm) ||
+        (!isItHaveValid && norm === 'it' && (lastWord === 'are' || lastWord === 'is' || lastWord === 'am' || lastWord === 'was' || lastWord === 'were'))
+      ) {
+        leaks.push(`Declarative "${prevWord} ${lastWord}" leaked stutter/question tile "${tile.text}"`);
+      }
+    }
+    if (isObjPronoun && BARE_SUBJECT_STARTER_VERBS.has(norm)) {
+      leaks.push(`Object pronoun "${prevWord} ${lastWord}" leaked subject-starter verb "${tile.text}"`);
+    }
+  }
+  return leaks;
+}
+
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function generateVisualReportHtml(report) {
+  const diagnosticItems = [];
+  for (const chain of report.chains) {
+    for (const vp of report.viewports) {
+      const run = chain.runs[vp.name];
+      if (!run) continue;
+      for (const step of run.steps) {
+        if (step.isDiagnostic && step.screenshot) {
+          diagnosticItems.push({
+            chainId: chain.id,
+            chainLabel: chain.label,
+            category: chain.category,
+            viewport: vp.name,
+            viewportLabel: vp.label,
+            step,
+          });
+        }
+      }
+    }
+  }
+
+  // Group diagnostics by chainId + stepNumber
+  const diagGroups = new Map();
+  for (const item of diagnosticItems) {
+    const key = `${item.chainId}:step${item.step.stepNumber}`;
+    if (!diagGroups.has(key)) {
+      diagGroups.set(key, {
+        title: item.step.tokens.join(' → '),
+        chainLabel: item.chainLabel,
+        badge: item.step.modeBadge,
+        sentence: item.step.sentence,
+        offered: item.step.offeredTiles.slice(0, 12).map(t => t.text),
+        shots: {},
+        passed: true,
+      });
+    }
+    const g = diagGroups.get(key);
+    g.shots[item.viewport] = item.step.screenshot;
+    if (!item.step.passed) g.passed = false;
+  }
+
+  const s = report.summary;
+  const overallOk = s.failedRuns === 0 && report.deterministic.anomalyCount === 0 && s.consoleErrors === 0 && s.pageErrors === 0;
+
+  const diagCardsHtml = [...diagGroups.values()].map(g => `
+    <article class="card ${g.passed ? 'is-pass' : 'is-fail'}" data-filter="diagnostic ${g.passed ? 'pass' : 'fail'}">
+      <div class="card-head">
+        <div>
+          <span class="pill ${g.passed ? 'pill-pass' : 'pill-fail'}">${g.passed ? 'PASS' : 'FAIL'}</span>
+          <span class="pill pill-ctx">${escapeHtml(g.badge)}</span>
+          <h3>${escapeHtml(g.title)}</h3>
+        </div>
+        <div class="meta">Sentence: <strong>${escapeHtml(g.sentence)}</strong></div>
+      </div>
+      <div class="shots-grid">
+        ${['desktop', 'mobile'].map(vp => g.shots[vp] ? `
+          <figure class="shot shot-${vp}">
+            <figcaption>${vp === 'desktop' ? 'Desktop 1104×840' : 'Mobile 390×690'}</figcaption>
+            <img src="./${escapeHtml(g.shots[vp])}" alt="${escapeHtml(g.title)} (${vp})" loading="lazy" data-zoom="./${escapeHtml(g.shots[vp])}" />
+          </figure>
+        ` : '').join('')}
+      </div>
+      <div class="tiles-row">${g.offered.map(t => `<span class="tile-chip">${escapeHtml(t)}</span>`).join('')}</div>
+    </article>
+  `).join('\n');
+
+  const chainCardsHtml = report.chains.map(chain => {
+    const desk = chain.runs.desktop;
+    const mob = chain.runs.mobile;
+    const passed = Boolean(desk?.passed && mob?.passed);
+    const deskFinal = desk?.steps?.[desk.steps.length - 1];
+    const mobFinal = mob?.steps?.[mob.steps.length - 1];
+    const searchKey = `${chain.label} ${chain.category} ${chain.board} ${deskFinal?.sentence || ''} ${deskFinal?.modeBadge || ''}`.toLowerCase();
+    return `
+      <article class="card ${passed ? 'is-pass' : 'is-fail'}" data-filter="${escapeHtml(chain.category)} ${passed ? 'pass' : 'fail'}" data-search="${escapeHtml(searchKey)}">
+        <div class="card-head">
+          <div>
+            <span class="pill ${passed ? 'pill-pass' : 'pill-fail'}">${passed ? 'PASS' : 'FAIL'}</span>
+            <span class="pill pill-board">${escapeHtml(chain.board)}</span>
+            <span class="pill pill-cat">${escapeHtml(chain.category)}</span>
+            <h3>${escapeHtml(chain.label)}</h3>
+          </div>
+          <div class="meta">
+            Final: <strong>${escapeHtml(deskFinal?.sentence || '')}</strong> ·
+            Badge: <code>${escapeHtml(deskFinal?.modeBadge || '')}</code>
+          </div>
+        </div>
+        <div class="shots-grid">
+          ${[['desktop', deskFinal, 'Desktop 1104×840'], ['mobile', mobFinal, 'Mobile 390×690']].map(([vp, st, lbl]) => st?.screenshot ? `
+            <figure class="shot shot-${vp}">
+              <figcaption>
+                ${lbl} · overflowX: ${st.overflowX} · clipped: ${st.clippedBottom} · midWord: ${st.midWordBreaks.length}
+              </figcaption>
+              <img src="./${escapeHtml(st.screenshot)}" alt="${escapeHtml(chain.label)} (${vp})" loading="lazy" data-zoom="./${escapeHtml(st.screenshot)}" />
+            </figure>
+          ` : `<div class="shot-missing">${lbl}: no screenshot</div>`).join('')}
+        </div>
+        <details class="step-details">
+          <summary>Step-by-step trace (${desk?.steps?.length || 0} desktop / ${mob?.steps?.length || 0} mobile taps)</summary>
+          <div class="trace-table-wrap">
+            <table class="trace-table">
+              <thead><tr><th>Viewport</th><th>#</th><th>Click</th><th>Via</th><th>Sentence</th><th>Badge</th><th>Overflow / Clip / MidWord</th><th>Issues</th></tr></thead>
+              <tbody>
+                ${['desktop', 'mobile'].flatMap(vp => (chain.runs[vp]?.steps || []).map(st => `
+                  <tr class="${st.passed ? '' : 'row-fail'}">
+                    <td>${vp}</td>
+                    <td>${st.stepNumber}</td>
+                    <td>${escapeHtml(st.clickedLabel)}</td>
+                    <td><code>${escapeHtml(st.clickVia)}</code></td>
+                    <td>${escapeHtml(st.sentence)}</td>
+                    <td><code>${escapeHtml(st.modeBadge)}</code></td>
+                    <td>${st.overflowX} / ${st.clippedBottom} / ${st.midWordBreaks.length}</td>
+                    <td>${st.errors.length ? escapeHtml(st.errors.join('; ')) : 'OK'}</td>
+                  </tr>
+                `)).join('')}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      </article>
+    `;
+  }).join('\n');
+
+  const errorsSectionHtml = (report.consoleErrors.length || report.pageErrors.length) ? `
+    <section class="panel panel-error">
+      <h2>Console &amp; Page Errors</h2>
+      <ul>
+        ${report.consoleErrors.map(e => `<li><strong>[console]</strong> ${escapeHtml(e)}</li>`).join('')}
+        ${report.pageErrors.map(e => `<li><strong>[pageerror]</strong> ${escapeHtml(e)}</li>`).join('')}
+      </ul>
+    </section>
+  ` : '';
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Momma Voice — Visual Chain Audit Report</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #161417;
+      --surface: #211e22;
+      --surface-2: #2b272d;
+      --border: #3f3943;
+      --text: #f5efe6;
+      --muted: #bcb2a5;
+      --pass: #6fd390;
+      --pass-bg: #163322;
+      --fail: #ff8c7a;
+      --fail-bg: #3b1915;
+      --accent: #9ec5ea;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--text); line-height: 1.45; }
+    .wrap { max-width: 1400px; margin: 0 auto; padding: 24px 20px 64px; }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 16px; border-bottom: 1px solid var(--border); padding-bottom: 18px; margin-bottom: 22px; }
+    h1 { margin: 0 0 6px; font-size: 26px; }
+    h2 { margin: 28px 0 12px; font-size: 20px; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+    h3 { margin: 8px 0 0; font-size: 17px; }
+    .sub { color: var(--muted); font-size: 14px; }
+    .status-banner { padding: 10px 16px; border-radius: 12px; font-weight: 800; font-size: 16px; }
+    .status-banner.pass { background: var(--pass-bg); color: var(--pass); border: 1px solid var(--pass); }
+    .status-banner.fail { background: var(--fail-bg); color: var(--fail); border: 1px solid var(--fail); }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 22px; }
+    .stat { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
+    .stat-label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .stat-val { font-size: 24px; font-weight: 800; margin-top: 2px; }
+    .stat-val.ok { color: var(--pass); }
+    .stat-val.bad { color: var(--fail); }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 14px 0 18px; }
+    .filter-btn { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); padding: 7px 13px; border-radius: 999px; cursor: pointer; font-weight: 600; font-size: 13px; }
+    .filter-btn.is-active { background: var(--accent); color: #13202c; border-color: var(--accent); }
+    .search-input { flex: 1; min-width: 220px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 999px; padding: 8px 14px; font-size: 14px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px; margin-bottom: 16px; }
+    .card.is-fail { border-color: var(--fail); }
+    .card-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 12px; }
+    .meta { color: var(--muted); font-size: 13px; }
+    .pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; margin-right: 6px; }
+    .pill-pass { background: var(--pass-bg); color: var(--pass); border: 1px solid var(--pass); }
+    .pill-fail { background: var(--fail-bg); color: var(--fail); border: 1px solid var(--fail); }
+    .pill-board, .pill-cat, .pill-ctx { background: var(--surface-2); color: var(--accent); border: 1px solid var(--border); }
+    .shots-grid { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(0, 0.8fr); gap: 12px; align-items: start; }
+    @media (max-width: 820px) { .shots-grid { grid-template-columns: 1fr; } }
+    .shot { margin: 0; background: #100e11; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+    .shot figcaption { padding: 6px 10px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--border); }
+    .shot img { display: block; width: 100%; height: auto; cursor: zoom-in; }
+    .tiles-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .tile-chip { background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 3px 9px; font-size: 12px; }
+    .step-details { margin-top: 12px; }
+    .step-details summary { cursor: pointer; color: var(--accent); font-size: 13px; font-weight: 600; }
+    .trace-table-wrap { overflow-x: auto; margin-top: 8px; }
+    .trace-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .trace-table th, .trace-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+    .trace-table th { color: var(--muted); }
+    .row-fail td { background: var(--fail-bg); }
+    .panel-error { background: var(--fail-bg); border: 1px solid var(--fail); border-radius: 12px; padding: 12px 16px; margin-bottom: 20px; }
+    code { background: var(--surface-2); padding: 1px 5px; border-radius: 5px; font-size: 12px; }
+    .lightbox { position: fixed; inset: 0; background: rgba(0,0,0,0.88); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 999; cursor: zoom-out; }
+    .lightbox[hidden] { display: none; }
+    .lightbox img { max-width: 96vw; max-height: 94vh; border-radius: 10px; border: 1px solid var(--border); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Momma Voice — Visual Chain Audit Report</h1>
+        <div class="sub">
+          Generated ${escapeHtml(report.generatedAt)} · Browser: <code>${escapeHtml(report.browserPath)}</code> ·
+          Viewports: ${report.viewports.map(v => `${v.width}×${v.height}`).join(' &amp; ')}
+        </div>
+      </div>
+      <div class="status-banner ${overallOk ? 'pass' : 'fail'}">
+        ${overallOk ? 'ALL CHECKS PASSED' : 'ISSUES DETECTED'}
+      </div>
+    </header>
+
+    <section class="stats">
+      <div class="stat"><div class="stat-label">Deterministic Chains</div><div class="stat-val">${report.deterministic.totalChains}</div></div>
+      <div class="stat"><div class="stat-label">Linguistic Anomalies</div><div class="stat-val ${report.deterministic.anomalyCount === 0 ? 'ok' : 'bad'}">${report.deterministic.anomalyCount}</div></div>
+      <div class="stat"><div class="stat-label">Visual Chain Runs</div><div class="stat-val ${s.failedRuns === 0 ? 'ok' : 'bad'}">${s.passedRuns} / ${s.totalRuns}</div></div>
+      <div class="stat"><div class="stat-label">Total Tile Taps</div><div class="stat-val">${s.totalSteps}</div></div>
+      <div class="stat"><div class="stat-label">Overflow / Clip / MidWord</div><div class="stat-val ${(s.overflowFailures + s.clipFailures + s.midWordBreakFailures) === 0 ? 'ok' : 'bad'}">${s.overflowFailures} / ${s.clipFailures} / ${s.midWordBreakFailures}</div></div>
+      <div class="stat"><div class="stat-label">Console / Page Errors</div><div class="stat-val ${(s.consoleErrors + s.pageErrors) === 0 ? 'ok' : 'bad'}">${s.consoleErrors} / ${s.pageErrors}</div></div>
+    </section>
+
+    ${errorsSectionHtml}
+
+    <h2>Key Regression Diagnostics (Mid-Chain Rule Checks)</h2>
+    <p class="sub">Intermediate states audited live in Chromium for statement/question separation, object-pronoun guards, and accurate <code>After "..."</code> context badges.</p>
+    <div id="diagnostics-list">${diagCardsHtml}</div>
+
+    <h2>All Visual Chains (${report.chains.length} chains × ${report.viewports.length} viewports)</h2>
+    <div class="controls">
+      <button type="button" class="filter-btn is-active" data-set-filter="all">All</button>
+      <button type="button" class="filter-btn" data-set-filter="target_adult">Target Adult</button>
+      <button type="button" class="filter-btn" data-set-filter="declarative_subj_aux">Declarative Subj+Aux</button>
+      <button type="button" class="filter-btn" data-set-filter="object_pronoun">Object Pronoun</button>
+      <button type="button" class="filter-btn" data-set-filter="fail">Failed Only</button>
+      <input type="search" id="chain-search" class="search-input" placeholder="Filter chains by word, board, or badge…" />
+    </div>
+    <div id="chains-list">${chainCardsHtml}</div>
+  </div>
+
+  <div class="lightbox" id="lightbox" hidden><img id="lightbox-img" alt="Zoomed screenshot" /></div>
+  <script>
+    const buttons = document.querySelectorAll('.filter-btn');
+    const cards = [...document.querySelectorAll('#chains-list .card')];
+    const search = document.getElementById('chain-search');
+    let activeFilter = 'all';
+    function applyFilter() {
+      const q = (search.value || '').trim().toLowerCase();
+      for (const card of cards) {
+        const flags = (card.dataset.filter || '').split(/\\s+/);
+        const matchesFilter = activeFilter === 'all' || flags.includes(activeFilter);
+        const matchesSearch = !q || (card.dataset.search || '').includes(q);
+        card.hidden = !(matchesFilter && matchesSearch);
+      }
+    }
+    buttons.forEach(btn => btn.addEventListener('click', () => {
+      buttons.forEach(b => b.classList.remove('is-active'));
+      btn.classList.add('is-active');
+      activeFilter = btn.dataset.setFilter;
+      applyFilter();
+    }));
+    search.addEventListener('input', applyFilter);
+
+    const lightbox = document.getElementById('lightbox');
+    const lightboxImg = document.getElementById('lightbox-img');
+    document.addEventListener('click', (e) => {
+      const zoom = e.target.closest('img[data-zoom]');
+      if (zoom) {
+        lightboxImg.src = zoom.dataset.zoom;
+        lightbox.hidden = false;
+      } else if (!lightbox.hidden) {
+        lightbox.hidden = true;
+        lightboxImg.src = '';
+      }
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !lightbox.hidden) {
+        lightbox.hidden = true;
+        lightboxImg.src = '';
+      }
+    });
+  </script>
+</body>
+</html>
+`;
+}
+
+export async function runVisualAudit({
+  auditResult,
+  anomalies,
+  chains = VISUAL_AUDIT_CHAINS,
+  viewports = VISUAL_VIEWPORTS,
+  writeReport = true,
+} = {}) {
+  const chromePath = findChromiumBinary();
+  fs.mkdirSync(SCREENSHOTS_DIR, { recursive: true });
+  // Clear stale screenshots from previous runs so gallery stays clean
+  for (const existing of fs.readdirSync(SCREENSHOTS_DIR)) {
+    if (existing.endsWith('.png')) {
+      try { fs.unlinkSync(path.join(SCREENSHOTS_DIR, existing)); } catch {}
+    }
+  }
+
+  const server = await startStaticServer(ROOT_DIR);
+  const browser = await launchChromium(chromePath);
+  const { cdp } = browser;
+
+  const consoleErrors = [];
+  const pageErrors = [];
+
+  try {
+    await cdp.send('Page.enable');
+    await cdp.send('Runtime.enable');
+    await cdp.send('Log.enable');
+
+    cdp.on('Runtime.exceptionThrown', (params) => {
+      const detail = params?.exceptionDetails;
+      pageErrors.push(detail?.exception?.description || detail?.text || 'Unhandled page exception');
+    });
+    cdp.on('Runtime.consoleAPICalled', (params) => {
+      if (params?.type === 'error') {
+        const msg = (params.args || []).map(a => a.value ?? a.description ?? '').join(' ');
+        consoleErrors.push(msg || 'console.error');
+      }
+    });
+    cdp.on('Log.entryAdded', (params) => {
+      const entry = params?.entry;
+      if (entry?.level === 'error') {
+        consoleErrors.push(`${entry.source}: ${entry.text}`);
+      }
+    });
+
+    const chainRecords = chains.map(c => ({
+      id: c.id,
+      label: c.label,
+      category: c.category,
+      board: c.board,
+      steps: c.steps,
+      runs: {},
+    }));
+
+    let totalRuns = 0;
+    let passedRuns = 0;
+    let failedRuns = 0;
+    let totalSteps = 0;
+    let overflowFailures = 0;
+    let clipFailures = 0;
+    let midWordBreakFailures = 0;
+    let assertionFailures = 0;
+
+    for (const vp of viewports) {
+      await cdp.send('Emulation.setDeviceMetricsOverride', {
+        width: vp.width,
+        height: vp.height,
+        deviceScaleFactor: vp.deviceScaleFactor,
+        mobile: vp.mobile,
+      });
+
+      const loadDone = new Promise((resolve) => {
+        const handler = () => {
+          cdp.off('Page.loadEventFired', handler);
+          resolve();
+        };
+        cdp.on('Page.loadEventFired', handler);
+      });
+      await cdp.send('Page.navigate', { url: server.url });
+      await loadDone;
+      await waitForAppReady(cdp);
+
+      // Clean state once per viewport, then turn off speak-on-tap inside headless Chromium
+      // so the missing-OS-TTS toast does not obscure bottom-row tiles in screenshots.
+      await evalJson(cdp, `(() => { localStorage.clear(); return true; })()`);
+      const reloadDone = new Promise((resolve) => {
+        const handler = () => {
+          cdp.off('Page.loadEventFired', handler);
+          resolve();
+        };
+        cdp.on('Page.loadEventFired', handler);
+      });
+      await cdp.send('Page.reload', { ignoreCache: true });
+      await reloadDone;
+      await waitForAppReady(cdp);
+      await evalJson(cdp, `(() => {
+        const btnSettings = document.getElementById('btn-settings');
+        const toggle = document.getElementById('toggle-speak-tap');
+        const closeBtn = document.querySelector('#modal-settings [data-close-modal="modal-settings"]');
+        if (btnSettings && toggle && toggle.checked) {
+          btnSettings.click();
+          toggle.click();
+          if (closeBtn) closeBtn.click();
+        }
+        return true;
+      })()`);
+
+      for (let ci = 0; ci < chains.length; ci++) {
+        const chain = chains[ci];
+        totalRuns += 1;
+
+        // Reset sentence via Clear button (clean real UI flow)
+        await evalJson(cdp, `(() => {
+          const btn = document.getElementById('btn-clear');
+          if (btn && !btn.disabled) btn.click();
+          return true;
+        })()`);
+
+        const stepResults = [];
+        let runPassed = true;
+        const builtTokens = [];
+
+        for (let si = 0; si < chain.steps.length; si++) {
+          const stepLabel = chain.steps[si];
+          const stepNumber = si + 1;
+          const isFinal = si === chain.steps.length - 1;
+          const isDiagnostic = Array.isArray(chain.captureSteps) && chain.captureSteps.includes(stepNumber);
+          const stepErrors = [];
+
+          // If step 0 is an instantSpeak tile with speakText, app records speakText as token
+          const boardItem = si === 0
+            ? CATEGORY_BOARDS[chain.board]?.items?.find(it => normalizeKey(it.text) === normalizeKey(stepLabel))
+            : null;
+          const clickHit = await clickTileAcrossApp(cdp, stepLabel, chain.board, si);
+          totalSteps += 1;
+          if (!clickHit) {
+            stepErrors.push(`Tile "${stepLabel}" not found in DOM on step ${stepNumber}`);
+            runPassed = false;
+            assertionFailures += 1;
+            stepResults.push({
+              stepNumber,
+              clickedLabel: stepLabel,
+              clickVia: 'MISSING',
+              tokens: [...builtTokens],
+              sentence: '',
+              modeBadge: '',
+              modeBadgeVisible: false,
+              overflowX: 0,
+              clippedBottom: 0,
+              midWordBreaks: [],
+              offeredTiles: [],
+              isFinal,
+              isDiagnostic,
+              screenshot: null,
+              passed: false,
+              errors: stepErrors,
+            });
+            break;
+          }
+
+          const tokenText = boardItem?.instantSpeak && boardItem?.speakText ? boardItem.speakText : clickHit.text;
+          builtTokens.push(tokenText);
+          // Let layout settle before measuring and capturing
+          await evalJson(cdp, `new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))`);
+          const dom = await inspectCurrentDomState(cdp);
+
+          const expectedSentence = formatSentence(builtTokens);
+          const expectedContext = getPredictionContextLabel(builtTokens);
+          const expectedBadge = `After "${expectedContext}"`;
+
+          if (dom.sentence !== expectedSentence) {
+            stepErrors.push(`Sentence mismatch: expected "${expectedSentence}", got "${dom.sentence}"`);
+            assertionFailures += 1;
+          }
+          if (dom.modeBadge !== expectedBadge) {
+            stepErrors.push(`Context badge mismatch: expected ${JSON.stringify(expectedBadge)}, got ${JSON.stringify(dom.modeBadge)}`);
+            assertionFailures += 1;
+          }
+          if (vp.name === 'desktop' && !dom.modeBadgeVisible) {
+            stepErrors.push('Context badge #mode-badge is unexpectedly hidden on desktop');
+            assertionFailures += 1;
+          }
+          if (dom.overflowX > 0) {
+            stepErrors.push(`Horizontal overflow detected: overflowX=${dom.overflowX}px`);
+            overflowFailures += 1;
+          }
+          if (dom.clippedBottom > 0) {
+            stepErrors.push(`Bottom clipping detected (${dom.clippedBottom}): ${JSON.stringify(dom.clippedDetails)}`);
+            clipFailures += 1;
+          }
+          if (dom.midWordBreaks.length > 0) {
+            stepErrors.push(`Mid-word wrap inside tile label: ${JSON.stringify(dom.midWordBreaks)}`);
+            midWordBreakFailures += 1;
+          }
+          if (dom.emptyLabels > 0) {
+            stepErrors.push(`Empty tile labels rendered: ${dom.emptyLabels}`);
+            assertionFailures += 1;
+          }
+          if (dom.duplicateTiles.length > 0) {
+            stepErrors.push(`Duplicate visible tiles rendered: ${JSON.stringify(dom.duplicateTiles)}`);
+            assertionFailures += 1;
+          }
+
+          const leaks = checkDomTileLinguisticLeaks(builtTokens, dom.offeredTiles);
+          if (leaks.length > 0) {
+            stepErrors.push(...leaks);
+            assertionFailures += leaks.length;
+          }
+
+          let screenshotRel = null;
+          if (isFinal || isDiagnostic || stepErrors.length > 0) {
+            const suffix = isFinal ? 'final' : `step${stepNumber}`;
+            const fileName = `${vp.name}__${chain.id}__${suffix}.png`;
+            const absPath = path.join(SCREENSHOTS_DIR, fileName);
+            await captureScreenshot(cdp, absPath);
+            screenshotRel = `screenshots/${fileName}`;
+          }
+
+          const stepPassed = stepErrors.length === 0;
+          if (!stepPassed) runPassed = false;
+
+          stepResults.push({
+            stepNumber,
+            clickedLabel: stepLabel,
+            clickVia: clickHit.via,
+            tokens: [...builtTokens],
+            sentence: dom.sentence,
+            modeBadge: dom.modeBadge,
+            modeBadgeVisible: dom.modeBadgeVisible,
+            activeTab: dom.activeTab,
+            pageInfo: dom.pageInfo,
+            overflowX: dom.overflowX,
+            clippedBottom: dom.clippedBottom,
+            midWordBreaks: dom.midWordBreaks,
+            offeredTiles: dom.offeredTiles,
+            isFinal,
+            isDiagnostic,
+            screenshot: screenshotRel,
+            passed: stepPassed,
+            errors: stepErrors,
+          });
+        }
+
+        if (runPassed) passedRuns += 1;
+        else failedRuns += 1;
+
+        chainRecords[ci].runs[vp.name] = {
+          passed: runPassed,
+          steps: stepResults,
+        };
+      }
+    }
+
+    const report = {
+      generatedAt: new Date().toISOString(),
+      mode: 'visual',
+      browserPath: chromePath,
+      serverUrl: server.url,
+      viewports,
+      deterministic: {
+        uniqueStarters: auditResult.stats.uniqueStarters,
+        totalChains: auditResult.stats.totalChains,
+        totalStates: auditResult.stats.totalStates,
+        byCategory: auditResult.stats.byCategory,
+        anomalyCount: anomalies.length,
+        anomalies,
+      },
+      summary: {
+        totalRuns,
+        passedRuns,
+        failedRuns,
+        totalSteps,
+        overflowFailures,
+        clipFailures,
+        midWordBreakFailures,
+        assertionFailures,
+        consoleErrors: consoleErrors.length,
+        pageErrors: pageErrors.length,
+      },
+      consoleErrors,
+      pageErrors,
+      chains: chainRecords,
+    };
+
+    if (writeReport) {
+      fs.mkdirSync(REPORT_DIR, { recursive: true });
+      fs.writeFileSync(REPORT_JSON_PATH, JSON.stringify(report, null, 2) + '\n', 'utf8');
+      fs.writeFileSync(REPORT_HTML_PATH, generateVisualReportHtml(report), 'utf8');
+    }
+
+    return report;
+  } finally {
+    await browser.shutdown();
+    await server.close();
+  }
+}
+
 export function runAudit({ writeReport = true } = {}) {
   const auditResult = generateAuditChains();
   const anomalies = auditChainAnomalies(auditResult);
@@ -628,7 +1786,7 @@ function formatAnomalyReport(anomalies) {
   return lines.join('\n');
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
+async function main() {
   const args = new Set(process.argv.slice(2));
   const noBrowser = args.has('--no-browser');
   const { auditResult, anomalies, chainsJsonPath } = runAudit({ writeReport: true });
@@ -645,7 +1803,40 @@ if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
   }
 
   console.log('PASS: 0 anomalies across all boards, declarative pairs, interrogative triples, object-pronoun chains, and target adult chains.');
-  if (!noBrowser) {
-    console.log('Note: Visual browser chain audit (--visual) is added in the next step; run with --no-browser for fast deterministic checks.');
+  if (noBrowser) return;
+
+  console.log(`Running headless Chromium visual audit (${VISUAL_AUDIT_CHAINS.length} chains × ${VISUAL_VIEWPORTS.length} viewports)...`);
+  const report = await runVisualAudit({ auditResult, anomalies, writeReport: true });
+  const s = report.summary;
+  console.log(`Browser: ${report.browserPath}`);
+  console.log(`Wrote ${path.relative(ROOT_DIR, REPORT_JSON_PATH)}`);
+  console.log(`Wrote ${path.relative(ROOT_DIR, REPORT_HTML_PATH)}`);
+  console.log(
+    `Visual summary: ${s.passedRuns}/${s.totalRuns} runs passed (${s.totalSteps} tile taps) | overflow=${s.overflowFailures} clipped=${s.clipFailures} midWord=${s.midWordBreakFailures} assertions=${s.assertionFailures} consoleErrors=${s.consoleErrors} pageErrors=${s.pageErrors}`,
+  );
+
+  if (s.failedRuns > 0 || s.consoleErrors > 0 || s.pageErrors > 0) {
+    for (const err of report.consoleErrors) console.error(`[console.error] ${err}`);
+    for (const err of report.pageErrors) console.error(`[pageerror] ${err}`);
+    for (const chain of report.chains) {
+      for (const vp of report.viewports) {
+        const run = chain.runs[vp.name];
+        if (!run || run.passed) continue;
+        for (const st of run.steps) {
+          if (st.errors.length > 0) {
+            console.error(`  FAIL [${vp.name}] ${chain.id} step ${st.stepNumber} (${st.clickedLabel}): ${st.errors.join(' | ')}`);
+          }
+        }
+      }
+    }
+    process.exit(1);
   }
+  console.log('PASS: All visual browser chain checks passed on desktop (1104×840) and mobile (390×690).');
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
+  main().catch((err) => {
+    console.error('FATAL:', err?.stack || err);
+    process.exit(1);
+  });
 }
