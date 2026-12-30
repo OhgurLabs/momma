@@ -80,14 +80,20 @@
     </header>
 
     <section class="sentence-bar" aria-label="Sentence builder">
-      <button type="button" class="sentence-display is-empty" id="sentence-display" aria-live="polite" title="Tap sentence to speak it out loud">
-        <span class="sentence-placeholder" id="sentence-content">Tap any button below…</span>
-        <span class="sentence-translation" id="sentence-translation" hidden>
-          <span class="sentence-translation-badge" id="sentence-translation-badge"></span>
-          <span class="sentence-translation-text" id="sentence-translation-text"></span>
-          <span class="sentence-untranslated-note" id="sentence-untranslated-note" hidden>Untranslated word kept as typed</span>
-        </span>
-      </button>
+      <div class="sentence-field">
+        <button type="button" class="sentence-display is-empty" id="sentence-display" aria-live="polite" title="Tap sentence to speak it out loud">
+          <span class="sentence-placeholder" id="sentence-content">Tap any button below…</span>
+          <span class="sentence-translation" id="sentence-translation" hidden>
+            <span class="sentence-translation-badge" id="sentence-translation-badge"></span>
+            <span class="sentence-translation-text" id="sentence-translation-text"></span>
+            <span class="sentence-untranslated-note" id="sentence-untranslated-note" hidden>Untranslated word kept as typed</span>
+          </span>
+        </button>
+        <div class="inline-filter-wrap">
+          <input type="search" id="inline-letter-input" class="inline-letter-input" placeholder="Type letter…" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Type a letter to filter words" />
+          <button type="button" class="inline-filter-clear-btn" id="btn-inline-filter-clear" hidden aria-label="Clear letter filter">✕</button>
+        </div>
+      </div>
       <div class="sentence-actions">
         <button type="button" class="action-btn btn-speak" id="btn-speak" disabled>
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>

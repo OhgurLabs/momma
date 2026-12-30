@@ -301,6 +301,110 @@ html:-webkit-full-screen .app-shell {
   min-height: 82px;
 }
 
+.sentence-field {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: stretch;
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+
+.inline-filter-wrap {
+  flex: 0 0 clamp(148px, 19vw, 220px);
+  min-width: 0;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px 4px 10px;
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--text);
+  border: 2px solid var(--border);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, .06);
+  transition: border-color 0.12s ease, background-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.inline-filter-wrap:focus-within,
+body.is-filtering .inline-filter-wrap {
+  background: var(--tile-bg);
+  color: var(--tile-text);
+  border-color: var(--focus);
+  box-shadow: 0 0 0 3px rgba(255, 217, 138, 0.28);
+}
+
+.inline-letter-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: clamp(16px, 1.55vw, 19px);
+  font-weight: 700;
+  line-height: 1.2;
+  outline: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.inline-filter-wrap:focus-within .inline-letter-input,
+body.is-filtering .inline-letter-input {
+  color: var(--tile-text);
+}
+
+.inline-letter-input::placeholder {
+  color: var(--text-muted);
+  font-weight: 600;
+  opacity: 1;
+}
+
+.inline-filter-wrap:focus-within .inline-letter-input::placeholder,
+body.is-filtering .inline-letter-input::placeholder {
+  color: #6B5D5F;
+}
+
+body.theme-night .inline-filter-wrap:focus-within .inline-letter-input::placeholder,
+body.theme-night.is-filtering .inline-letter-input::placeholder {
+  color: var(--text-muted);
+}
+
+.inline-letter-input::-webkit-search-cancel-button,
+.inline-letter-input::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.inline-filter-clear-btn {
+  flex: 0 0 auto;
+  min-width: 34px;
+  min-height: 36px;
+  padding: 0;
+  border-radius: 10px;
+  border: 2px solid var(--clear-border);
+  background: var(--clear-bg);
+  color: var(--clear-text);
+  font-size: 16px;
+  font-weight: 900;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.inline-filter-clear-btn:active {
+  transform: scale(0.94);
+}
+
+.inline-filter-clear-btn[hidden] {
+  display: none !important;
+}
+
 .sentence-display {
   flex: 1 1 auto;
   min-width: 0;
@@ -1642,6 +1746,30 @@ body.theme-night .topic-card-icon {
     gap: 8px;
   }
 
+  .sentence-field {
+    width: 100%;
+    gap: 6px;
+  }
+
+  .inline-filter-wrap {
+    flex: 0 0 clamp(132px, 36vw, 152px);
+    min-height: 44px;
+    padding: 2px 4px 2px 8px;
+    border-radius: 14px;
+  }
+
+  .inline-letter-input {
+    min-height: 44px;
+    font-size: 16px;
+    padding: 0 2px;
+  }
+
+  .inline-filter-clear-btn {
+    min-width: 32px;
+    min-height: 34px;
+    font-size: 15px;
+  }
+
   .sentence-display {
     min-height: 62px;
     padding: 10px 14px;
@@ -1915,6 +2043,17 @@ body.theme-night .topic-card-icon {
     border-radius: 14px;
   }
 
+  .inline-filter-wrap {
+    min-height: 44px;
+    padding: 2px 4px 2px 8px;
+    border-radius: 14px;
+  }
+
+  .inline-letter-input {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
   .sentence-text {
     font-size: clamp(19px, 5vw, 24px);
   }
@@ -2072,6 +2211,18 @@ input[type="range"],
 }
 
 /* ── RTL Support (Arabic etc.) ────────────────────────── */
+html[dir="rtl"] .sentence-field {
+  direction: rtl;
+}
+
+html[dir="rtl"] .inline-filter-wrap {
+  padding: 4px 10px 4px 6px;
+}
+
+html[dir="rtl"] .inline-letter-input {
+  text-align: right;
+}
+
 html[dir="rtl"] .sentence-display {
   text-align: right;
 }
@@ -2584,6 +2735,7 @@ body.theme-night .word-tile.is-selected {
 }
 
 body.is-searching .tile-grid:not(.is-topics-hub),
+body.is-filtering .tile-grid:not(.is-topics-hub),
 body.has-word-preview .tile-grid:not(.is-topics-hub) {
   grid-template-rows: none !important;
   grid-auto-rows: minmax(60px, 1fr);
@@ -2596,6 +2748,7 @@ body.has-word-preview .tile-grid:not(.is-topics-hub) {
     display: none !important;
   }
   body.is-searching .tile-grid:not(.is-topics-hub),
+  body.is-filtering .tile-grid:not(.is-topics-hub),
   body.has-word-preview .tile-grid:not(.is-topics-hub) {
     grid-auto-rows: minmax(58px, 1fr);
   }

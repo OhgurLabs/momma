@@ -1,0 +1,500 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
+import {
+  DEFAULT_TAB_IDS,
+  TOPIC_BOARD_IDS,
+  formatLocalizedSentence,
+  getLocalizedBoards,
+  getLocalizedPredictions,
+  getPredictionContextLabel,
+  getUiStrings,
+  normalizeKey,
+  paginateItems,
+} from '../predictions.js';
+import { searchVocabulary } from '../search-vocab.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const rootDir = path.resolve(__dirname, '..');
+
+const indexHtml = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
+const stylesCss = fs.readFileSync(path.join(rootDir, 'styles.css'), 'utf8');
+const appJs = fs.readFileSync(path.join(rootDir, 'app.js'), 'utf8');
+
+function extractSection(text, startMarker, endMarker) {
+  const start = text.indexOf(startMarker);
+  assert.notEqual(start, -1, `Missing start marker: ${startMarker}`);
+  const end = endMarker ? text.indexOf(endMarker, start + startMarker.length) : text.length;
+  assert.notEqual(end, -1, `Missing end marker: ${endMarker}`);
+  return text.slice(start, end);
+}
+
+function createClassList() {
+  const classes = new Set();
+  return {
+    add(...names) { for (const n of names) if (n) classes.add(n); },
+    remove(...names) { for (const n of names) classes.delete(n); },
+    toggle(name, force) {
+      const on = force === undefined ? !classes.has(name) : Boolean(force);
+      if (on) classes.add(name);
+      else classes.delete(name);
+      return on;
+    },
+    contains(name) { return classes.has(name); },
+    toArray() { return [...classes]; },
+  };
+}
+
+function createFakeEl(tag = 'div', id = '') {
+  const attrs = new Map();
+  const listeners = new Map();
+  const classList = createClassList();
+  return {
+    tagName: tag.toUpperCase(),
+    id,
+    type: '',
+    value: '',
+    hidden: false,
+    disabled: false,
+    scrollTop: 0,
+    textContent: '',
+    dataset: {},
+    style: {
+      _props: new Map(),
+      setProperty(k, v) { this._props.set(k, String(v)); },
+      getPropertyValue(k) { return this._props.get(k) ?? ''; },
+      removeProperty(k) { this._props.delete(k); },
+    },
+    children: [],
+    classList,
+    blurred: false,
+    focused: false,
+    set className(val) {
+      for (const existing of classList.toArray()) classList.remove(existing);
+      for (const n of String(val || '').split(/\s+/).filter(Boolean)) classList.add(n);
+    },
+    get className() {
+      return classList.toArray().join(' ');
+    },
+    set innerHTML(val) {
+      this._innerHTML = String(val);
+      if (val === '') this.children = [];
+    },
+    get innerHTML() {
+      return this._innerHTML || '';
+    },
+    setAttribute(k, v) { attrs.set(k, String(v)); },
+    getAttribute(k) { return attrs.get(k) ?? null; },
+    append(...nodes) { this.children.push(...nodes); },
+    appendChild(node) { this.children.push(node); return node; },
+    addEventListener(type, fn) {
+      const list = listeners.get(type) || [];
+      list.push(fn);
+      listeners.set(type, list);
+    },
+    dispatch(type, event = {}) {
+      let prevented = false;
+      const evt = {
+        target: this,
+        preventDefault() { prevented = true; },
+        ...event,
+      };
+      for (const fn of (listeners.get(type) || [])) {
+        fn(evt);
+      }
+      return { prevented };
+    },
+    click() {
+      return this.dispatch('click');
+    },
+    focus() { this.focused = true; },
+    blur() { this.blurred = true; },
+  };
+}
+
+function loadInlineFilterHarness({ peopleList = ['Dad', 'Mom', 'Brett'], activeTab = 'starters' } = {}) {
+  const bodyClassList = createClassList();
+  const elGrid = createFakeEl('main', 'tile-grid');
+  const elTabs = createFakeEl('div', 'category-tabs');
+  const elModeBadge = createFakeEl('span', 'mode-badge');
+  const elSearchBar = createFakeEl('section', 'search-bar');
+  elSearchBar.hidden = true;
+  const elBtnSearch = createFakeEl('button', 'btn-search');
+  elBtnSearch.setAttribute('aria-expanded', 'false');
+  const elSearchInput = createFakeEl('input', 'word-search-input');
+  const elInlineLetterInput = createFakeEl('input', 'inline-letter-input');
+  const elBtnInlineFilterClear = createFakeEl('button', 'btn-inline-filter-clear');
+  elBtnInlineFilterClear.hidden = true;
+  const elBtnQuickEditPeople = createFakeEl('button', 'btn-quick-edit-people');
+  const elBtnBackTopics = createFakeEl('button', 'btn-back-topics');
+  const elPaginationBar = createFakeEl('nav', 'pagination-bar');
+
+  const docElStyle = { setProperty() {} };
+  const doc = {
+    body: { classList: bodyClassList },
+    documentElement: { style: docElStyle },
+    createElement: (tag) => createFakeEl(tag),
+  };
+
+  const getTokenTextsSrc = extractSection(appJs, 'function getTokenTexts()', 'function getEffectiveSpeakLang()');
+  const colsSrc = extractSection(appJs, 'function normalizeColsPref(value)', 'function updateGridColsNote()');
+  const pageSizeSrc = extractSection(appJs, 'function getPageSize()', '// ── Viewport-Fitting Scrolling Metrics');
+  const tabAndTileSrc = extractSection(appJs, 'const TOPIC_CARD_ICONS =', 'function handleSpeakSentence(');
+  const undoClearSrc = extractSection(appJs, 'function handleUndo()', '// ── Modals');
+  const finderHelpersSrc = extractSection(
+    appJs,
+    'function isFilterActive()',
+    'function renderWordPreview()'
+  );
+  const inlineWiringSrc = extractSection(
+    appJs,
+    "elInlineLetterInput?.addEventListener('input'",
+    "document.getElementById('btn-keyboard')"
+  );
+
+  let now = 1000;
+  let spokenCalls = [];
+
+  const sandbox = {
+    document: doc,
+    window: { innerWidth: 390, innerHeight: 690, speechSynthesis: { cancel() {} } },
+    Date: { now: () => now },
+    DEFAULT_TAB_IDS,
+    TOPIC_BOARD_IDS,
+    formatLocalizedSentence,
+    getLocalizedBoards,
+    getLocalizedPredictions,
+    getPredictionContextLabel,
+    getUiStrings,
+    normalizeKey,
+    paginateItems,
+    searchVocabulary,
+    // Minimal predictions stub only if PREDICTION_SEARCH_WORDS references exported items
+    STARTER_BOARDS: {},
+    FOLLOW_UP_RULES: {},
+    COMMON_FOLLOW_UPS: {},
+    // State
+    prefs: {
+      lang: 'en',
+      speakLang: 'same',
+      speakOnTap: false,
+      cols: 'auto',
+      navigationMode: 'scrolling',
+      peopleList,
+      customBoardWords: {},
+      customRules: {},
+      learnedTransitions: {},
+      pinnedTopics: [],
+    },
+    tokenObjects: [],
+    activeTab,
+    currentPage: 1,
+    searchOpen: false,
+    searchQuery: '',
+    previewMode: false,
+    selectedPreviewItem: null,
+    lastTapKey: '',
+    lastTapAt: 0,
+    speakPulseTimeout: null,
+    // Elements
+    elGrid,
+    elTabs,
+    elModeBadge,
+    elSearchBar,
+    elBtnSearch,
+    elSearchInput,
+    elInlineLetterInput,
+    elBtnInlineFilterClear,
+    elBtnQuickEditPeople,
+    elBtnBackTopics,
+    elPaginationBar,
+    elBtnPrevPage: null,
+    elBtnNextPage: null,
+    elLblPrevPage: null,
+    elLblNextPage: null,
+    elPageIndicator: null,
+    // Stubs
+    isPhoneViewport: () => true,
+    resetToFirstPage: () => { sandbox.currentPage = 1; elGrid.scrollTop = 0; },
+    applyLanguageAndTheme: () => {},
+    renderSentenceBar: () => {},
+    renderWordPreview: () => {},
+    updateScrollingGridMetrics: () => {},
+    renderPinnedTopicsSettings: () => {},
+    savePrefs: () => {},
+    isTranslationActive: () => false,
+    hasMissingOSVoice: () => false,
+    hasCachedNeuralVoiceForLang: () => false,
+    handleSpeakSentence: () => {},
+    speakText: (text, opts) => { spokenCalls.push({ text, opts }); },
+    neuralTTS: { stop() {} },
+    pulseSpeakButton: () => {},
+    clearTimeout: () => {},
+  };
+
+  vm.createContext(sandbox);
+  // Use a realistic subset representing PREDICTION_SEARCH_WORDS so we test the exact wiring.
+  sandbox.PREDICTION_SEARCH_WORDS = ['email', 'everyone', 'everything', 'make', 'maybe', 'ready', 'really', 'restroom'];
+
+  vm.runInContext(
+    `${getTokenTextsSrc}\n${colsSrc}\n${pageSizeSrc}\n${tabAndTileSrc}\n${undoClearSrc}\n${finderHelpersSrc}\n${inlineWiringSrc}`,
+    sandbox
+  );
+
+  sandbox.renderAll();
+
+  return {
+    sandbox,
+    elGrid,
+    elTabs,
+    elModeBadge,
+    elSearchBar,
+    elBtnSearch,
+    elSearchInput,
+    elInlineLetterInput,
+    elBtnInlineFilterClear,
+    bodyClassList,
+    spokenCalls,
+    type(val) {
+      now += 400;
+      elInlineLetterInput.value = val;
+      elInlineLetterInput.dispatch('input');
+    },
+    keydown(key) {
+      now += 400;
+      return elInlineLetterInput.dispatch('keydown', { key });
+    },
+    tapTileAt(index) {
+      now += 400;
+      const btn = elGrid.children[index];
+      assert.ok(btn, `Expected tile at index ${index}`);
+      btn.click();
+    },
+    getTileLabels() {
+      return elGrid.children.map(btn => btn.children[0]?.textContent || '');
+    },
+    getTokenTexts() {
+      return Array.from(vm.runInContext('getTokenTexts()', sandbox));
+    },
+    getActiveTab() {
+      return vm.runInContext('activeTab', sandbox);
+    },
+    getSearchQuery() {
+      return vm.runInContext('searchQuery', sandbox);
+    },
+    getSearchOpen() {
+      return vm.runInContext('searchOpen', sandbox);
+    },
+    clickTab(tabId) {
+      now += 400;
+      const tabBtn = elTabs.children.find(b => b.dataset.tabId === tabId);
+      assert.ok(tabBtn, `Expected tab button ${tabId}`);
+      tabBtn.click();
+    },
+  };
+}
+
+describe('index.html inline sentence-bar letter filter DOM contract', () => {
+  const sentenceBar = extractSection(indexHtml, '<section class="sentence-bar"', '</section>');
+
+  it('wraps #sentence-display and .inline-filter-wrap inside .sentence-field while preserving #sentence-display button & #sentence-translation', () => {
+    assert.match(sentenceBar, /<div class="sentence-field">/);
+
+    const fieldStart = sentenceBar.indexOf('<div class="sentence-field">');
+    const displayStart = sentenceBar.indexOf('id="sentence-display"');
+    const filterWrapStart = sentenceBar.indexOf('class="inline-filter-wrap"');
+    const actionsStart = sentenceBar.indexOf('class="sentence-actions"');
+
+    assert.ok(fieldStart < displayStart, '#sentence-display must be inside .sentence-field');
+    assert.ok(displayStart < filterWrapStart, '.inline-filter-wrap must trail #sentence-display');
+    assert.ok(filterWrapStart < actionsStart, '.inline-filter-wrap must precede .sentence-actions');
+
+    const sentenceDisplay = extractSection(sentenceBar, 'id="sentence-display"', '</button>');
+    assert.match(sentenceDisplay, /id="sentence-content"/);
+    assert.match(sentenceDisplay, /id="sentence-translation"[^>]*\bhidden\b/);
+    assert.match(sentenceDisplay, /id="sentence-translation-badge"/);
+    assert.match(sentenceDisplay, /id="sentence-translation-text"/);
+    assert.match(sentenceDisplay, /id="sentence-untranslated-note"[^>]*\bhidden\b/);
+  });
+
+  it('configures #inline-letter-input and hidden #btn-inline-filter-clear with accessible attributes', () => {
+    const inputMatch = sentenceBar.match(/<input[^>]*id="inline-letter-input"[^>]*>/);
+    assert.ok(inputMatch, 'Missing #inline-letter-input');
+    const inputTag = inputMatch[0];
+    assert.match(inputTag, /type="search"/);
+    assert.match(inputTag, /placeholder="Type letter…"/);
+    assert.match(inputTag, /autocomplete="off"/);
+    assert.match(inputTag, /autocorrect="off"/);
+    assert.match(inputTag, /spellcheck="false"/);
+    assert.match(inputTag, /aria-label="Type a letter to filter words"/);
+
+    const clearMatch = sentenceBar.match(/<button[^>]*id="btn-inline-filter-clear"[^>]*>([\s\S]*?)<\/button>/);
+    assert.ok(clearMatch, 'Missing #btn-inline-filter-clear');
+    assert.match(clearMatch[0], /\bhidden\b/);
+    assert.match(clearMatch[0], /aria-label="Clear letter filter"/);
+    assert.equal(clearMatch[1].trim(), '✕');
+  });
+});
+
+describe('styles.css inline letter filter rules (Classic, Night, RTL, compact row)', () => {
+  it('defines .sentence-field compact single-row layout with min-height: 44px and theme-safe colors', () => {
+    const fieldBlock = extractSection(stylesCss, '.sentence-field {', '}');
+    assert.match(fieldBlock, /display:\s*flex/);
+    assert.match(fieldBlock, /flex-wrap:\s*nowrap/);
+
+    const wrapBlock = extractSection(stylesCss, '.inline-filter-wrap {', '}');
+    assert.match(wrapBlock, /min-height:\s*44px/);
+    assert.match(wrapBlock, /var\(--surface\)/);
+    assert.match(wrapBlock, /var\(--text\)/);
+
+    const inputBlock = extractSection(stylesCss, '.inline-letter-input {', '}');
+    assert.match(inputBlock, /min-height:\s*44px/);
+    assert.match(inputBlock, /color:\s*var\(--text\)/);
+
+    assert.match(stylesCss, /body\.is-filtering \.inline-filter-wrap/);
+    assert.match(stylesCss, /body\.theme-night\.is-filtering \.inline-letter-input::placeholder/);
+    assert.match(stylesCss, /html\[dir="rtl"\] \.sentence-field/);
+    assert.match(stylesCss, /html\[dir="rtl"\] \.inline-letter-input/);
+    assert.match(stylesCss, /body\.is-filtering \.tile-grid:not\(\.is-topics-hub\)/);
+  });
+});
+
+describe('app.js inline letter filter behavioral tests', () => {
+  it('live-filters #tile-grid via searchVocabulary() for e, ma, and re without opening #search-bar', () => {
+    const h = loadInlineFilterHarness();
+
+    assert.equal(h.bodyClassList.contains('is-filtering'), false);
+    assert.equal(h.elBtnInlineFilterClear.hidden, true);
+    assert.equal(h.elSearchBar.hidden, true);
+
+    for (const q of ['e', 'ma', 're']) {
+      h.type(q);
+      assert.equal(h.getSearchOpen(), false, `#search-bar must stay closed while typing "${q}"`);
+      assert.equal(h.elSearchBar.hidden, true);
+      assert.equal(h.bodyClassList.contains('is-filtering'), true);
+      assert.equal(h.elBtnInlineFilterClear.hidden, false);
+      assert.equal(h.elModeBadge.textContent, `Find: "${q}"`);
+
+      const labels = h.getTileLabels();
+      assert.ok(labels.length > 0, `Expected matching tiles for "${q}"`);
+      assert.ok(
+        labels.some(l => l.toLowerCase().startsWith(q.toLowerCase())),
+        `Expected tiles starting with "${q}", got ${labels.slice(0, 6).join(', ')}`
+      );
+      if (q === 'e') {
+        assert.ok(labels.some(l => l.toLowerCase() === 'email' || l.toLowerCase() === 'eat' || l.toLowerCase() === 'everyone'));
+      } else if (q === 'ma') {
+        assert.ok(labels.some(l => l.toLowerCase() === 'make'));
+      } else if (q === 're') {
+        assert.ok(labels.some(l => l.toLowerCase() === 'ready' || l.toLowerCase() === 'rebecca'));
+      }
+    }
+  });
+
+  it('appends a matching word in 1 tap, clears the inline filter, and returns to next-word predictions', () => {
+    const h = loadInlineFilterHarness();
+
+    h.type('ma');
+    const labels = h.getTileLabels();
+    const makeIdx = labels.findIndex(l => l.toLowerCase() === 'make');
+    assert.ok(makeIdx !== -1, `Expected "make" tile in results: ${labels.slice(0, 10).join(', ')}`);
+
+    h.tapTileAt(makeIdx);
+
+    assert.deepEqual(h.getTokenTexts(), [labels[makeIdx]]);
+    assert.equal(h.getSearchQuery(), '');
+    assert.equal(h.elInlineLetterInput.value, '');
+    assert.equal(h.elSearchInput.value, '');
+    assert.equal(h.elBtnInlineFilterClear.hidden, true);
+    assert.equal(h.bodyClassList.contains('is-filtering'), false);
+    assert.equal(h.getActiveTab(), 'next');
+    assert.ok(h.elModeBadge.textContent.startsWith('After '));
+  });
+
+  it('adds the top match on Enter when filtering and ignores Enter when empty', () => {
+    const h = loadInlineFilterHarness();
+
+    // Empty Enter does nothing
+    h.keydown('Enter');
+    assert.deepEqual(h.getTokenTexts(), []);
+
+    // Non-empty Enter picks top match
+    h.type('re');
+    const topLabel = h.getTileLabels()[0];
+    assert.ok(topLabel, 'Expected a top match for "re"');
+    const { prevented } = h.keydown('Enter');
+    assert.equal(prevented, true);
+    assert.deepEqual(h.getTokenTexts(), [topLabel]);
+    assert.equal(h.elInlineLetterInput.value, '');
+    assert.equal(h.elBtnInlineFilterClear.hidden, true);
+    assert.equal(h.getActiveTab(), 'next');
+  });
+
+  it('does not corrupt tokenObjects when pressing Backspace on an empty inline filter', () => {
+    const h = loadInlineFilterHarness();
+    h.type('ma');
+    h.keydown('Enter');
+    const before = h.getTokenTexts();
+    assert.equal(before.length, 1);
+
+    h.elInlineLetterInput.value = '';
+    h.keydown('Backspace');
+    assert.deepEqual(h.getTokenTexts(), before);
+    assert.equal(h.getActiveTab(), 'next');
+  });
+
+  it('clears the filter and returns to activeTab on Escape, clear button, tab click, Undo, and Clear', () => {
+    const h = loadInlineFilterHarness({ activeTab: 'questions' });
+
+    // Escape
+    h.type('e');
+    assert.equal(h.bodyClassList.contains('is-filtering'), true);
+    h.keydown('Escape');
+    assert.equal(h.getSearchQuery(), '');
+    assert.equal(h.elInlineLetterInput.value, '');
+    assert.equal(h.elBtnInlineFilterClear.hidden, true);
+    assert.equal(h.bodyClassList.contains('is-filtering'), false);
+    assert.equal(h.getActiveTab(), 'questions');
+
+    // Clear button (✕)
+    h.type('ma');
+    assert.equal(h.elBtnInlineFilterClear.hidden, false);
+    h.elBtnInlineFilterClear.click();
+    assert.equal(h.getSearchQuery(), '');
+    assert.equal(h.elInlineLetterInput.value, '');
+    assert.equal(h.elBtnInlineFilterClear.hidden, true);
+    assert.equal(h.bodyClassList.contains('is-filtering'), false);
+    assert.equal(h.getActiveTab(), 'questions');
+
+    // Tab click resets filter
+    h.type('re');
+    h.clickTab('urgent');
+    assert.equal(h.getSearchQuery(), '');
+    assert.equal(h.elInlineLetterInput.value, '');
+    assert.equal(h.elBtnInlineFilterClear.hidden, true);
+    assert.equal(h.getActiveTab(), 'urgent');
+
+    // Undo resets filter
+    h.type('ma');
+    h.keydown('Enter');
+    h.type('e');
+    h.sandbox.handleUndo();
+    assert.equal(h.getSearchQuery(), '');
+    assert.equal(h.elInlineLetterInput.value, '');
+    assert.equal(h.elBtnInlineFilterClear.hidden, true);
+    assert.deepEqual(h.getTokenTexts(), []);
+
+    // Clear resets filter
+    h.type('re');
+    h.keydown('Enter');
+    h.type('ma');
+    h.sandbox.handleClear();
+    assert.equal(h.getSearchQuery(), '');
+    assert.equal(h.elInlineLetterInput.value, '');
+    assert.equal(h.elBtnInlineFilterClear.hidden, true);
+    assert.deepEqual(h.getTokenTexts(), []);
+  });
+});
