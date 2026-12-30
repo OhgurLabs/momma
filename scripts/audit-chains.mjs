@@ -25,6 +25,7 @@ import {
   getUiStrings,
   normalizeKey,
   translateTokens,
+  TOPIC_BOARD_IDS,
 } from '../predictions.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -39,6 +40,22 @@ const REPORT_HTML_PATH = path.join(REPORT_DIR, 'report.html');
 export const VISUAL_VIEWPORTS = [
   { name: 'desktop', label: 'Desktop (1104×840)', width: 1104, height: 840, deviceScaleFactor: 1, mobile: false },
   { name: 'mobile', label: 'Mobile (390×690)', width: 390, height: 690, deviceScaleFactor: 2, mobile: true },
+];
+
+export const VISUAL_THEMES = [
+  { id: 'classic', label: 'Classic' },
+  { id: 'night', label: 'Night' },
+];
+
+export const SCRIPT_RENDER_LANGS = ['ar', 'zh', 'ja', 'hy', 'hmn'];
+
+export const V12_ANSWER_STARTER_CHAINS = [
+  { id: 'not_right_now', board: 'replies', steps: ['Not', 'right', 'now'], label: 'Not → right → now' },
+  { id: 'maybe_later', board: 'replies', steps: ['Maybe', 'later'], label: 'Maybe → later' },
+  { id: 'what_are_our_options', board: 'questions', steps: ['What', 'are', 'our', 'options'], label: 'What → are → our → options?' },
+  { id: 'which_game_should_we_play', board: 'questions', steps: ['Which', 'game', 'should', 'we', 'play'], label: 'Which → game → should → we → play' },
+  { id: 'that_sounds_good', board: 'replies', steps: ['That sounds', 'good'], label: 'That sounds → good' },
+  { id: 'that_sounds_nice', board: 'replies', steps: ['That sounds', 'nice'], label: 'That sounds → nice' },
 ];
 
 export const VISUAL_AUDIT_CHAINS = [
@@ -82,7 +99,10 @@ export const VISUAL_AUDIT_CHAINS = [
   { id: 'maybe_later', category: 'answer_starter', board: 'replies', steps: ['Maybe', 'later'], captureSteps: [], label: 'Maybe → later' },
   { id: 'what_are_our_options', category: 'answer_starter', board: 'questions', steps: ['What', 'are', 'our', 'options'], captureSteps: [2, 3], label: 'What → are → our → options?' },
   { id: 'which_one', category: 'answer_starter', board: 'questions', steps: ['Which', 'one'], captureSteps: [], label: 'Which → one?' },
+  { id: 'which_game_should_we_play', category: 'answer_starter', board: 'questions', steps: ['Which', 'game', 'should', 'we', 'play'], captureSteps: [3, 4], label: 'Which → game → should → we → play' },
   { id: 'that_sounds_good', category: 'answer_starter', board: 'statements', steps: ['That', 'sounds', 'good'], captureSteps: [2], label: 'That → sounds → good' },
+  { id: 'that_sounds_good_reply', category: 'answer_starter', board: 'replies', steps: ['That sounds', 'good'], captureSteps: [], label: 'That sounds → good' },
+  { id: 'that_sounds_nice', category: 'answer_starter', board: 'replies', steps: ['That sounds', 'nice'], captureSteps: [], label: 'That sounds → nice' },
   { id: 'i_would_like_to_call_dad', category: 'answer_starter', board: 'statements', steps: ['I', 'would', 'like to', 'call', 'Dad'], captureSteps: [3], label: 'I → would → like to → call → Dad' },
 ];
 
@@ -524,6 +544,7 @@ const BARE_SUBJECT_STARTER_VERBS = new Set([
 const PREPOSITIONS = new Set(['to', 'for', 'with', 'in', 'on', 'about', 'at', 'from', 'of', 'by', 'into']);
 const ARTICLES_POSSESSIVES = new Set(['the', 'a', 'an', 'my', 'your', 'our', 'his', 'her', 'their']);
 const WH_WORDS = new Set(['when', 'what', 'where', 'who', 'why', 'how']);
+const INTERROGATIVE_OPENERS = new Set([...WH_WORDS, 'which', 'whose']);
 const INCOMPLETE_CLAUSE_TAIL = new Set([
   ...ARTICLES_POSSESSIVES,
   ...PREPOSITIONS,
@@ -1252,11 +1273,12 @@ async function launchChromium(chromePath) {
   }
 }
 
-async function evalJson(cdp, expression) {
+async function evalJson(cdp, expression, { userGesture = false } = {}) {
   const result = await cdp.send('Runtime.evaluate', {
     expression,
     returnByValue: true,
     awaitPromise: true,
+    userGesture,
   });
   if (result.exceptionDetails) {
     const msg = result.exceptionDetails.exception?.description || result.exceptionDetails.text || 'Evaluation failed';
@@ -1330,17 +1352,32 @@ async function clickBoardTab(cdp, boardId, langCode = 'en') {
   if (!clicked) throw new Error(`Tab button not found for board "${boardId}" (${boardLabel}) in lang "${langCode}"`);
 }
 
+let lastAuditTileClickAt = 0;
+const TAP_GUARD_MS = 320;
+
+async function waitForTapGuard(cdp) {
+  const waitMs = TAP_GUARD_MS - (Date.now() - lastAuditTileClickAt);
+  if (waitMs > 0) {
+    await evalJson(cdp, `new Promise(r => setTimeout(r, ${waitMs}))`);
+  }
+}
+
 async function clickTileWithPaging(cdp, label) {
   const normTarget = normalizeKey(label);
-  const tryClickOnCurrentPage = async () => evalJson(cdp, `(() => {
-    const target = ${JSON.stringify(normTarget)};
-    const tiles = [...document.querySelectorAll('#tile-grid .word-tile')];
-    const btn = tiles.find(el => (el.querySelector('.word-tile-label')?.textContent || '').trim().toLowerCase().replace(/\\s+/g, ' ') === target);
-    if (!btn) return null;
-    const rect = btn.getBoundingClientRect();
-    btn.click();
-    return { text: (btn.querySelector('.word-tile-label')?.textContent || '').trim(), width: rect.width, height: rect.height };
-  })()`);
+  const tryClickOnCurrentPage = async () => {
+    await waitForTapGuard(cdp);
+    const hit = await evalJson(cdp, `(() => {
+      const target = ${JSON.stringify(normTarget)};
+      const tiles = [...document.querySelectorAll('#tile-grid .word-tile')];
+      const btn = tiles.find(el => (el.querySelector('.word-tile-label')?.textContent || '').trim().toLowerCase().replace(/\\s+/g, ' ') === target);
+      if (!btn) return null;
+      const rect = btn.getBoundingClientRect();
+      btn.click();
+      return { text: (btn.querySelector('.word-tile-label')?.textContent || '').trim(), width: rect.width, height: rect.height };
+    })()`);
+    if (hit) lastAuditTileClickAt = Date.now();
+    return hit;
+  };
 
   let hit = await tryClickOnCurrentPage();
   if (hit) return { ...hit, via: 'page1' };
@@ -1408,33 +1445,59 @@ async function inspectCurrentDomState(cdp) {
     );
 
     const gridRect = grid ? grid.getBoundingClientRect() : null;
-    const tiles = [...document.querySelectorAll('#tile-grid .word-tile')];
+    const tiles = [
+      ...document.querySelectorAll('#tile-grid .word-tile'),
+      ...document.querySelectorAll('#tile-grid .topic-card'),
+    ];
     let clippedBottom = 0;
     const clippedDetails = [];
 
-    if (shell && shell.scrollHeight - innerH > 1.5) {
+    const overflowYOf = (el) => (el ? getComputedStyle(el).overflowY : '');
+    const canRevealBelow = (el, overflowPx) => {
+      if (overflowPx <= 1.5) return true;
+      const er = el.getBoundingClientRect();
+      let node = el.parentElement;
+      while (node && node !== document.documentElement) {
+        const oy = overflowYOf(node);
+        const nr = node.getBoundingClientRect();
+        if ((oy === 'auto' || oy === 'scroll') && node.scrollHeight > node.clientHeight + 1.5 && nr.top < innerH) {
+          const room = node.scrollHeight - node.scrollTop - node.clientHeight;
+          const portBottom = Math.min(nr.bottom, innerH);
+          if (er.bottom - portBottom <= room + 1.5) return true;
+        }
+        if ((oy === 'hidden' || oy === 'clip') && er.bottom - nr.bottom > 1.5 && er.top < nr.bottom - 1) {
+          return false;
+        }
+        node = node.parentElement;
+      }
+      return false;
+    };
+
+    if (shell && shell.scrollHeight - innerH > 1.5 && !canRevealBelow(shell, shell.scrollHeight - innerH)) {
       clippedBottom += 1;
       clippedDetails.push({ target: '.app-shell', delta: Number((shell.scrollHeight - innerH).toFixed(2)) });
     }
     if (pagination && !pagination.hidden) {
       const pRect = pagination.getBoundingClientRect();
-      if (pRect.bottom - innerH > 1.5) {
+      const pageOverflow = pRect.bottom - innerH;
+      if (pageOverflow > 1.5 && !canRevealBelow(pagination, pageOverflow)) {
         clippedBottom += 1;
-        clippedDetails.push({ target: '#pagination-bar', delta: Number((pRect.bottom - innerH).toFixed(2)) });
+        clippedDetails.push({ target: '#pagination-bar', delta: Number(pageOverflow.toFixed(2)) });
       }
     }
 
     const midWordBreaks = [];
     const offeredTiles = [];
+    let topicInnerClipped = 0;
     let emptyLabels = 0;
     const seenNorms = new Map();
     const duplicateTiles = [];
 
     for (const tile of tiles) {
       const rect = tile.getBoundingClientRect();
-      const labelEl = tile.querySelector('.word-tile-label');
-      const text = (labelEl?.textContent || '').trim();
-      const role = tile.dataset.role || 'next';
+      const labelEl = tile.querySelector('.word-tile-label, .topic-card-title');
+      const text = (labelEl?.textContent || tile.getAttribute('aria-label') || '').trim();
+      const role = tile.dataset.role || tile.dataset.topic || 'next';
       offeredTiles.push({ text, role });
 
       if (!text) {
@@ -1444,13 +1507,23 @@ async function inspectCurrentDomState(cdp) {
         seenNorms.set(norm, (seenNorms.get(norm) || 0) + 1);
       }
 
-      if (gridRect && rect.bottom - gridRect.bottom > 1.5) {
+      const belowGrid = gridRect ? rect.bottom - gridRect.bottom : 0;
+      const belowViewport = rect.bottom - innerH;
+      const worstBelow = Math.max(belowGrid, belowViewport);
+      if (worstBelow > 1.5 && !canRevealBelow(tile, worstBelow)) {
         clippedBottom += 1;
-        clippedDetails.push({ target: text || 'tile', delta: Number((rect.bottom - gridRect.bottom).toFixed(2)) });
+        clippedDetails.push({ target: text || 'tile', delta: Number(worstBelow.toFixed(2)) });
       }
-      if (rect.bottom - innerH > 1.5) {
-        clippedBottom += 1;
-        clippedDetails.push({ target: (text || 'tile') + ':viewport', delta: Number((rect.bottom - innerH).toFixed(2)) });
+      if (tile.classList.contains('topic-card')) {
+        const innerX = tile.scrollWidth - tile.clientWidth;
+        const innerY = tile.scrollHeight - tile.clientHeight;
+        if (innerX > 2 || innerY > 2) {
+          topicInnerClipped += 1;
+          clippedDetails.push({
+            target: (text || 'topic-card') + ':inner',
+            delta: Number(Math.max(innerX, innerY).toFixed(2)),
+          });
+        }
       }
 
       if (labelEl && labelEl.firstChild && labelEl.firstChild.nodeType === Node.TEXT_NODE) {
@@ -1476,10 +1549,22 @@ async function inspectCurrentDomState(cdp) {
     }
 
     const badgeStyle = modeBadge ? getComputedStyle(modeBadge) : null;
+    const fsBtn = document.getElementById('btn-fullscreen');
+    const toast = document.getElementById('toast');
     return {
       viewport: { width: innerW, height: innerH },
+      theme: document.body.classList.contains('theme-night') ? 'night' : 'classic',
       docDir: document.documentElement.dir || '',
       docLang: document.documentElement.lang || '',
+      boardView: grid?.dataset.view || '',
+      fullscreenHidden: Boolean(fsBtn?.hidden),
+      fullscreenPressed: fsBtn?.getAttribute('aria-pressed') || '',
+      fullscreenActive: Boolean(fsBtn?.classList.contains('is-active')),
+      fullscreenTitle: fsBtn?.title || '',
+      fullscreenLabel: (document.getElementById('lbl-fullscreen')?.textContent || '').trim(),
+      toastHidden: Boolean(!toast || toast.hidden),
+      toastText: (toast?.textContent || '').trim(),
+      tabIds: [...document.querySelectorAll('#category-tabs .tab-btn')].map(b => b.dataset.tabId || ''),
       sentence: (sentenceContent?.textContent || '').trim(),
       sentenceDir: sentenceContent?.getAttribute('dir') || '',
       sentenceLang: sentenceContent?.getAttribute('lang') || '',
@@ -1493,6 +1578,7 @@ async function inspectCurrentDomState(cdp) {
       pageInfo: pagination && !pagination.hidden ? (pageIndicator?.textContent || '').trim() : 'Page 1 / 1',
       overflowX: Number(overflowX.toFixed(2)),
       clippedBottom,
+      topicInnerClipped,
       clippedDetails,
       midWordBreaks,
       emptyLabels,
@@ -1507,7 +1593,8 @@ function checkDomTileLinguisticLeaks(tokens, offeredTiles) {
   const words = tokens.join(' ').trim().toLowerCase().split(/\s+/).filter(Boolean);
   const lastWord = words[words.length - 1] || '';
   const prevWord = words.length >= 2 ? words[words.length - 2] : '';
-  const isDeclSubjAux = AUX_WORDS.has(lastWord) && DECL_SUBJECT_WORDS.has(prevWord);
+  const isInterrogative = INTERROGATIVE_OPENERS.has(words[0]);
+  const isDeclSubjAux = !isInterrogative && AUX_WORDS.has(lastWord) && DECL_SUBJECT_WORDS.has(prevWord);
   const isObjPronoun = OBJECT_PRONOUN_WORDS.has(lastWord) && OBJECT_PRONOUN_PREV.has(prevWord);
 
   for (const tile of offeredTiles) {
@@ -1583,7 +1670,8 @@ function generateVisualReportHtml(report) {
   }
 
   const s = report.summary;
-  const overallOk = s.failedRuns === 0 && report.deterministic.anomalyCount === 0 && s.consoleErrors === 0 && s.pageErrors === 0;
+  const featureFailures = report.features?.failed || 0;
+  const overallOk = s.failedRuns === 0 && report.deterministic.anomalyCount === 0 && s.consoleErrors === 0 && s.pageErrors === 0 && featureFailures === 0;
 
   const diagCardsHtml = [...diagGroups.values()].map(g => `
     <article class="card ${g.passed ? 'is-pass' : 'is-fail'}" data-filter="diagnostic ${g.passed ? 'pass' : 'fail'}">
@@ -1753,6 +1841,7 @@ function generateVisualReportHtml(report) {
         <div class="sub">
           Generated ${escapeHtml(report.generatedAt)} · Browser: <code>${escapeHtml(report.browserPath)}</code> ·
           Viewports: ${report.viewports.map(v => `${v.width}×${v.height}`).join(' &amp; ')}
+          ${(report.themes || []).length ? ` · Themes: ${(report.themes || []).map(t => escapeHtml(t.label || t.id)).join(' &amp; ')}` : ''}
         </div>
       </div>
       <div class="status-banner ${overallOk ? 'pass' : 'fail'}">
@@ -1768,9 +1857,16 @@ function generateVisualReportHtml(report) {
       <div class="stat"><div class="stat-label">Overflow / Clip / MidWord</div><div class="stat-val ${(s.overflowFailures + s.clipFailures + s.midWordBreakFailures) === 0 ? 'ok' : 'bad'}">${s.overflowFailures} / ${s.clipFailures} / ${s.midWordBreakFailures}</div></div>
       <div class="stat"><div class="stat-label">Languages Audited</div><div class="stat-val ok">${s.multilingualLanguages || 1}</div></div>
       <div class="stat"><div class="stat-label">Console / Page Errors</div><div class="stat-val ${(s.consoleErrors + s.pageErrors) === 0 ? 'ok' : 'bad'}">${s.consoleErrors} / ${s.pageErrors}</div></div>
+      <div class="stat"><div class="stat-label">v1.2 Theme Checks</div><div class="stat-val ${featureFailures === 0 ? 'ok' : 'bad'}">${(report.features?.checks.length || 0) - featureFailures} / ${report.features?.checks.length || 0}</div></div>
     </section>
 
     ${errorsSectionHtml}
+
+    <h2>v1.2 Themes, Topics, Fullscreen &amp; Script Rendering</h2>
+    <p class="sub">Classic and Night at 390×690 and 1104×840. Failed checks are listed; a quiet list means every feature check passed.</p>
+    <ul>
+      ${(report.features?.checks || []).filter(check => !check.passed).map(check => `<li><strong>${escapeHtml(check.id)}</strong> — ${escapeHtml((check.errors || []).join(' | '))}</li>`).join('') || '<li>All v1.2 feature checks passed.</li>'}
+    </ul>
 
     <h2>Key Regression Diagnostics (Mid-Chain Rule Checks)</h2>
     <p class="sub">Intermediate states audited live in Chromium for statement/question separation, object-pronoun guards, and accurate <code>After "..."</code> context badges.</p>
@@ -1782,6 +1878,7 @@ function generateVisualReportHtml(report) {
       <button type="button" class="filter-btn" data-set-filter="target_adult">Target Adult</button>
       <button type="button" class="filter-btn" data-set-filter="declarative_subj_aux">Declarative Subj+Aux</button>
       <button type="button" class="filter-btn" data-set-filter="object_pronoun">Object Pronoun</button>
+      <button type="button" class="filter-btn" data-set-filter="answer_starter">Answer Starters</button>
       <button type="button" class="filter-btn" data-set-filter="multilingual_family">12-Lang Family</button>
       <button type="button" class="filter-btn" data-set-filter="multilingual_clinical">12-Lang Clinical</button>
       <button type="button" class="filter-btn" data-set-filter="fail">Failed Only</button>
@@ -1837,6 +1934,478 @@ function generateVisualReportHtml(report) {
 `;
 }
 
+const IPHONE_FULLSCREEN_TIP = 'For Fullscreen on iPhone: tap Share → Add to Home Screen';
+const IPHONE_USER_AGENT = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 Version/17.5 Mobile/15E148 Safari/604.1';
+
+function layoutIssues(dom, label) {
+  const issues = [];
+  if (!dom) return [`${label}: DOM inspect failed`];
+  if (dom.overflowX > 0) issues.push(`${label}: overflowX=${dom.overflowX}`);
+  if (dom.clippedBottom > 0) issues.push(`${label}: clippedBottom=${dom.clippedBottom} ${JSON.stringify(dom.clippedDetails)}`);
+  if (dom.topicInnerClipped > 0) issues.push(`${label}: topicInnerClipped=${dom.topicInnerClipped} ${JSON.stringify(dom.clippedDetails)}`);
+  if (dom.midWordBreaks?.length) issues.push(`${label}: midWordBreaks=${JSON.stringify(dom.midWordBreaks)}`);
+  if (dom.emptyLabels > 0) issues.push(`${label}: emptyLabels=${dom.emptyLabels}`);
+  return issues;
+}
+
+async function settleLayout(cdp) {
+  await evalJson(cdp, `new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))`);
+}
+
+async function hideToast(cdp) {
+  await evalJson(cdp, `(() => { const t = document.getElementById('toast'); if (t) t.hidden = true; return true; })()`);
+}
+
+async function clearSentence(cdp) {
+  await evalJson(cdp, `(() => { const btn = document.getElementById('btn-clear'); if (btn && !btn.disabled) btn.click(); return true; })()`);
+}
+
+async function applyViewport(cdp, vp) {
+  await cdp.send('Emulation.setDeviceMetricsOverride', {
+    width: vp.width,
+    height: vp.height,
+    deviceScaleFactor: vp.deviceScaleFactor,
+    mobile: vp.mobile,
+  });
+}
+
+async function setAuditTheme(cdp, theme) {
+  const current = await evalJson(cdp, `document.body.classList.contains('theme-night') ? 'night' : 'classic'`);
+  if (current !== theme) {
+    await evalJson(cdp, `document.getElementById('btn-theme').click()`);
+    await settleLayout(cdp);
+  }
+  const after = await evalJson(cdp, `document.body.classList.contains('theme-night') ? 'night' : 'classic'`);
+  if (after !== theme) throw new Error(`Theme stayed "${after}" instead of "${theme}"`);
+}
+
+async function clickTabById(cdp, tabId) {
+  const clicked = await evalJson(cdp, `(() => {
+    const btn = document.querySelector(${JSON.stringify(`#category-tabs .tab-btn[data-tab-id="${tabId}"]`)});
+    if (!btn) return false;
+    btn.scrollIntoView({ block: 'nearest', inline: 'center' });
+    btn.click();
+    return true;
+  })()`);
+  if (!clicked) throw new Error(`Tab ${tabId} not found`);
+  await settleLayout(cdp);
+}
+
+async function resetPaging(cdp) {
+  await evalJson(cdp, `(() => {
+    const prev = document.getElementById('btn-prev-page');
+    let guard = 0;
+    while (prev && !prev.disabled && guard < 8) {
+      prev.click();
+      guard += 1;
+    }
+    return true;
+  })()`);
+}
+
+async function collectPagedTileLabels(cdp) {
+  await resetPaging(cdp);
+  const labels = [];
+  for (let page = 0; page < 8; page++) {
+    const visible = await evalJson(cdp, `(() => [...document.querySelectorAll('#tile-grid .word-tile .word-tile-label, #tile-grid .topic-card .topic-card-title')].map(el => el.textContent.trim()))()`);
+    labels.push(...(visible || []));
+    const advanced = await evalJson(cdp, `(() => {
+      const bar = document.getElementById('pagination-bar');
+      const next = document.getElementById('btn-next-page');
+      if (!bar || bar.hidden || !next || next.disabled) return false;
+      next.click();
+      return true;
+    })()`);
+    if (!advanced) break;
+    await settleLayout(cdp);
+  }
+  return labels;
+}
+
+async function openTopic(cdp, topicId) {
+  await clickTabById(cdp, 'topics');
+  await hideToast(cdp);
+  const opened = await evalJson(cdp, `(() => {
+    const btn = document.querySelector(${JSON.stringify(`#tile-grid .topic-card[data-topic="${topicId}"]`)});
+    if (!btn) return false;
+    btn.click();
+    return true;
+  })()`);
+  await settleLayout(cdp);
+  return Boolean(opened);
+}
+
+async function prepareAuditControls(cdp) {
+  const ready = await evalJson(cdp, `(() => {
+    const btnSettings = document.getElementById('btn-settings');
+    const toggle = document.getElementById('toggle-speak-tap');
+    const closeBtn = document.querySelector('#modal-settings [data-close-modal="modal-settings"]');
+    if (btnSettings) btnSettings.click();
+    if (toggle && toggle.checked) toggle.click();
+    if (closeBtn) closeBtn.click();
+    const toast = document.getElementById('toast');
+    if (toast) toast.hidden = true;
+    return Boolean(document.getElementById('language-select')?.options.length);
+  })()`);
+  if (!ready) throw new Error('Language select was not populated');
+}
+
+async function reloadReady(cdp, vp) {
+  if (vp) await applyViewport(cdp, vp);
+  const loadDone = new Promise((resolve) => {
+    const handler = () => {
+      cdp.off('Page.loadEventFired', handler);
+      resolve();
+    };
+    cdp.on('Page.loadEventFired', handler);
+  });
+  await cdp.send('Page.reload', { ignoreCache: true });
+  await loadDone;
+  if (vp) await applyViewport(cdp, vp);
+  await waitForAppReady(cdp);
+  await prepareAuditControls(cdp);
+  await hideToast(cdp);
+}
+
+async function closeSettings(cdp) {
+  await evalJson(cdp, `(() => {
+    const closeBtn = document.querySelector('#modal-settings [data-close-modal="modal-settings"]');
+    const modal = document.getElementById('modal-settings');
+    if (modal && !modal.hidden && closeBtn) closeBtn.click();
+    return true;
+  })()`);
+  await settleLayout(cdp);
+  await hideToast(cdp);
+}
+
+export async function runV12FeatureAudit({ cdp, viewports = VISUAL_VIEWPORTS } = {}) {
+  const checks = [];
+  const push = (entry) => checks.push(entry);
+  const scriptChains = SCRIPT_RENDER_LANGS.map(code => (
+    MULTILINGUAL_VISUAL_AUDIT_CHAINS.find(chain => chain.lang === code && chain.kind === 'family')
+  )).filter(Boolean);
+
+  for (const vp of viewports) {
+    await applyViewport(cdp, vp);
+    await reloadReady(cdp, vp);
+    const desktopUserAgent = await evalJson(cdp, `navigator.userAgent`);
+    console.log(`v1.2 feature audit: ${vp.label}`);
+
+    for (const theme of VISUAL_THEMES) {
+      await setAuditTheme(cdp, theme.id);
+      await setLanguageSelect(cdp, 'en');
+      await hideToast(cdp);
+      await clearSentence(cdp);
+
+      for (const chain of V12_ANSWER_STARTER_CHAINS) {
+        const errors = [];
+        await clearSentence(cdp);
+        const built = [];
+        for (let si = 0; si < chain.steps.length; si++) {
+          const stepLabel = chain.steps[si];
+          const hit = await clickTileAcrossApp(cdp, stepLabel, chain.board, si, 'en');
+          if (!hit) {
+            errors.push(`Missing tile "${stepLabel}" on step ${si + 1}`);
+            break;
+          }
+          built.push(hit.text);
+          await settleLayout(cdp);
+          const dom = await inspectCurrentDomState(cdp);
+          const expectedSentence = formatLocalizedSentence(built, 'en');
+          const expectedBadge = `${getUiStrings('en').afterPrefix} "${getPredictionContextLabel(built, { lang: 'en' })}"`;
+          if (dom.theme !== theme.id) errors.push(`Expected ${theme.id} theme, got ${dom.theme}`);
+          if (dom.sentence !== expectedSentence) errors.push(`Sentence expected "${expectedSentence}", got "${dom.sentence}"`);
+          if (dom.modeBadge !== expectedBadge) errors.push(`Badge expected ${JSON.stringify(expectedBadge)}, got ${JSON.stringify(dom.modeBadge)}`);
+          if (vp.name === 'desktop' && !dom.modeBadgeVisible) errors.push('Context badge hidden on desktop');
+          errors.push(...layoutIssues(dom, `${chain.id} step ${si + 1}`));
+          if (si === chain.steps.length - 1 || errors.length > 0) {
+            await captureScreenshot(cdp, path.join(SCREENSHOTS_DIR, `v12__${theme.id}__${vp.name}__${chain.id}.png`));
+          }
+          if (errors.length > 0) break;
+        }
+        push({ id: `${chain.id}:${theme.id}:${vp.name}`, theme: theme.id, viewport: vp.name, kind: 'answer_starter', passed: errors.length === 0, errors });
+      }
+
+      await clickTabById(cdp, 'topics');
+      await hideToast(cdp);
+      const hubDom = await inspectCurrentDomState(cdp);
+      const hubErrors = layoutIssues(hubDom, 'topics-hub');
+      if (hubDom.boardView !== 'topics-hub') hubErrors.push(`Topics hub view was "${hubDom.boardView}"`);
+      if (hubDom.theme !== theme.id) hubErrors.push(`Hub theme ${hubDom.theme} !== ${theme.id}`);
+      const hubLabels = await collectPagedTileLabels(cdp);
+      const expectedHub = TOPIC_BOARD_IDS.map(id => getLocalizedBoards('en')[id].label);
+      if (hubLabels.length !== expectedHub.length || expectedHub.some(label => !hubLabels.includes(label))) {
+        hubErrors.push(`Hub labels ${JSON.stringify(hubLabels)} !== ${JSON.stringify(expectedHub)}`);
+      }
+      await captureScreenshot(cdp, path.join(SCREENSHOTS_DIR, `v12__${theme.id}__${vp.name}__topics-hub.png`));
+      push({ id: `topics-hub:${theme.id}:${vp.name}`, theme: theme.id, viewport: vp.name, kind: 'topics', passed: hubErrors.length === 0, errors: hubErrors });
+
+      for (const topicId of TOPIC_BOARD_IDS) {
+        const board = getLocalizedBoards('en')[topicId];
+        const errors = [];
+        await clearSentence(cdp);
+        const opened = await openTopic(cdp, topicId);
+        if (!opened) errors.push(`Could not open topic ${topicId}`);
+        const dom = await inspectCurrentDomState(cdp);
+        errors.push(...layoutIssues(dom, topicId));
+        if (dom.boardView !== `topic:${topicId}`) errors.push(`view ${dom.boardView}`);
+        if (dom.theme !== theme.id) errors.push(`theme ${dom.theme}`);
+        const labels = await collectPagedTileLabels(cdp);
+        const expected = board.items.map(item => item.text);
+        const unique = new Set(labels);
+        if (unique.size !== 24 || expected.some(text => !unique.has(text))) {
+          errors.push(`Expected 24 tiles, got ${unique.size}: ${JSON.stringify([...unique])}`);
+        }
+        await resetPaging(cdp);
+        const first = board.items[0];
+        const tapped = opened ? await clickTileWithPaging(cdp, first.text) : null;
+        await settleLayout(cdp);
+        if (!tapped) errors.push(`Could not tap "${first.text}" into Next Words`);
+        else {
+          const nextDom = await inspectCurrentDomState(cdp);
+          errors.push(...layoutIssues(nextDom, `${topicId} next`));
+          if (!nextDom.tabIds.includes('next')) errors.push('Next Words tab missing after topic tile tap');
+          if ((nextDom.offeredTiles || []).length < 4) errors.push(`Next Words offered ${nextDom.offeredTiles?.length || 0}`);
+          if (nextDom.sentence !== first.text) errors.push(`Sentence "${nextDom.sentence}" !== "${first.text}"`);
+        }
+        await clearSentence(cdp);
+        if (errors.length > 0 || topicId === 'sports') {
+          await captureScreenshot(cdp, path.join(SCREENSHOTS_DIR, `v12__${theme.id}__${vp.name}__topic-${topicId}.png`));
+        }
+        push({ id: `topic:${topicId}:${theme.id}:${vp.name}`, theme: theme.id, viewport: vp.name, kind: 'topic_board', passed: errors.length === 0, errors });
+      }
+
+      const pinErrors = [];
+      await evalJson(cdp, `document.getElementById('btn-settings').click()`);
+      await settleLayout(cdp);
+      const pinProbe = await evalJson(cdp, `(() => {
+        const boxes = [...document.querySelectorAll('#pinned-topics-list input[data-topic-id]')];
+        return { count: boxes.length, ids: boxes.map(b => b.dataset.topicId) };
+      })()`);
+      if (!pinProbe || pinProbe.count !== TOPIC_BOARD_IDS.length) {
+        pinErrors.push(`Expected ${TOPIC_BOARD_IDS.length} pin toggles, got ${JSON.stringify(pinProbe)}`);
+      } else if (TOPIC_BOARD_IDS.some(id => !pinProbe.ids.includes(id))) {
+        pinErrors.push(`Pin ids ${JSON.stringify(pinProbe.ids)}`);
+      }
+      const pinned = await evalJson(cdp, `(() => {
+        const box = document.getElementById('pin-topic-sports');
+        if (!box) return false;
+        if (!box.checked) box.click();
+        return box.checked;
+      })()`);
+      await closeSettings(cdp);
+      if (!pinned) pinErrors.push('Could not pin sports');
+      let dom = await inspectCurrentDomState(cdp);
+      pinErrors.push(...layoutIssues(dom, 'pinned-tab'));
+      if (!dom.tabIds.includes('sports')) pinErrors.push(`Pinned tab missing before reload: ${JSON.stringify(dom.tabIds)}`);
+      await reloadReady(cdp, vp);
+      await setAuditTheme(cdp, theme.id);
+      dom = await inspectCurrentDomState(cdp);
+      pinErrors.push(...layoutIssues(dom, 'pinned-after-reload'));
+      if (dom.theme !== theme.id) pinErrors.push(`Theme lost on reload: ${dom.theme}`);
+      if (!dom.tabIds.includes('sports')) pinErrors.push('Pinned sports tab did not survive reload');
+      const stored = await evalJson(cdp, `(() => {
+        try { return JSON.parse(localStorage.getItem('momma-voice-state-v2') || '{}').pinnedTopics || []; }
+        catch { return []; }
+      })()`);
+      if (!Array.isArray(stored) || !stored.includes('sports')) pinErrors.push(`localStorage pinnedTopics ${JSON.stringify(stored)}`);
+      await evalJson(cdp, `document.getElementById('btn-settings').click()`);
+      await evalJson(cdp, `(() => {
+        const box = document.getElementById('pin-topic-sports');
+        if (box && box.checked) box.click();
+        return true;
+      })()`);
+      await closeSettings(cdp);
+      dom = await inspectCurrentDomState(cdp);
+      if (dom.tabIds.includes('sports')) pinErrors.push('Sports tab remained after unpin');
+      await captureScreenshot(cdp, path.join(SCREENSHOTS_DIR, `v12__${theme.id}__${vp.name}__pin.png`));
+      push({ id: `pin:${theme.id}:${vp.name}`, theme: theme.id, viewport: vp.name, kind: 'pin', passed: pinErrors.length === 0, errors: pinErrors });
+
+      const fsErrors = [];
+      await hideToast(cdp);
+      const before = await evalJson(cdp, `(() => {
+        const btn = document.getElementById('btn-fullscreen');
+        if (!btn) return null;
+        return {
+          hidden: Boolean(btn.hidden),
+          pressed: btn.getAttribute('aria-pressed'),
+          active: btn.classList.contains('is-active'),
+        };
+      })()`);
+      if (!before) fsErrors.push('Fullscreen button missing');
+      else if (before.hidden || before.pressed !== 'false' || before.active) {
+        fsErrors.push(`Fullscreen initial state ${JSON.stringify(before)}`);
+      }
+      if (before && !before.hidden) {
+        await evalJson(cdp, `document.getElementById('btn-fullscreen').click()`, { userGesture: true });
+        await evalJson(cdp, `new Promise(r => setTimeout(r, 250))`);
+        const entered = await evalJson(cdp, `(() => {
+          const btn = document.getElementById('btn-fullscreen');
+          return {
+            pressed: btn?.getAttribute('aria-pressed') || '',
+            active: btn?.classList.contains('is-active') || false,
+            fs: Boolean(document.fullscreenElement || document.webkitFullscreenElement),
+          };
+        })()`);
+        if (entered.fs) {
+          if (entered.pressed !== 'true' || !entered.active) {
+            fsErrors.push(`fullscreenchange did not sync enter state ${JSON.stringify(entered)}`);
+          }
+          await evalJson(cdp, `document.getElementById('btn-fullscreen').click()`, { userGesture: true });
+          await evalJson(cdp, `new Promise(r => setTimeout(r, 250))`);
+          const exited = await evalJson(cdp, `(() => {
+            const btn = document.getElementById('btn-fullscreen');
+            return {
+              pressed: btn?.getAttribute('aria-pressed') || '',
+              active: btn?.classList.contains('is-active') || false,
+              fs: Boolean(document.fullscreenElement || document.webkitFullscreenElement),
+            };
+          })()`);
+          if (exited.fs || exited.pressed !== 'false' || exited.active) {
+            fsErrors.push(`fullscreenchange did not sync exit state ${JSON.stringify(exited)}`);
+          }
+        } else if (entered.pressed !== 'false' || entered.active) {
+          fsErrors.push(`Rejected fullscreen left the button active ${JSON.stringify(entered)}`);
+        }
+        await evalJson(cdp, `(() => {
+          const root = document.documentElement;
+          root.requestFullscreen = undefined;
+          root.webkitRequestFullscreen = undefined;
+          document.dispatchEvent(new Event('fullscreenchange'));
+          return true;
+        })()`);
+        await settleLayout(cdp);
+        const missing = await inspectCurrentDomState(cdp);
+        if (!missing.fullscreenHidden) {
+          fsErrors.push('Missing requestFullscreen did not hide the button on a non-iPhone browser');
+        }
+        fsErrors.push(...layoutIssues(missing, 'fullscreen-unsupported'));
+        await evalJson(cdp, `(() => {
+          const root = document.documentElement;
+          root.requestFullscreen = () => Promise.reject(new Error('fullscreen denied'));
+          document.dispatchEvent(new Event('fullscreenchange'));
+          return true;
+        })()`);
+        await hideToast(cdp);
+        const desktopUa = await evalJson(cdp, `navigator.userAgent`);
+        await cdp.send('Emulation.setUserAgentOverride', { userAgent: desktopUa || 'Mozilla/5.0 (X11; Linux x86_64) Chrome/120.0' });
+        await evalJson(cdp, `document.getElementById('btn-fullscreen').click()`, { userGesture: true });
+        await evalJson(cdp, `new Promise(r => setTimeout(r, 40))`);
+        const rejected = await inspectCurrentDomState(cdp);
+        if (rejected.fullscreenPressed === 'true' || rejected.fullscreenActive) {
+          fsErrors.push(`Rejected requestFullscreen stuck active: ${rejected.fullscreenPressed}`);
+        }
+        fsErrors.push(...layoutIssues(rejected, 'fullscreen-reject'));
+        await hideToast(cdp);
+        await captureScreenshot(cdp, path.join(SCREENSHOTS_DIR, `v12__${theme.id}__${vp.name}__fullscreen.png`));
+      }
+      push({ id: `fullscreen:${theme.id}:${vp.name}`, theme: theme.id, viewport: vp.name, kind: 'fullscreen', passed: fsErrors.length === 0, errors: fsErrors });
+
+      await cdp.send('Emulation.setUserAgentOverride', { userAgent: IPHONE_USER_AGENT });
+      await reloadReady(cdp, vp);
+      await setAuditTheme(cdp, theme.id);
+      const iphoneErrors = [];
+      const uaNow = await evalJson(cdp, `navigator.userAgent`);
+      if (!/iPhone/i.test(String(uaNow || ''))) iphoneErrors.push(`UA override did not apply: ${uaNow}`);
+      await evalJson(cdp, `(() => {
+        const root = document.documentElement;
+        root.requestFullscreen = undefined;
+        root.webkitRequestFullscreen = undefined;
+        document.dispatchEvent(new Event('fullscreenchange'));
+        return true;
+      })()`);
+      await settleLayout(cdp);
+      const tipDom = await inspectCurrentDomState(cdp);
+      iphoneErrors.push(...layoutIssues(tipDom, 'iphone-fullscreen'));
+      if (tipDom.fullscreenHidden) iphoneErrors.push('iPhone fullscreen button was hidden');
+      if (tipDom.fullscreenTitle !== IPHONE_FULLSCREEN_TIP) {
+        iphoneErrors.push(`iPhone title "${tipDom.fullscreenTitle}" !== "${IPHONE_FULLSCREEN_TIP}"`);
+      }
+      await hideToast(cdp);
+      await evalJson(cdp, `document.getElementById('btn-fullscreen').click()`, { userGesture: true });
+      await evalJson(cdp, `new Promise(r => setTimeout(r, 40))`);
+      const tipped = await inspectCurrentDomState(cdp);
+      if (tipped.toastHidden || tipped.toastText !== IPHONE_FULLSCREEN_TIP) {
+        iphoneErrors.push(`iPhone tip toast "${tipped.toastText}" hidden=${tipped.toastHidden}`);
+      }
+      iphoneErrors.push(...layoutIssues(tipped, 'iphone-toast'));
+      await hideToast(cdp);
+      await captureScreenshot(cdp, path.join(SCREENSHOTS_DIR, `v12__${theme.id}__${vp.name}__fullscreen-ios.png`));
+      push({ id: `fullscreen-ios:${theme.id}:${vp.name}`, theme: theme.id, viewport: vp.name, kind: 'fullscreen', passed: iphoneErrors.length === 0, errors: iphoneErrors });
+      await cdp.send('Emulation.setUserAgentOverride', { userAgent: desktopUserAgent });
+      await reloadReady(cdp, vp);
+      await setAuditTheme(cdp, theme.id);
+
+      for (const lang of SCRIPT_RENDER_LANGS) {
+        const errors = [];
+        await setLanguageSelect(cdp, lang);
+        await hideToast(cdp);
+        await settleLayout(cdp);
+        const meta = getLanguageMeta(lang);
+        const ui = getUiStrings(lang);
+        const home = await inspectCurrentDomState(cdp);
+        errors.push(...layoutIssues(home, `${lang} home`));
+        if (home.docDir !== (meta.dir || 'ltr')) errors.push(`${lang} dir ${home.docDir} !== ${meta.dir}`);
+        if (home.theme !== theme.id) errors.push(`${lang} theme ${home.theme}`);
+        const homeText = (home.offeredTiles || []).map(tile => tile.text).join(' ');
+        if (!homeText.trim()) errors.push(`${lang} home rendered no tiles`);
+        await clickTabById(cdp, 'topics');
+        const hub = await inspectCurrentDomState(cdp);
+        errors.push(...layoutIssues(hub, `${lang} topics hub`));
+        const labels = await collectPagedTileLabels(cdp);
+        const englishLabels = new Set(TOPIC_BOARD_IDS.map(id => getLocalizedBoards('en')[id].label));
+        if (labels.length !== TOPIC_BOARD_IDS.length) errors.push(`${lang} hub count ${labels.length}`);
+        for (const label of labels) {
+          if (englishLabels.has(label)) errors.push(`${lang} topics hub leaked English label "${label}"`);
+        }
+        if (!labels.includes(ui.tabs.sports)) errors.push(`${lang} missing localized sports label ${ui.tabs.sports}`);
+        const opened = await openTopic(cdp, 'sports');
+        if (!opened) errors.push(`${lang} could not open sports`);
+        const sportsDom = await inspectCurrentDomState(cdp);
+        errors.push(...layoutIssues(sportsDom, `${lang} sports`));
+        const sportsLabels = await collectPagedTileLabels(cdp);
+        if (new Set(sportsLabels).size !== 24) errors.push(`${lang} sports tile count ${new Set(sportsLabels).size}`);
+        const chain = scriptChains.find(item => item.lang === lang);
+        if (chain) {
+          await clearSentence(cdp);
+          await clickTabById(cdp, chain.board);
+          const built = [];
+          for (let si = 0; si < chain.steps.length; si++) {
+            const hit = await clickTileAcrossApp(cdp, chain.steps[si], chain.board, si, lang);
+            if (!hit) {
+              errors.push(`[${lang}] missing "${chain.steps[si]}"`);
+              break;
+            }
+            built.push(hit.text);
+            await settleLayout(cdp);
+            const stepped = await inspectCurrentDomState(cdp);
+            errors.push(...layoutIssues(stepped, `${lang} ${chain.id} step ${si + 1}`));
+            if (stepped.docDir !== (chain.expectDir || meta.dir || 'ltr')) {
+              errors.push(`[${lang}] dir ${stepped.docDir}`);
+            }
+            if (chain.expectNoSpaces && stepped.sentence.includes(' ')) {
+              errors.push(`[${lang}] unexpected space in "${stepped.sentence}"`);
+            }
+          }
+        }
+        if (errors.length > 0 || lang === 'ar' || lang === 'zh') {
+          await captureScreenshot(cdp, path.join(SCREENSHOTS_DIR, `v12__${theme.id}__${vp.name}__${lang}.png`));
+        }
+        push({ id: `script:${lang}:${theme.id}:${vp.name}`, theme: theme.id, viewport: vp.name, kind: 'script', passed: errors.length === 0, errors });
+      }
+
+      await setLanguageSelect(cdp, 'en');
+      await hideToast(cdp);
+    }
+  }
+
+  return {
+    checks,
+    failed: checks.filter(check => !check.passed).length,
+    themes: VISUAL_THEMES.map(theme => theme.id),
+  };
+}
+
 export async function runVisualAudit({
   auditResult,
   anomalies,
@@ -1844,6 +2413,7 @@ export async function runVisualAudit({
   multilingualChains = MULTILINGUAL_VISUAL_AUDIT_CHAINS,
   viewports = VISUAL_VIEWPORTS,
   writeReport = true,
+  skipChainWalk = false,
 } = {}) {
   const chromePath = findChromiumBinary();
   fs.mkdirSync(SCREENSHOTS_DIR, { recursive: true });
@@ -1907,7 +2477,7 @@ export async function runVisualAudit({
     let assertionFailures = 0;
     const multilingualLanguagesWalked = new Set();
 
-    for (const vp of viewports) {
+    if (!skipChainWalk) for (const vp of viewports) {
       await cdp.send('Emulation.setDeviceMetricsOverride', {
         width: vp.width,
         height: vp.height,
@@ -2171,12 +2741,30 @@ export async function runVisualAudit({
       }
     }
 
+    if (skipChainWalk) {
+      await applyViewport(cdp, viewports[0]);
+      const loadDone = new Promise((resolve) => {
+        const handler = () => {
+          cdp.off('Page.loadEventFired', handler);
+          resolve();
+        };
+        cdp.on('Page.loadEventFired', handler);
+      });
+      await cdp.send('Page.navigate', { url: server.url });
+      await loadDone;
+      await waitForAppReady(cdp);
+    }
+    console.log(`v1.2 feature audit: ${VISUAL_THEMES.length} themes × ${viewports.length} viewports`);
+    const features = await runV12FeatureAudit({ cdp, viewports });
+
     const report = {
       generatedAt: new Date().toISOString(),
       mode: 'visual',
       browserPath: chromePath,
       serverUrl: server.url,
       viewports,
+      themes: VISUAL_THEMES,
+      features,
       deterministic: {
         uniqueStarters: auditResult.stats.uniqueStarters,
         totalChains: auditResult.stats.totalChains,
@@ -2200,6 +2788,9 @@ export async function runVisualAudit({
         assertionFailures,
         consoleErrors: consoleErrors.length,
         pageErrors: pageErrors.length,
+        featureChecks: features.checks.length,
+        featureFailures: features.failed,
+        themesChecked: features.themes.length,
       },
       consoleErrors,
       pageErrors,
@@ -2276,17 +2867,18 @@ async function main() {
   console.log(`PASS: 0 anomalies across all boards, declarative pairs, interrogative triples, object-pronoun chains, target adult chains, and ${auditResult.multilingual.languagesChecked}-language family/clinical chains.`);
   if (noBrowser) return;
 
-  console.log(`Running headless Chromium visual audit (${VISUAL_AUDIT_CHAINS.length} English + ${MULTILINGUAL_VISUAL_AUDIT_CHAINS.length} multilingual chains across ${SUPPORTED_LANGUAGES.length} languages × ${VISUAL_VIEWPORTS.length} viewports)...`);
-  const report = await runVisualAudit({ auditResult, anomalies, writeReport: true });
+  const v12Only = args.has('--v12-only');
+  console.log(`Running headless Chromium visual audit (${VISUAL_AUDIT_CHAINS.length} English + ${MULTILINGUAL_VISUAL_AUDIT_CHAINS.length} multilingual chains across ${SUPPORTED_LANGUAGES.length} languages × ${VISUAL_VIEWPORTS.length} viewports × ${VISUAL_THEMES.length} themes)...`);
+  const report = await runVisualAudit({ auditResult, anomalies, writeReport: true, skipChainWalk: v12Only });
   const s = report.summary;
   console.log(`Browser: ${report.browserPath}`);
   console.log(`Wrote ${path.relative(ROOT_DIR, REPORT_JSON_PATH)}`);
   console.log(`Wrote ${path.relative(ROOT_DIR, REPORT_HTML_PATH)}`);
   console.log(
-    `Visual summary: ${s.passedRuns}/${s.totalRuns} runs passed (${s.totalSteps} tile taps, ${s.multilingualLanguages} languages) | overflow=${s.overflowFailures} clipped=${s.clipFailures} midWord=${s.midWordBreakFailures} assertions=${s.assertionFailures} consoleErrors=${s.consoleErrors} pageErrors=${s.pageErrors}`,
+    `Visual summary: ${s.passedRuns}/${s.totalRuns} runs passed (${s.totalSteps} tile taps, ${s.multilingualLanguages} languages) | overflow=${s.overflowFailures} clipped=${s.clipFailures} midWord=${s.midWordBreakFailures} assertions=${s.assertionFailures} consoleErrors=${s.consoleErrors} pageErrors=${s.pageErrors} featureFailures=${s.featureFailures || 0}`,
   );
 
-  if (s.failedRuns > 0 || s.consoleErrors > 0 || s.pageErrors > 0) {
+  if (s.failedRuns > 0 || s.consoleErrors > 0 || s.pageErrors > 0 || (s.featureFailures || 0) > 0) {
     for (const err of report.consoleErrors) console.error(`[console.error] ${err}`);
     for (const err of report.pageErrors) console.error(`[pageerror] ${err}`);
     for (const chain of report.chains) {
@@ -2300,9 +2892,12 @@ async function main() {
         }
       }
     }
+    for (const check of report.features?.checks || []) {
+      if (!check.passed) console.error(`  FAIL [${check.theme}/${check.viewport}] ${check.id}: ${(check.errors || []).join(' | ')}`);
+    }
     process.exit(1);
   }
-  console.log('PASS: All visual browser chain checks passed across all 12 languages on desktop (1104×840) and mobile (390×690).');
+  console.log('PASS: All visual browser checks passed across Classic and Night, desktop (1104×840) and mobile (390×690), with 0 anomalies.');
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
