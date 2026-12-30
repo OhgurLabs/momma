@@ -6050,7 +6050,7 @@ export function getPredictions(tokens, options = {}) {
 
 export function formatSentence(tokens, options = {}) {
   const clean = (Array.isArray(tokens) ? tokens : [])
-    .map(t => String(t || '').trim())
+    .map(t => String(t || '').trim().replace(/…+$/g, '').trim())
     .filter(Boolean);
   if (clean.length === 0) return '';
 
@@ -6346,7 +6346,9 @@ export function getLocalizedPredictions(tokens, options = {}) {
 export function formatLocalizedSentence(tokens, langCode = 'en', options = {}) {
   const meta = getLanguageMeta(langCode);
   if (!langCode || langCode === 'en') return formatSentence(tokens, options);
-  const clean = (Array.isArray(tokens) ? tokens : []).map(t => String(t || '').trim()).filter(Boolean);
+  const clean = (Array.isArray(tokens) ? tokens : [])
+    .map(t => String(t || '').trim().replace(/…+$/g, '').trim())
+    .filter(Boolean);
   if (clean.length === 0) return '';
   if (meta.noSpaces) {
     return clean.join('');
@@ -6450,7 +6452,7 @@ function buildWholePhraseConceptIds() {
           excluded.add(cid);
           continue;
         }
-        if (cid !== 'core.the' && item.speakText && normalizeKey(item.speakText) !== normalizeKey(item.text)) {
+        if (cid !== 'core.the' && cid !== 'reply.not' && item.speakText && normalizeKey(item.speakText) !== normalizeKey(item.text)) {
           excluded.add(cid);
         }
       }
