@@ -192,7 +192,7 @@ describe('Momma Voice Large-Button Predictive Engine', () => {
       assert.ok(formatted.endsWith('?'), `Expected "?" for question starter "${item.text}" -> "${formatted}"`);
     }
     const incompleteMultiWordQuestions = new Set([
-      'Can you', 'Can I', 'Have you', 'When is', 'Where is', 'Would you',
+      'Can you', 'Can I', 'Have you', 'Did the doctor', 'When is', 'Where is', 'Would you',
     ]);
     for (const item of QUESTIONS_BOARD.filter(q => q.text.includes(' '))) {
       const formatted = formatSentence([item.text]);
@@ -203,14 +203,26 @@ describe('Momma Voice Large-Button Predictive Engine', () => {
       }
     }
 
-    // Non-premature '?' while composing incomplete auxiliaries/articles/pronouns
+    // Non-premature '?' while composing incomplete auxiliaries/articles/pronouns/subject-NPs
     for (const incomplete of [
       ['When', 'will'],
       ['When', 'is'],
       ['Where', 'is'],
       ['When', 'will', 'I'],
       ['When', 'will', 'the'],
+      ['When', 'will', 'the', 'doctor'],
+      ['When', 'will', 'the', 'nurse'],
+      ['When', 'will', 'the', 'medicine'],
+      ['When', 'will', 'therapy'],
+      ['When', 'will', 'Dad'],
+      ['When', 'will', 'that'],
+      ['Will', 'the', 'doctor'],
+      ['Did', 'the', 'doctor'],
       ['What', 'did', 'the'],
+      ['What', 'did', 'the', 'nurse'],
+      ['What', 'time', 'will', 'the', 'doctor'],
+      ['Why', "can't", 'the', 'nurse'],
+      ['Can', 'the', 'nurse', 'please'],
       ['Where', 'did', 'you'],
       ['Why', "can't"],
       ['Can', 'you', 'please'],
@@ -222,13 +234,25 @@ describe('Momma Voice Large-Button Predictive Engine', () => {
       assert.ok(!formatted.endsWith('?'), `Expected no premature "?" for ${JSON.stringify(incomplete)} -> "${formatted}"`);
     }
 
+    assert.equal(formatSentence(['When', 'will', 'the', 'doctor']), 'When will the doctor');
+    assert.equal(formatSentence(['When', 'will', 'Pops'], { peopleList: ['Pops', 'Aunt Bea'] }), 'When will Pops');
+    assert.equal(formatSentence(['When', 'will', 'Aunt', 'Bea'], { peopleList: ['Pops', 'Aunt Bea'] }), 'When will Aunt Bea');
+    assert.equal(formatSentence(['When', 'will', 'Aunt', 'Bea', 'come'], { peopleList: ['Pops', 'Aunt Bea'] }), 'When will Aunt Bea come?');
+
     // Completed questions retain '?'
     for (const complete of [
       ['When', 'will', 'I', 'go home'],
       ['When', 'will', 'the', 'doctor', 'come'],
+      ['When', 'will', 'the', 'nurse', 'be here'],
+      ['When', 'will', 'therapy', 'start'],
+      ['When', 'will', 'Dad', 'call'],
+      ['Will', 'the', 'doctor', 'come'],
+      ['Did', 'the', 'doctor', 'call'],
       ['What', 'did', 'the', 'doctor say'],
+      ['What', 'did', 'the', 'nurse', 'say'],
       ['Where', 'did', 'you', 'go'],
       ['Can', 'you', 'help me'],
+      ['Have', 'you', 'seen the nurse'],
       ['Are', 'you'],
       ['Is', 'he'],
     ]) {

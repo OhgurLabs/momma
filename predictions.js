@@ -1924,26 +1924,21 @@ function getGrammarFallback(words, activePeopleSet = null) {
   return null;
 }
 
-function isIncompleteQuestion(rawWords) {
+const GRAMMAR_DEMONSTRATIVES = new Set(['this', 'that', 'these', 'those']);
+
+function isIncompleteQuestion(rawWords, activePeopleSet = null) {
   if (!Array.isArray(rawWords) || rawWords.length === 0) return false;
   const lastWord = rawWords[rawWords.length - 1].toLowerCase();
-  const prevWord = rawWords.length >= 2 ? rawWords[rawWords.length - 2].toLowerCase() : '';
   if (GRAMMAR_AUXILIARIES.has(lastWord)) return true;
   if (GRAMMAR_ARTICLES_POSSESSIVES.has(lastWord)) return true;
   if (lastWord === 'to') return true;
-  if (
-    prevWord &&
-    (GRAMMAR_DO_MODAL_AUXILIARIES.has(prevWord) || GRAMMAR_HAVE_AUXILIARIES.has(prevWord)) &&
-    GRAMMAR_SUBJECT_PRONOUNS.has(lastWord)
-  ) {
-    return true;
-  }
-  if (
-    lastWord === 'please' &&
-    rawWords.length >= 3 &&
-    GRAMMAR_DO_MODAL_AUXILIARIES.has(rawWords[rawWords.length - 3].toLowerCase()) &&
-    GRAMMAR_SUBJECT_PRONOUNS.has(prevWord)
-  ) {
+  const checkWords = lastWord === 'please' && rawWords.length >= 3 ? rawWords.slice(0, -1) : rawWords;
+  const auxSubject = detectAuxSubjectContext(checkWords, activePeopleSet);
+  if (auxSubject && (auxSubject.type === 'do_modal' || auxSubject.type === 'have')) {
+    const checkLast = checkWords[checkWords.length - 1].toLowerCase();
+    if (checkWords.length === 2 && GRAMMAR_DEMONSTRATIVES.has(checkLast)) {
+      return false;
+    }
     return true;
   }
   return false;
@@ -2279,7 +2274,11 @@ export function formatSentence(tokens, options = {}) {
   const firstTwoWords = rawWords.length >= 2 ? `${firstWord} ${rawWords[1].toLowerCase()}` : '';
   const isQuestion = QUESTION_STARTERS.has(firstWord) || QUESTION_STARTER_PHRASES.has(firstTwoWords);
   if (!/[?.!]$/.test(sentence) && rawWords.length >= 2 && isQuestion) {
-    if (normalizeKey(sentence) !== 'what up doc' && !isIncompleteQuestion(rawWords)) {
+    const hasCustomPeople = Array.isArray(options.peopleList) || Array.isArray(options.customPeople);
+    const activePeopleSet = hasCustomPeople
+      ? new Set(resolvePeopleList(options).map(normalizeKey))
+      : DEFAULT_PEOPLE_KEYS;
+    if (normalizeKey(sentence) !== 'what up doc' && !isIncompleteQuestion(rawWords, activePeopleSet)) {
       sentence += '?';
     }
   }
