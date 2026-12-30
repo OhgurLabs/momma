@@ -8,6 +8,7 @@ import {
   QUESTIONS_BOARD,
   URGENT_BOARD,
   MOMMA_BOARD,
+  REPLIES_BOARD,
   CATEGORY_BOARDS,
   EN_UI,
   resolvePeopleList,
@@ -1891,6 +1892,15 @@ describe('Offline Canonical Two-Way Translation (12 x 12 pairs)', () => {
       'reply.frustrated',
       'reply.understand',
       'reply.what_up_doc',
+      'reply.yes_please',
+      'reply.no_thank_you',
+      'reply.maybe_later',
+      'reply.sounds_good',
+      'reply.dont_know',
+      'reply.let_me_think',
+      'reply.something_else',
+      'reply.either_one',
+      'reply.both',
       'tv.quiet',
     ]);
     for (const { code } of SUPPORTED_LANGUAGES) {
@@ -3229,5 +3239,149 @@ describe('Conversational Answer Starters & Natural Question-Response Chains', ()
     assert.ok(formatSentence(['What', 'are', 'our', 'options']).endsWith('?'));
     assert.ok(!formatSentence(['Which']).endsWith('?'));
     assert.ok(formatSentence(['Which', 'one']).endsWith('?'));
+  });
+});
+
+describe('Expanded 24-Tile Replies Board & 12-Language Parity', () => {
+  const SHARED_REPLY_CONCEPT_IDS = [
+    'reply.yes', 'reply.no', 'reply.yes_please', 'reply.no_thank_you',
+    'reply.not_now', 'reply.maybe_later', 'reply.sounds_good', 'reply.dont_know',
+    'reply.let_me_think', 'reply.something_else', 'reply.either_one', 'reply.both',
+    'reply.wait', 'reply.not', 'reply.maybe', 'reply.that_sounds',
+    'reply.thank_you', 'reply.please', 'reply.love_you', 'reply.okay',
+    'reply.say_again', 'reply.understand',
+  ];
+
+  const LEGACY_EN_REPLY_CONCEPT_IDS = [
+    'reply.yes', 'reply.no', 'reply.wait', 'reply.thank_you',
+    'reply.please', 'reply.love_you', 'reply.okay', 'reply.frustrated',
+    'reply.say_again', 'reply.understand', 'reply.not_now', 'reply.what_up_doc',
+  ];
+
+  it('exports 24-tile REPLIES_BOARD across 2 exact 12-tile pages preserving legacy conceptIds and surfacing all quick answers & starters', () => {
+    assert.equal(REPLIES_BOARD.length, 24);
+    assert.equal(CATEGORY_BOARDS.replies.items, REPLIES_BOARD);
+
+    const norms = REPLIES_BOARD.map(t => t.text.trim().toLowerCase());
+    assert.equal(new Set(norms).size, 24, 'REPLIES_BOARD must have 24 unique tile texts');
+
+    const conceptIds = REPLIES_BOARD.map(t => t.conceptId);
+    assert.equal(new Set(conceptIds).size, 24, 'REPLIES_BOARD must have 24 unique conceptIds');
+    for (const cid of LEGACY_EN_REPLY_CONCEPT_IDS) {
+      assert.ok(conceptIds.includes(cid), `Missing preserved English reply conceptId: ${cid}`);
+    }
+
+    const texts = REPLIES_BOARD.map(t => t.text);
+    for (const must of [
+      'Not right now', 'Maybe later', 'Sounds good', 'Yes, please',
+      'No, thank you', "I don't know", 'Let me think', 'Something else',
+      'Either one', 'Both', 'Wait a minute', 'Not', 'Maybe', 'That sounds',
+    ]) {
+      assert.ok(texts.includes(must), `Missing required Replies tile: ${must}`);
+    }
+
+    // Conversational answer-starter tiles must compose (no instantSpeak)
+    for (const starter of ['Not', 'Maybe', 'That sounds']) {
+      const tile = REPLIES_BOARD.find(t => t.text === starter);
+      assert.ok(!tile.instantSpeak, `Answer starter "${starter}" must not be instantSpeak`);
+    }
+
+    const p1 = paginateItems(REPLIES_BOARD, 1, 12);
+    const p2 = paginateItems(REPLIES_BOARD, 2, 12);
+    assert.equal(p1.totalPages, 2);
+    assert.equal(p1.items.length, 12);
+    assert.equal(p2.items.length, 12);
+    assert.equal(p1.hasNext, true);
+    assert.equal(p2.hasPrev, true);
+    assert.equal(p2.hasNext, false);
+  });
+
+  it('maintains 24-tile 2-page pagination and conceptId parity on replies across all 12 languages with clean Two-Way Translation', () => {
+    for (const { code } of SUPPORTED_LANGUAGES) {
+      const items = getLocalizedBoards(code).replies.items;
+      assert.equal(items.length, 24, `Expected 24 replies tiles in ${code}, got ${items.length}`);
+
+      const p1 = paginateItems(items, 1, 12);
+      const p2 = paginateItems(items, 2, 12);
+      assert.equal(p1.totalPages, 2, `Expected 2 pages for ${code}.replies`);
+      assert.equal(p1.items.length, 12);
+      assert.equal(p2.items.length, 12);
+
+      const norms = items.map(t => t.text.trim().toLowerCase());
+      assert.equal(new Set(norms).size, 24, `Duplicate tile text in ${code}.replies`);
+
+      const cids = items.map(t => t.conceptId);
+      assert.ok(cids.every(Boolean), `Every tile in ${code}.replies must have a conceptId`);
+      assert.equal(new Set(cids).size, 24, `Duplicate conceptId in ${code}.replies`);
+
+      for (const cid of SHARED_REPLY_CONCEPT_IDS) {
+        assert.ok(cids.includes(cid), `Missing shared conceptId "${cid}" in ${code}.replies`);
+      }
+
+      if (code === 'zh') {
+        assert.ok(cids.includes('reply.anxious') && cids.includes('reply.hello_doctor'));
+      } else if (code === 'en' || code === 'es') {
+        assert.ok(cids.includes('reply.frustrated') && cids.includes('reply.what_up_doc'));
+      } else {
+        assert.ok(cids.includes('reply.frustrated') && cids.includes('reply.good'));
+      }
+
+      // Starter tiles must not be instantSpeak in any language
+      for (const cid of ['reply.not', 'reply.maybe', 'reply.that_sounds']) {
+        const tile = items.find(t => t.conceptId === cid);
+        assert.ok(!tile.instantSpeak, `${code}.${cid} must not be instantSpeak`);
+      }
+
+      // Two-Way Translation check for every shared conceptId (code -> en and en -> code)
+      if (code !== 'en') {
+        for (const cid of SHARED_REPLY_CONCEPT_IDS) {
+          const localizedTile = items.find(t => t.conceptId === cid);
+          const toEn = translateTokens([localizedTile], 'en');
+          assert.equal(toEn.hasUntranslated, false, `Untranslated ${code}:${cid} -> en`);
+          assert.ok(toEn.translatedSentence.length > 0);
+
+          const enTile = REPLIES_BOARD.find(t => t.conceptId === cid);
+          const toCode = translateTokens([enTile], code);
+          assert.equal(toCode.hasUntranslated, false, `Untranslated en:${cid} -> ${code}`);
+          assert.ok(toCode.translatedSentence.length > 0);
+        }
+        if (code !== 'es' && code !== 'zh') {
+          const goodTile = items.find(t => t.conceptId === 'reply.good');
+          assert.deepEqual(translateTokens([goodTile], 'en'), {
+            translatedSentence: 'Good',
+            hasUntranslated: false,
+            targetLangCode: 'en',
+          });
+        }
+      }
+    }
+  });
+
+  it('produces non-fallback top-12 predictions for every English Replies tile and localized answer starters', () => {
+    for (const tile of REPLIES_BOARD) {
+      const preds = getPredictions([tile.text]);
+      assert.equal(preds.length, 24, `Expected 24 predictions after Replies tile "${tile.text}"`);
+      const norms = preds.map(p => p.text.toLowerCase());
+      assert.equal(new Set(norms).size, 24, `Duplicate predictions after Replies tile "${tile.text}"`);
+      assert.ok(!norms.includes(tile.text.toLowerCase()), `Should not echo Replies tile "${tile.text}"`);
+      assert.ok(
+        preds.slice(0, 12).every(p => p.source !== 'fallback'),
+        `Top 12 after English Replies tile "${tile.text}" fell back: ${JSON.stringify(preds.slice(0, 12))}`,
+      );
+    }
+
+    for (const { code } of SUPPORTED_LANGUAGES) {
+      if (code === 'en') continue;
+      const items = getLocalizedBoards(code).replies.items;
+      for (const cid of ['reply.not', 'reply.maybe', 'reply.that_sounds']) {
+        const tile = items.find(t => t.conceptId === cid);
+        const preds = getLocalizedPredictions([tile.text], { lang: code });
+        assert.equal(preds.length, 24, `Expected 24 predictions for ${code}:${cid} ("${tile.text}")`);
+        assert.ok(
+          preds.slice(0, 12).every(p => p.source !== 'fallback'),
+          `Top 12 for ${code}:${cid} ("${tile.text}") fell back: ${JSON.stringify(preds.slice(0, 12))}`,
+        );
+      }
+    }
   });
 });
