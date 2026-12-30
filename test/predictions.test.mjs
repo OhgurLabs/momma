@@ -757,8 +757,8 @@ describe('World Languages (12) & Per-Device Custom Words', () => {
         assert.ok(pack.ui?.prevPage, `${c} must define pack.ui.prevPage explicitly`);
         assert.ok(pack.ui?.nextPage, `${c} must define pack.ui.nextPage explicitly`);
         assert.ok(pack.ui?.pageLabel, `${c} must define pack.ui.pageLabel explicitly`);
-        assert.ok(Array.isArray(pack.statements) && pack.statements.length === 24, `${c} must define 24 pack.statements items`);
-        assert.ok(Array.isArray(pack.questions) && pack.questions.length === 24, `${c} must define 24 pack.questions items`);
+        assert.ok(Array.isArray(pack.statements) && pack.statements.length === 36, `${c} must define 36 pack.statements items`);
+        assert.ok(Array.isArray(pack.questions) && pack.questions.length === 36, `${c} must define 36 pack.questions items`);
         assert.ok(Array.isArray(pack.endings) && pack.endings.length >= 24, `${c} must define >=24 pack.endings`);
         const endingNorms = pack.endings.map(e => e.trim().toLowerCase());
         assert.equal(new Set(endingNorms).size, endingNorms.length, `Duplicate endings in ${c}`);
@@ -771,7 +771,7 @@ describe('World Languages (12) & Per-Device Custom Words', () => {
 
       for (const bid of ['starters', 'statements', 'questions']) {
         const items = boards[bid].items;
-        const expectedLen = (c === 'en' && (bid === 'statements' || bid === 'questions')) ? 36 : 24;
+        const expectedLen = (bid === 'statements' || bid === 'questions') ? 36 : 24;
         const expectedPages = expectedLen / 12;
         assert.equal(items.length, expectedLen, `Expected ${expectedLen} tiles in ${c}.${bid}, got ${items.length}`);
         const norms = items.map(i => i.text.trim().toLowerCase());
@@ -839,6 +839,77 @@ describe('World Languages (12) & Per-Device Custom Words', () => {
     assert.equal(boards.starters.items[1].text, 'Water');
     const waterCount = boards.starters.items.filter(i => i.text.toLowerCase() === 'water').length;
     assert.equal(waterCount, 1, 'Custom word should override without duplicating built-in tile');
+  });
+
+  it('surfaces How, Are/Is/Do/We, Where, Who, and pronouns on Home across all 12 languages with 36-tile Statements & Questions', () => {
+    const expectedCoreOnHome = {
+      en: ['q.how', 'q.are', 'q.is', 'q.do', 'core.we', 'q.where', 'q.who'],
+      es: ['q.how', 'q.are', 'q.is', 'q.do_you_do', 'core.we', 'q.where', 'q.who'],
+      zh: ['q.how', 'q.are_you_there', 'q.is', 'q.do_you_want', 'core.we', 'q.where', 'q.who'],
+      hi: ['q.how', 'q.yn_they', 'q.yn_this', 'q.yn_you', 'core.we', 'q.where', 'q.who'],
+      ar: ['q.how', 'q.are_they', 'q.is_this', 'q.do', 'core.we', 'q.where', 'q.who'],
+      fr: ['q.how', 'q.are_they', 'q.is_it', 'q.does', 'core.we', 'q.where', 'q.who'],
+      pt: ['q.how', 'q.are', 'q.is', 'q.do_you', 'core.we', 'q.where', 'q.who'],
+      de: ['q.how', 'q.are', 'q.is', 'q.do_you_do', 'core.we', 'q.where', 'q.who'],
+      ja: ['q.how', 'q.are_they_here', 'q.is_it', 'q.do_you_do', 'core.we', 'q.where', 'q.who'],
+      ko: ['q.how', 'q.is_there', 'q.is_it', 'q.do_you_do', 'core.we', 'q.where', 'q.who'],
+      hmn: ['q.how', 'q.are', 'q.is', 'q.do', 'core.we', 'q.where', 'q.who'],
+      hy: ['q.how', 'q.is_there', 'q.is', 'q.did', 'core.we', 'q.where', 'q.who'],
+    };
+
+    for (const [code, requiredCids] of Object.entries(expectedCoreOnHome)) {
+      const boards = getLocalizedBoards(code);
+      const homeCids = new Set(boards.starters.items.map(i => i.conceptId));
+      for (const cid of requiredCids) {
+        assert.ok(homeCids.has(cid), `Expected ${code} Home board to surface conceptId "${cid}"`);
+      }
+      assert.equal(boards.statements.items.length, 36, `${code} statements must have 36 tiles`);
+      assert.equal(boards.questions.items.length, 36, `${code} questions must have 36 tiles`);
+      const qCids = new Set(boards.questions.items.map(i => i.conceptId));
+      for (const qcid of ['q.would', 'q.have', 'q.should', 'q.may', 'q.was', 'q.were', 'q.whose', 'q.which', 'q.how_is', 'q.how_are', 'q.do_you', 'q.is_your']) {
+        assert.ok(qCids.has(qcid), `Expected ${code} Questions board to include "${qcid}"`);
+      }
+      const sCids = new Set(boards.statements.items.map(i => i.conceptId));
+      for (const scid of ['core.give', 'core.bring', 'core.help', 'reply.sorry', 'core.your', 'core.our', 'core.go', 'core.pay']) {
+        assert.ok(sCids.has(scid), `Expected ${code} Statements board to include "${scid}"`);
+      }
+    }
+  });
+
+  it('expands localized How/Are/Is/Do/We and family-chain rules with rule-backed top predictions across all 11 non-English languages', () => {
+    const localizedChains = {
+      es: [['Cómo'], ['Cómo', 'está'], ['Cómo', 'está', 'tu'], ['Cómo', 'están'], ['Cómo', 'están', 'tus'], ['Están', 'mis'], ['Está', 'tu'], ['Nosotros'], ['Dar'], ['Traer'], ['Ayudar'], ['Lo siento']],
+      zh: [['怎么'], ['怎么样'], ['还好吗'], ['是不是'], ['在吗'], ['我们'], ['让我们'], ['你是否'], ['给'], ['拿来'], ['帮忙'], ['对不起']],
+      hi: [['कैसे'], ['कैसा है'], ['कैसे हैं'], ['क्या आप'], ['क्या वे'], ['क्या यह'], ['हम'], ['देना'], ['लाना'], ['मदद'], ['माफ़ कीजिए']],
+      ar: [['كيف'], ['كيف حال'], ['كيف حالكم'], ['هل'], ['هل هم'], ['هل هذا'], ['نحن'], ['أعطِ'], ['أحضر'], ['ساعد'], ['آسف']],
+      fr: [['Comment'], ['Comment va'], ['Comment vont'], ['Est-ce'], ['Est-ce que'], ['Est-ce que tu'], ['Sont-ils'], ['Nous'], ['Donner'], ['Apporter'], ['Aider'], ['Désolé']],
+      pt: [['Como'], ['Como está'], ['Como está', 'seu'], ['Como estão'], ['Estão'], ['Estão', 'meus'], ['Está'], ['Nós'], ['Você faz'], ['Dar'], ['Trazer'], ['Ajudar'], ['Desculpa']],
+      de: [['Wie'], ['Wie geht es'], ['Wie geht es euch'], ['Sind'], ['Sind', 'meine'], ['Ist'], ['Ist', 'dein'], ['Wir'], ['Tun Sie'], ['Gib'], ['Bring'], ['Hilfe'], ['Tut mir leid']],
+      ja: [['どう'], ['調子はどう'], ['お元気ですか'], ['いますか'], ['ですか'], ['しますか'], ['私たち'], ['あなたは'], ['ください'], ['持ってきて'], ['手伝う'], ['ごめんなさい']],
+      ko: [['어떻게'], ['어때요'], ['어떠세요'], ['있나요'], ['인가요'], ['하나요'], ['우리'], ['당신은'], ['주다'], ['가져오다'], ['도와'], ['미안해요']],
+      hmn: [['Li cas'], ['Zoo li cas'], ['Nyob li cas'], ['Puas nyob'], ['Puas yog'], ['Puas ua'], ['Peb'], ['Koj puas'], ['Muab'], ['Nqa'], ['Pab'], ['Thov txim']],
+      hy: [['Ինչպե՞ս'], ['Ինչպե՞ս է'], ['Ինչպե՞ս եք'], ['Արդյո՞ք'], ['Կա՞'], ['Մենք'], ['Արդյո՞ք դուք'], ['Արդյո՞ք քո'], ['Տվեք'], ['Բերեք'], ['Օգնեք'], ['Ներողություն']],
+    };
+
+    for (const [lang, chains] of Object.entries(localizedChains)) {
+      for (const tokens of chains) {
+        const preds = getLocalizedPredictions(tokens, { lang });
+        assert.equal(preds.length, 24, `Expected 24 predictions for ${lang} ${JSON.stringify(tokens)}`);
+        assert.ok(
+          preds.slice(0, 12).every(p => p.source !== 'fallback'),
+          `Expected Page 1 (top 12) for ${lang} ${JSON.stringify(tokens)} to be rule-backed, got ${JSON.stringify(preds.slice(0, 12))}`,
+        );
+      }
+    }
+    // Check explicit multi-step Spanish family chain: Cómo -> está -> tu -> papá
+    assert.ok(getLocalizedPredictions(['Cómo'], { lang: 'es' }).some(p => p.text === 'está'));
+    assert.ok(getLocalizedPredictions(['Cómo', 'está'], { lang: 'es' }).some(p => p.text === 'tu'));
+    assert.ok(getLocalizedPredictions(['Cómo', 'está', 'tu'], { lang: 'es' }).some(p => p.text === 'papá'));
+    assert.ok(getLocalizedPredictions(['Están', 'mis'], { lang: 'es' }).some(p => p.text === 'lentes'));
+    // Check explicit German family chain: Sind -> meine -> Brille
+    assert.ok(getLocalizedPredictions(['Sind', 'meine'], { lang: 'de' }).some(p => p.text === 'Brille'));
+    // Check explicit Portuguese family chain: Como -> está -> seu -> pai
+    assert.ok(getLocalizedPredictions(['Como', 'está', 'seu'], { lang: 'pt' }).some(p => p.text === 'pai'));
   });
 });
 
@@ -1158,7 +1229,7 @@ describe('Canonical Concept-ID Parity Across All 12 Languages', () => {
   });
 
   it('guarantees unique, non-empty native text for every required conceptId across all 12 languages', () => {
-    assert.ok(REQUIRED_CONCEPT_IDS.length >= 75);
+    assert.ok(REQUIRED_CONCEPT_IDS.length >= 99);
     assert.equal(new Set(REQUIRED_CONCEPT_IDS).size, REQUIRED_CONCEPT_IDS.length, 'REQUIRED_CONCEPT_IDS must have no duplicates');
     assert.equal(Object.keys(PAIN_LOCATION_CONCEPTS).length, 12);
 

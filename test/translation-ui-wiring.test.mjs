@@ -236,6 +236,30 @@ describe('app.js Two-Way Translation wiring & speech routing', () => {
       targetLangCode: 'en',
     });
 
+    // Newly synced Home Page 2 / Statements / Questions starters translate cleanly across languages
+    for (const [srcLang, boardId, cid, dstLang, expected] of [
+      ['es', 'questions', 'q.how_is', 'en', 'How is'],
+      ['es', 'questions', 'q.how_are', 'en', 'How are'],
+      ['es', 'statements', 'reply.sorry', 'en', 'Sorry'],
+      ['zh', 'questions', 'q.how_is', 'en', 'How is'],
+      ['zh', 'statements', 'core.give', 'en', 'Give'],
+      ['fr', 'questions', 'q.is_your', 'en', 'Is your'],
+      ['pt', 'statements', 'core.help', 'en', 'Help'],
+      ['hmn', 'questions', 'q.how_are', 'en', 'How are'],
+      ['hy', 'questions', 'q.how_is', 'en', 'How is'],
+      ['en', 'questions', 'q.how_is', 'es', 'Cómo está'],
+      ['en', 'questions', 'q.is_your', 'de', 'Ist dein'],
+      ['en', 'statements', 'reply.sorry', 'ja', 'ごめんなさい'],
+    ]) {
+      const tile = getLocalizedBoards(srcLang)[boardId].items.find(i => i.conceptId === cid);
+      assert.ok(tile, `Missing ${srcLang}.${boardId}:${cid}`);
+      assert.deepEqual(translateTokens([tile], dstLang), {
+        translatedSentence: expected,
+        hasUntranslated: false,
+        targetLangCode: dstLang,
+      }, `Unexpected translation ${srcLang}->${dstLang} for ${cid}`);
+    }
+
     // speak-language-select updates OS voice picker and neural voice UI for getEffectiveSpeakLang()
     const speakLangHandler = extractSection(appJs, "getElementById('speak-language-select').addEventListener('change'", "getElementById('language-select')");
     assert.match(speakLangHandler, /renderVoiceSelect\(\)/);
