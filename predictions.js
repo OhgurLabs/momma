@@ -182,6 +182,35 @@ export const MOMMA_BOARD = [
   { text: 'What up doc', instantSpeak: true, role: 'phrase', conceptId: 'reply.what_up_doc' },
 ];
 
+export const REPLIES_BOARD = [
+  // Page 1 (12 tiles: quick conversational answers)
+  { text: 'Yes', instantSpeak: true, role: 'polite', conceptId: 'reply.yes' },
+  { text: 'No', instantSpeak: true, role: 'urgent', conceptId: 'reply.no' },
+  { text: 'Yes, please', instantSpeak: true, role: 'polite', conceptId: 'reply.yes_please' },
+  { text: 'No, thank you', instantSpeak: true, role: 'polite', conceptId: 'reply.no_thank_you' },
+  { text: 'Not right now', instantSpeak: true, role: 'phrase', conceptId: 'reply.not_now' },
+  { text: 'Maybe later', instantSpeak: true, role: 'phrase', conceptId: 'reply.maybe_later' },
+  { text: 'Sounds good', instantSpeak: true, role: 'polite', conceptId: 'reply.sounds_good' },
+  { text: "I don't know", instantSpeak: true, role: 'phrase', conceptId: 'reply.dont_know' },
+  { text: 'Let me think', instantSpeak: true, role: 'phrase', conceptId: 'reply.let_me_think' },
+  { text: 'Something else', instantSpeak: true, role: 'phrase', conceptId: 'reply.something_else' },
+  { text: 'Either one', instantSpeak: true, role: 'polite', conceptId: 'reply.either_one' },
+  { text: 'Both', instantSpeak: true, role: 'polite', conceptId: 'reply.both' },
+  // Page 2 (12 tiles: conversational starters & classic replies)
+  { text: 'Wait a minute', instantSpeak: true, role: 'phrase', conceptId: 'reply.wait' },
+  { text: 'Not', role: 'starter', conceptId: 'reply.not' },
+  { text: 'Maybe', role: 'starter', conceptId: 'reply.maybe' },
+  { text: 'That sounds', role: 'starter', conceptId: 'reply.that_sounds' },
+  { text: 'Thank you', instantSpeak: true, role: 'polite', conceptId: 'reply.thank_you' },
+  { text: 'Please', role: 'polite', conceptId: 'reply.please' },
+  { text: 'I love you', instantSpeak: true, role: 'phrase', conceptId: 'reply.love_you' },
+  { text: "I'm okay", instantSpeak: true, role: 'polite', conceptId: 'reply.okay' },
+  { text: "I'm frustrated", instantSpeak: true, role: 'urgent', conceptId: 'reply.frustrated' },
+  { text: 'Say again', speakText: 'Please say that again', instantSpeak: true, role: 'phrase', conceptId: 'reply.say_again' },
+  { text: 'I understand', instantSpeak: true, role: 'polite', conceptId: 'reply.understand' },
+  { text: 'What up doc', instantSpeak: true, role: 'phrase', conceptId: 'reply.what_up_doc' },
+];
+
 export const CATEGORY_BOARDS = {
   starters: { label: 'Home', items: DEFAULT_STARTERS },
   statements: { label: 'Statements', items: STATEMENTS_BOARD },
@@ -224,20 +253,7 @@ export const CATEGORY_BOARDS = {
   },
   replies: {
     label: 'Replies',
-    items: [
-      { text: 'Yes', instantSpeak: true, role: 'polite', conceptId: 'reply.yes' },
-      { text: 'No', instantSpeak: true, role: 'urgent', conceptId: 'reply.no' },
-      { text: 'Wait', speakText: 'Wait a second please', instantSpeak: true, role: 'phrase', conceptId: 'reply.wait' },
-      { text: 'Thank you', instantSpeak: true, role: 'polite', conceptId: 'reply.thank_you' },
-      { text: 'Please', role: 'polite', conceptId: 'reply.please' },
-      { text: 'I love you', instantSpeak: true, role: 'phrase', conceptId: 'reply.love_you' },
-      { text: "I'm okay", instantSpeak: true, role: 'polite', conceptId: 'reply.okay' },
-      { text: "I'm frustrated", instantSpeak: true, role: 'urgent', conceptId: 'reply.frustrated' },
-      { text: 'Say again', speakText: 'Please say that again', instantSpeak: true, role: 'phrase', conceptId: 'reply.say_again' },
-      { text: 'I understand', instantSpeak: true, role: 'polite', conceptId: 'reply.understand' },
-      { text: 'Not now', speakText: 'Not right now', instantSpeak: true, role: 'phrase', conceptId: 'reply.not_now' },
-      { text: 'What up doc', instantSpeak: true, role: 'phrase', conceptId: 'reply.what_up_doc' },
-    ],
+    items: REPLIES_BOARD,
   },
 };
 
@@ -4384,6 +4400,73 @@ addRuleIfMissing('love to', [
   'go home', 'stay', 'hear more', 'later',
 ]);
 
+// === Quick Replies Board Follow-ups (every REPLIES_BOARD tile has non-fallback top-12 continuations) ===
+addRuleIfMissing('yes', [
+  'please', 'thank you', 'right now', 'sounds good',
+  'I would like that', 'maybe later', 'that one', 'a little',
+  'tonight', 'tomorrow', 'after lunch', 'I am ready',
+]);
+addRuleIfMissing('no', [
+  'thank you', 'not right now', 'maybe later', 'not today',
+  'sorry', 'I am tired', 'I am fine', 'not hungry',
+  'not ready', 'something else', 'wait a minute', 'not yet',
+]);
+addRuleIfMissing('yes, please', [
+  'thank you', 'right now', 'a little bit', 'with ice',
+  'when ready', 'after lunch', 'tonight', 'tomorrow',
+  'that sounds good', 'that one', 'for me', 'now',
+]);
+addRuleIfMissing('no, thank you', [
+  'not right now', 'maybe later', 'I am okay', 'I am fine',
+  'not today', 'not hungry', 'I am tired', 'after I rest',
+  'tomorrow', 'tonight', 'sorry', 'something else',
+]);
+addRuleIfMissing('let me think', [
+  'for a minute', 'about it', 'a moment', 'please',
+  'wait a minute', 'maybe later', 'ask me later', 'not sure yet',
+  'thank you', 'sorry', 'after I rest', 'okay',
+]);
+addRuleIfMissing('something else', [
+  'please', 'instead', 'what are our options', 'maybe later',
+  'not that one', 'on TV', 'to eat', 'to drink',
+  'to watch', 'thank you', 'different', 'show me',
+]);
+addRuleIfMissing('either one', [
+  'is fine', 'is good', 'works for me', 'thank you',
+  'please', 'you pick', 'sounds good', 'okay',
+  'tonight', 'today', 'right now', 'maybe later',
+]);
+addRuleIfMissing('both', [
+  'please', 'thank you', 'sound good', 'if possible',
+  'right now', 'today', 'tonight', 'a little of both',
+  'that works', 'okay', 'after lunch', 'tomorrow',
+]);
+addRuleIfMissing('wait a minute', [
+  'please', 'thank you', 'let me think', 'not ready',
+  'I need a second', 'slow down', 'hold on', 'sorry',
+  'after I rest', 'right now', 'one more second', 'okay',
+]);
+addRuleIfMissing("i'm okay", [
+  'thank you', 'just tired', 'feeling better', 'right now',
+  'for now', 'don\'t worry', 'maybe later', 'just resting',
+  'I am fine', 'need water', 'today', 'all good',
+]);
+addRuleIfMissing("i'm frustrated", [
+  'right now', 'sorry', 'wait a minute', 'please listen',
+  'slow down', 'not feeling well', 'need a break', 'help me',
+  'I am tired', 'say again', 'need rest', 'let me think',
+]);
+addRuleIfMissing('say again', [
+  'please', 'slower', 'louder', 'I did not hear',
+  'wait a minute', 'one more time', 'thank you', 'sorry',
+  'I understand now', 'what did you say', 'hold on', 'okay',
+]);
+addRuleIfMissing('i understand', [
+  'thank you', 'okay', 'sounds good', 'yes',
+  'right now', 'that makes sense', 'please', 'maybe later',
+  'let me think', 'now', 'good', 'all right',
+]);
+
 const NATURAL_ENDINGS = [
   'please', 'now', 'right now', 'later',
   'today', 'tonight', 'with you', 'and',
@@ -5841,6 +5924,15 @@ const STANDALONE_ONLY_CONCEPT_IDS = new Set([
   'reply.frustrated',
   'reply.understand',
   'reply.what_up_doc',
+  'reply.yes_please',
+  'reply.no_thank_you',
+  'reply.maybe_later',
+  'reply.sounds_good',
+  'reply.dont_know',
+  'reply.let_me_think',
+  'reply.something_else',
+  'reply.either_one',
+  'reply.both',
   'tv.quiet',
 ]);
 
