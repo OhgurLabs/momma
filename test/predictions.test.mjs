@@ -1,6 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  DEFAULT_PEOPLE,
+  DEFAULT_PERSON_FOLLOW_UPS,
   DEFAULT_STARTERS,
   STATEMENTS_BOARD,
   QUESTIONS_BOARD,
@@ -8,6 +10,12 @@ import {
   MOMMA_BOARD,
   CATEGORY_BOARDS,
   EN_UI,
+  resolvePeopleList,
+  addPerson,
+  renamePerson,
+  movePerson,
+  removePerson,
+  resetPeopleList,
   getPredictions,
   formatSentence,
   recordLearnedSentence,
@@ -357,5 +365,196 @@ describe('Top 10 World Languages & Per-Device Custom Words', () => {
     assert.equal(boards.starters.items[1].text, 'Water');
     const waterCount = boards.starters.items.filter(i => i.text.toLowerCase() === 'water').length;
     assert.equal(waterCount, 1, 'Custom word should override without duplicating built-in tile');
+  });
+});
+
+describe('Editable Per-Device peopleList & 10-Language Propagation', () => {
+  it('initializes from DEFAULT_PEOPLE and migrates legacy customPeople to the front without duplicates', () => {
+    assert.deepEqual(resolvePeopleList(), DEFAULT_PEOPLE);
+
+    const migrated = resolvePeopleList({ customPeople: ['Pops', 'dad', '  Nana  ', 'pops'] });
+    assert.equal(migrated[0], 'Pops');
+    assert.equal(migrated[1], 'dad');
+    assert.equal(migrated[2], 'Nana');
+    assert.equal(migrated.filter(n => n.toLowerCase() === 'dad').length, 1);
+    assert.equal(migrated.filter(n => n.toLowerCase() === 'pops').length, 1);
+    assert.equal(migrated.length, DEFAULT_PEOPLE.length + 2);
+
+    // Explicit peopleList is authoritative (including empty list and removed defaults)
+    assert.deepEqual(resolvePeopleList({ peopleList: ['Mom', 'Pops', 'mom'], customPeople: ['Ignored'] }), ['Mom', 'Pops']);
+    assert.deepEqual(resolvePeopleList({ peopleList: [], customPeople: ['Ignored'] }), []);
+  });
+
+  it('supports pure add, rename, reorder (up/down), remove-default, and reset helpers', () => {
+    let list = resetPeopleList();
+    assert.deepEqual(list, DEFAULT_PEOPLE);
+
+    // Add (prepends, trims, rejects empty/duplicate)
+    list = addPerson(list, '  Pops  ');
+    assert.equal(list[0], 'Pops');
+    assert.equal(list.length, DEFAULT_PEOPLE.length + 1);
+    assert.deepEqual(addPerson(list, 'pops'), list);
+    assert.deepEqual(addPerson(list, '   '), list);
+
+    // Rename (by name and by index, casing update allowed, collision rejected)
+    list = renamePerson(list, 'Dad', 'Grandpa');
+    assert.ok(list.includes('Grandpa'));
+    assert.ok(!list.includes('Dad'));
+    list = renamePerson(list, 0, 'pops');
+    assert.equal(list[0], 'pops');
+    list = renamePerson(list, 0, 'Pops');
+    assert.equal(list[0], 'Pops');
+    assert.deepEqual(renamePerson(list, 'Pops', 'Mom'), list);
+    assert.deepEqual(renamePerson(list, 'Pops', '   '), list);
+
+    // Reorder (up/down and -1/+1, clamps at boundaries)
+    assert.deepEqual(movePerson(['A', 'B', 'C'], 'A', 'up'), ['A', 'B', 'C']);
+    assert.deepEqual(movePerson(['A', 'B', 'C'], 'C', 'down'), ['A', 'B', 'C']);
+    assert.deepEqual(movePerson(['A', 'B', 'C'], 'B', 'up'), ['B', 'A', 'C']);
+    assert.deepEqual(movePerson(['A', 'B', 'C'], 0, 1), ['B', 'A', 'C']);
+    assert.deepEqual(movePerson(['A', 'B', 'C'], 'A', 1), ['B', 'A', 'C']);
+    assert.deepEqual(movePerson(['A', 'B', 'C'], 2, -1), ['A', 'C', 'B']);
+
+    // Remove built-in defaults cleanly
+    list = removePerson(list, 'Friend');
+    list = removePerson(list, 'Grandpa');
+    assert.ok(!list.includes('Friend'));
+    assert.ok(!list.includes('Grandpa'));
+
+    // Reset restores defaults without mutating previous list
+    const reset = resetPeopleList();
+    assert.deepEqual(reset, DEFAULT_PEOPLE);
+    assert.notEqual(reset, DEFAULT_PEOPLE);
+    assert.ok(list.includes('Pops'));
+  });
+
+  it('renders resolved peopleList followed by localized Nurse and Doctor tiles and Quick Edit UI strings across all 10 languages', () => {
+    const customList = ['Pops', 'Nana'];
+    const expectedExtras = {
+      en: ['Nurse', 'Doctor'],
+      es: ['Enfermera', 'Doctor'],
+      zh: ['护士', '医生'],
+      hi: ['नर्स', 'डॉक्टर'],
+      ar: ['الممرضة', 'الطبيب'],
+      fr: ['Infirmière', 'Médecin'],
+      pt: ['Enfermeira', 'Médico'],
+      de: ['Pflegekraft', 'Arzt'],
+      ja: ['看護師さん', '先生'],
+      ko: ['간호사', '의사'],
+    };
+
+    for (const [code, [nurse, doctor]] of Object.entries(expectedExtras)) {
+      const boards = getLocalizedBoards(code, { peopleList: customList });
+      assert.deepEqual(
+        boards.people.items.map(i => i.text),
+        ['Pops', 'Nana', nurse, doctor],
+        `Unexpected People tiles for ${code}`,
+      );
+      assert.equal(boards.people.items[2].role, 'urgent');
+      assert.equal(boards.people.items[3].role, 'person');
+
+      const ui = getUiStrings(code);
+      for (const key of ['quickEditPeople', 'addPerson', 'addPersonPlaceholder', 'renamePerson', 'moveUp', 'moveDown', 'removePerson', 'resetPeople', 'resetPeopleConfirm', 'save', 'cancel']) {
+        assert.ok(ui[key] && String(ui[key]).trim().length > 0, `Missing UI string ${code}.${key}`);
+        if (code !== 'en') {
+          assert.ok(LANGUAGE_PACKS[code].ui?.[key], `Non-English pack ${code} must explicitly define ui.${key}`);
+        }
+      }
+    }
+
+    // Empty peopleList still renders Nurse and Doctor tiles
+    assert.deepEqual(
+      getLocalizedBoards('es', { peopleList: [] }).people.items.map(i => i.text),
+      ['Enfermera', 'Doctor'],
+    );
+  });
+
+  it('propagates peopleList into Call/Check on/Tell/Ask and excludes removed defaults across English', () => {
+    const peopleList = ['Pops', 'Mom', 'Cindy']; // Dad, Friend, Brett, Michael, Mason, Ellie, Logan, Caydence removed
+    const learned = recordLearnedSentence({}, ['call', 'Dad']);
+
+    for (const tokens of [['Call'], ['I', 'want', 'to', 'call'], ['to call'], ['Check on'], ['to check on'], ['Tell'], ['Ask']]) {
+      const preds = getPredictions(tokens, { peopleList, learnedTransitions: learned });
+      const texts = preds.map(p => p.text);
+      assert.equal(preds.length, 24);
+      assert.deepEqual(texts.slice(0, 3), ['Pops', 'Mom', 'Cindy'], `Expected custom order first after ${JSON.stringify(tokens)}`);
+      assert.equal(preds[0].role, 'person');
+      for (const removed of ['Dad', 'Friend', 'Brett', 'Michael', 'Mason', 'Ellie', 'Logan', 'Caydence']) {
+        assert.ok(!texts.includes(removed), `Removed default "${removed}" leaked after ${JSON.stringify(tokens)}`);
+      }
+    }
+
+    // Empty peopleList excludes all 10 built-in defaults after Call while keeping Nurse/Doctor
+    const afterCallEmpty = getPredictions(['Call'], { peopleList: [] }).map(p => p.text);
+    for (const def of DEFAULT_PEOPLE) {
+      assert.ok(!afterCallEmpty.includes(def), `Removed default "${def}" leaked with empty peopleList`);
+    }
+    assert.ok(afterCallEmpty.includes('the nurse'));
+    assert.ok(afterCallEmpty.includes('the doctor'));
+
+    // Default behavior preserved when peopleList is omitted
+    const defaultAfterCall = getPredictions(['Call']).map(p => p.text);
+    assert.equal(defaultAfterCall[0], 'Dad');
+    assert.ok(defaultAfterCall.includes('Friend'));
+  });
+
+  it('propagates peopleList and excludes removed defaults across all 9 non-English trigger sets', () => {
+    const expectedTriggers = {
+      es: ['llamar', 'revisar', 'decir', 'preguntar'],
+      zh: ['打电话', '看看', '告诉', '问'],
+      hi: ['फ़ोन करें', 'देखें', 'बताएं', 'पूछें'],
+      ar: ['اتصل بـ', 'اطمئن على', 'أخبر', 'اسأل'],
+      fr: ['appeler', 'vérifier', 'dire', 'demander'],
+      pt: ['ligar', 'ver como está', 'dizer', 'perguntar'],
+      de: ['anrufen', 'nachsehen', 'sagen', 'fragen'],
+      ja: ['電話', '確認', '伝えて', '聞いて'],
+      ko: ['전화', '확인', '말해줘요', '물어봐요'],
+    };
+
+    const peopleList = ['Pops', 'Nana'];
+    for (const [code, triggers] of Object.entries(expectedTriggers)) {
+      assert.deepEqual(LANGUAGE_PACKS[code].personTriggers, triggers, `Unexpected personTriggers for ${code}`);
+      for (const trigger of triggers) {
+        const preds = getLocalizedPredictions([trigger], { lang: code, peopleList });
+        const texts = preds.map(p => p.text);
+        assert.equal(preds.length, 24, `Expected 24 predictions for ${code} trigger "${trigger}"`);
+        assert.deepEqual(texts.slice(0, 2), ['Pops', 'Nana'], `Expected peopleList first for ${code} trigger "${trigger}"`);
+        assert.equal(preds[0].role, 'person');
+        for (const removed of DEFAULT_PEOPLE) {
+          assert.ok(!texts.includes(removed), `Removed default "${removed}" leaked in ${code} after "${trigger}"`);
+        }
+      }
+    }
+  });
+
+  it('returns natural dynamic follow-ups for custom/renamed people in English and all 9 localized languages', () => {
+    const peopleList = ['Pops', 'Aunt Bea', 'Mom'];
+    const enFollowUps = getPredictions(['Pops'], { peopleList }).map(p => p.text);
+    assert.equal(enFollowUps.length, 24);
+    for (const phrase of ['is coming', 'called', 'please call', 'check on', 'tell them hi', 'I love you']) {
+      assert.ok(enFollowUps.includes(phrase), `Missing dynamic follow-up "${phrase}" for Pops`);
+    }
+    assert.deepEqual(enFollowUps.slice(0, DEFAULT_PERSON_FOLLOW_UPS.length), DEFAULT_PERSON_FOLLOW_UPS);
+
+    for (const code of ['es', 'zh', 'hi', 'ar', 'fr', 'pt', 'de', 'ja', 'ko']) {
+      const pack = LANGUAGE_PACKS[code];
+      assert.ok(Array.isArray(pack.personFollowUps) && pack.personFollowUps.length >= 12, `Missing personFollowUps for ${code}`);
+      const next = getLocalizedPredictions(['Pops'], { lang: code, peopleList });
+      const texts = next.map(p => p.text);
+      assert.equal(next.length, 24, `Expected 24 follow-ups for Pops in ${code}`);
+      assert.deepEqual(texts.slice(0, 6), pack.personFollowUps.slice(0, 6), `Expected pack.personFollowUps first for Pops in ${code}`);
+    }
+  });
+
+  it('preserves proper-noun capitalization for peopleList entries in formatSentence and formatLocalizedSentence', () => {
+    const peopleList = ['Pops', 'Aunt Bea', 'Mom'];
+    assert.equal(formatSentence(['i', 'want', 'to', 'call', 'pops'], { peopleList }), 'I want to call Pops');
+    assert.equal(formatSentence(['check on', 'aunt bea'], { peopleList }), 'Check on Aunt Bea');
+    assert.equal(formatSentence(['pops', 'called'], { peopleList }), 'Pops called');
+    assert.equal(formatSentence(['i', 'love', 'dad']), 'I love Dad');
+    assert.equal(formatLocalizedSentence(['llamar', 'pops'], 'es', { peopleList }), 'Llamar Pops');
+    assert.equal(formatLocalizedSentence(['اتصل بـ', 'pops'], 'ar', { peopleList }), 'اتصل بـ Pops');
+    assert.equal(formatLocalizedSentence(['llamar', 'aunt bea'], 'es', { peopleList }), 'Llamar Aunt Bea');
+    assert.equal(formatLocalizedSentence(['打电话', 'Pops'], 'zh', { peopleList }), '打电话Pops');
   });
 });

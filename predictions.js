@@ -9,6 +9,12 @@ export const DEFAULT_PEOPLE = [
   'Mason', 'Ellie', 'Logan', 'Caydence', 'Friend',
 ];
 
+export const DEFAULT_PERSON_FOLLOW_UPS = [
+  'is coming', 'called', 'please call', 'check on',
+  'tell them hi', 'I love you', 'where are they', 'when coming',
+  'is here', 'and', 'now', 'later',
+];
+
 // Home screen: 24 extra-large buttons across 2 pages (Page 1: 4 urgent 1-tap needs + 8 core starters; Page 2: 12 more high-frequency starters)
 export const DEFAULT_STARTERS = [
   // Page 1 (12 tiles)
@@ -645,11 +651,7 @@ export const PREDICTION_RULES = {
 for (const personName of DEFAULT_PEOPLE) {
   const pk = personName.toLowerCase();
   if (!PREDICTION_RULES[pk]) {
-    PREDICTION_RULES[pk] = [
-      'is coming', 'called', 'please call', 'check on',
-      'tell them hi', 'I love you', 'where are they', 'when coming',
-      'is here', 'and', 'now', 'later',
-    ];
+    PREDICTION_RULES[pk] = [...DEFAULT_PERSON_FOLLOW_UPS];
   }
 }
 
@@ -673,12 +675,147 @@ const QUESTION_STARTER_PHRASES = new Set([
 
 const KEEP_UPPER_WORDS = new Set(['i', "i'm", "i'll", "i've", "i'd", 'tv', 'ac', 'youtube', 'iv']);
 const PROPER_NOUNS = new Map(DEFAULT_PEOPLE.filter(n => n !== 'Friend').map(n => [n.toLowerCase(), n]));
+const DEFAULT_PEOPLE_KEYS = new Set(DEFAULT_PEOPLE.map(n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ')));
+const EN_PERSON_TRIGGERS = new Set([
+  'call', 'to call', 'check on', 'to check on', 'tell', 'ask', 'text', 'see',
+]);
 
 export function normalizeKey(str) {
   return String(str || '').trim().toLowerCase().replace(/\s+/g, ' ');
 }
 
-function classifyRole(text) {
+function normalizePeopleArray(list) {
+  const out = [];
+  const seen = new Set();
+  if (!Array.isArray(list)) return out;
+  for (const raw of list) {
+    const trimmed = String(raw || '').trim();
+    if (!trimmed) continue;
+    const norm = normalizeKey(trimmed);
+    if (seen.has(norm)) continue;
+    seen.add(norm);
+    out.push(trimmed);
+  }
+  return out;
+}
+
+export function resolvePeopleList({ peopleList, customPeople } = {}) {
+  if (Array.isArray(peopleList)) {
+    return normalizePeopleArray(peopleList);
+  }
+  return normalizePeopleArray([
+    ...(Array.isArray(customPeople) ? customPeople : []),
+    ...DEFAULT_PEOPLE,
+  ]);
+}
+
+function findPersonIndex(list, target) {
+  if (typeof target === 'number') {
+    return Number.isInteger(target) && target >= 0 && target < list.length ? target : -1;
+  }
+  const norm = normalizeKey(target);
+  if (!norm) return -1;
+  return list.findIndex(p => normalizeKey(p) === norm);
+}
+
+export function addPerson(peopleList, name) {
+  const base = normalizePeopleArray(Array.isArray(peopleList) ? peopleList : DEFAULT_PEOPLE);
+  const trimmed = String(name || '').trim();
+  if (!trimmed) return base;
+  const norm = normalizeKey(trimmed);
+  if (base.some(p => normalizeKey(p) === norm)) return base;
+  return [trimmed, ...base];
+}
+
+export function renamePerson(peopleList, target, newName) {
+  const base = normalizePeopleArray(Array.isArray(peopleList) ? peopleList : DEFAULT_PEOPLE);
+  const idx = findPersonIndex(base, target);
+  const trimmed = String(newName || '').trim();
+  if (idx === -1 || !trimmed) return base;
+  const norm = normalizeKey(trimmed);
+  if (base.some((p, i) => i !== idx && normalizeKey(p) === norm)) return base;
+  const next = [...base];
+  next[idx] = trimmed;
+  return next;
+}
+
+export function movePerson(peopleList, target, direction) {
+  const base = normalizePeopleArray(Array.isArray(peopleList) ? peopleList : DEFAULT_PEOPLE);
+  const idx = findPersonIndex(base, target);
+  if (idx === -1) return base;
+  let delta = 0;
+  if (direction === 'up' || direction === -1) delta = -1;
+  else if (direction === 'down' || direction === 1) delta = 1;
+  if (delta === 0) return base;
+  const newIdx = idx + delta;
+  if (newIdx < 0 || newIdx >= base.length) return base;
+  const next = [...base];
+  const [item] = next.splice(idx, 1);
+  next.splice(newIdx, 0, item);
+  return next;
+}
+
+export function removePerson(peopleList, target) {
+  const base = normalizePeopleArray(Array.isArray(peopleList) ? peopleList : DEFAULT_PEOPLE);
+  const idx = findPersonIndex(base, target);
+  if (idx === -1) return base;
+  return base.filter((_, i) => i !== idx);
+}
+
+export function resetPeopleList() {
+  return [...DEFAULT_PEOPLE];
+}
+
+function matchesPersonTrigger(lastTileKey, suffixKeys, triggerSet) {
+  if (triggerSet.has(lastTileKey)) return true;
+  for (const key of suffixKeys) {
+    if (triggerSet.has(key)) return true;
+  }
+  return false;
+}
+
+function buildProperNounEntries({ peopleList, customPeople } = {}, includeDefaultBase = true) {
+  const singleWord = includeDefaultBase ? new Map(PROPER_NOUNS) : new Map();
+  const multiWord = [];
+  if (Array.isArray(peopleList) || Array.isArray(customPeople)) {
+    const resolved = resolvePeopleList({ peopleList, customPeople });
+    for (const raw of resolved) {
+      const trimmed = String(raw || '').trim();
+      if (!trimmed) continue;
+      const lower = trimmed.toLowerCase();
+      if (lower === 'friend' && trimmed === 'Friend') continue;
+      const parts = trimmed.split(/\s+/).filter(Boolean);
+      if (parts.length === 1) {
+        singleWord.set(lower, trimmed);
+      } else if (parts.length > 1) {
+        multiWord.push({ parts, lowerParts: parts.map(p => p.toLowerCase()) });
+      }
+    }
+  }
+  multiWord.sort((a, b) => b.parts.length - a.parts.length);
+  return { singleWord, multiWord };
+}
+
+function applyMultiWordProperNouns(rawWords, formattedWords, multiWord) {
+  for (const { parts, lowerParts } of multiWord) {
+    for (let i = 0; i <= rawWords.length - parts.length; i++) {
+      let match = true;
+      for (let j = 0; j < parts.length; j++) {
+        if (rawWords[i + j].toLowerCase() !== lowerParts[j]) {
+          match = false;
+          break;
+        }
+      }
+      if (match) {
+        for (let j = 0; j < parts.length; j++) {
+          formattedWords[i + j] = parts[j];
+        }
+      }
+    }
+  }
+}
+
+function classifyRole(text, activePeopleSet = null) {
   const k = normalizeKey(text);
   if (['restroom', 'the restroom', 'use restroom', 'to restroom', 'get nurse', 'get the nurse', 'the nurse', 'pain', 'in pain', 'i am in pain', 'medicine', 'need medicine', 'help me', 'urgently', 'is bad', 'call doctor'].includes(k)) {
     return 'urgent';
@@ -686,7 +823,7 @@ function classifyRole(text) {
   if (['please', 'thank you', 'yes', 'okay', 'good', 'better', "i'm okay", 'done'].includes(k)) {
     return 'polite';
   }
-  if (['dad', 'mom', 'cindy', 'brett', 'michael', 'mason', 'ellie', 'logan', 'caydence', 'friend', 'girl', 'the doctor', 'doctor', 'family', 'her', 'him', 'them'].includes(k)) {
+  if ((activePeopleSet && activePeopleSet.has(k)) || ['dad', 'mom', 'cindy', 'brett', 'michael', 'mason', 'ellie', 'logan', 'caydence', 'friend', 'girl', 'the doctor', 'doctor', 'family', 'her', 'him', 'them'].includes(k)) {
     return 'person';
   }
   if (['basketball', 'tv', 'the game', 'music', 'movie', 'the news'].includes(k)) {
@@ -722,6 +859,15 @@ export function getPredictions(tokens, options = {}) {
   const customRules = options.customRules || {};
   const learnedTransitions = options.learnedTransitions || {};
   const customPeople = Array.isArray(options.customPeople) ? options.customPeople : [];
+  const hasExplicitPeopleList = Array.isArray(options.peopleList);
+  const activePeople = resolvePeopleList({
+    peopleList: options.peopleList,
+    customPeople,
+  });
+  const activePeopleSet = new Set(activePeople.map(normalizeKey));
+  const removedDefaultPeople = hasExplicitPeopleList
+    ? new Set([...DEFAULT_PEOPLE_KEYS].filter(k => !activePeopleSet.has(k)))
+    : new Set();
 
   const cleanTokens = (Array.isArray(tokens) ? tokens : [])
     .map(t => String(t || '').trim())
@@ -739,6 +885,9 @@ export function getPredictions(tokens, options = {}) {
   const lastTileKey = normalizeKey(cleanTokens[cleanTokens.length - 1]);
   if (!suffixKeys.includes(lastTileKey)) suffixKeys.unshift(lastTileKey);
 
+  const isPersonTrigger = matchesPersonTrigger(lastTileKey, suffixKeys, EN_PERSON_TRIGGERS);
+  const isActivePerson = activePeopleSet.has(lastTileKey);
+
   const seen = new Set();
   const results = [];
   const pushItem = (text, roleOverride = null, source = 'rule') => {
@@ -746,8 +895,11 @@ export function getPredictions(tokens, options = {}) {
     if (!cleaned) return;
     const norm = normalizeKey(cleaned);
     if (seen.has(norm) || norm === lastTileKey) return;
+    if (isPersonTrigger && source !== 'custom' && source !== 'people' && removedDefaultPeople.has(norm)) {
+      return;
+    }
     seen.add(norm);
-    results.push({ text: cleaned, role: roleOverride || classifyRole(cleaned), source });
+    results.push({ text: cleaned, role: roleOverride || classifyRole(cleaned, activePeopleSet), source });
   };
 
   for (const key of suffixKeys) {
@@ -757,8 +909,12 @@ export function getPredictions(tokens, options = {}) {
     }
   }
 
-  if (['call', 'to call', 'check on', 'to check on', 'tell', 'ask', 'text', 'see'].includes(lastTileKey) && customPeople.length > 0) {
-    for (const name of customPeople) pushItem(name, 'person', 'custom');
+  if (isPersonTrigger) {
+    if (hasExplicitPeopleList) {
+      for (const name of activePeople) pushItem(name, 'person', 'people');
+    } else if (customPeople.length > 0) {
+      for (const name of customPeople) pushItem(name, 'person', 'custom');
+    }
   }
 
   for (const key of suffixKeys.slice(0, 2)) {
@@ -780,6 +936,10 @@ export function getPredictions(tokens, options = {}) {
     }
   }
 
+  if (isActivePerson && !PREDICTION_RULES[lastTileKey]) {
+    for (const item of DEFAULT_PERSON_FOLLOW_UPS) pushItem(item, null, 'rule');
+  }
+
   for (const ending of NATURAL_ENDINGS) {
     if (results.length >= limit) break;
     pushItem(ending, null, 'fallback');
@@ -788,12 +948,13 @@ export function getPredictions(tokens, options = {}) {
   return results.slice(0, limit);
 }
 
-export function formatSentence(tokens) {
+export function formatSentence(tokens, options = {}) {
   const clean = (Array.isArray(tokens) ? tokens : [])
     .map(t => String(t || '').trim())
     .filter(Boolean);
   if (clean.length === 0) return '';
 
+  const { singleWord, multiWord } = buildProperNounEntries(options, true);
   const rawWords = clean.join(' ').split(/\s+/);
   const formattedWords = rawWords.map((w, idx) => {
     const lower = w.toLowerCase();
@@ -804,14 +965,18 @@ export function formatSentence(tokens) {
       if (lower === 'youtube') return 'YouTube';
       return 'I' + w.slice(1);
     }
-    if (PROPER_NOUNS.has(lower)) {
-      return PROPER_NOUNS.get(lower);
+    if (singleWord.has(lower)) {
+      return singleWord.get(lower);
     }
     if (idx === 0) {
       return w.charAt(0).toUpperCase() + w.slice(1);
     }
     return w;
   });
+
+  if (multiWord.length > 0) {
+    applyMultiWordProperNouns(rawWords, formattedWords, multiWord);
+  }
 
   let sentence = formattedWords.join(' ').replace(/\s+([?.!,])/g, '$1').trim();
   const firstWord = rawWords[0].toLowerCase();
@@ -859,6 +1024,18 @@ export const EN_UI = {
     tv: 'TV & Fun',
     replies: 'Replies',
   },
+  quickEditPeople: 'Quick Edit People',
+  addPerson: 'Add',
+  addPersonPlaceholder: 'Add person name…',
+  renamePerson: 'Rename',
+  moveUp: 'Move up',
+  moveDown: 'Move down',
+  removePerson: 'Remove',
+  resetPeople: 'Reset to Defaults',
+  resetPeopleConfirm: 'Confirm Reset',
+  save: 'Save',
+  cancel: 'Cancel',
+  emptyPeopleHint: 'No people saved yet. Add a name above.',
 };
 
 export function getUiStrings(langCode = 'en') {
@@ -873,16 +1050,24 @@ export function getUiStrings(langCode = 'en') {
 /**
  * Return localized category boards merged with per-device custom words & custom people.
  */
-export function getLocalizedBoards(langCode = 'en', { customBoardWords = {}, customPeople = [] } = {}) {
+export function getLocalizedBoards(langCode = 'en', { customBoardWords = {}, customPeople = [], peopleList } = {}) {
   const ui = getUiStrings(langCode);
   const pack = langCode !== 'en' ? LANGUAGE_PACKS[langCode] : null;
+  const resolvedPeople = resolvePeopleList({ peopleList, customPeople });
+  const nurseLabel = pack?.peopleLabels?.nurse || 'Nurse';
+  const doctorLabel = pack?.peopleLabels?.doctor || 'Doctor';
+  const peopleItems = [
+    ...resolvedPeople.map(name => ({ text: name, role: 'person' })),
+    { text: nurseLabel, role: 'urgent' },
+    { text: doctorLabel, role: 'person' },
+  ];
 
   const baseBoards = {
     starters:   { label: ui.tabs.starters,   items: pack ? pack.starters : CATEGORY_BOARDS.starters.items },
     statements: { label: ui.tabs.statements, items: pack?.statements     || CATEGORY_BOARDS.statements.items },
     questions:  { label: ui.tabs.questions,  items: pack?.questions      || CATEGORY_BOARDS.questions.items },
     urgent:     { label: ui.tabs.urgent,     items: pack ? pack.urgent   : CATEGORY_BOARDS.urgent.items },
-    people:     { label: ui.tabs.people,     items: CATEGORY_BOARDS.people.items },
+    people:     { label: ui.tabs.people,     items: peopleItems },
     momma:      { label: ui.tabs.momma,      items: CATEGORY_BOARDS.momma.items },
     tv:         { label: ui.tabs.tv,         items: pack ? pack.tv       : CATEGORY_BOARDS.tv.items },
     replies:    { label: ui.tabs.replies,    items: pack ? pack.replies  : CATEGORY_BOARDS.replies.items },
@@ -912,13 +1097,6 @@ export function getLocalizedBoards(langCode = 'en', { customBoardWords = {}, cus
       });
     }
 
-    // Custom people also surface at top of People board
-    if (boardId === 'people' && Array.isArray(customPeople)) {
-      for (const name of customPeople) {
-        pushUnique({ text: String(name || '').trim(), role: 'custom', isCustom: true });
-      }
-    }
-
     for (const item of board.items) pushUnique(item);
     merged[boardId] = { label: board.label, items: out };
   }
@@ -946,6 +1124,15 @@ export function getLocalizedPredictions(tokens, options = {}) {
   const customRules = options.customRules || {};
   const learnedTransitions = options.learnedTransitions || {};
   const customPeople = Array.isArray(options.customPeople) ? options.customPeople : [];
+  const hasExplicitPeopleList = Array.isArray(options.peopleList);
+  const activePeople = resolvePeopleList({
+    peopleList: options.peopleList,
+    customPeople,
+  });
+  const activePeopleSet = new Set(activePeople.map(normalizeKey));
+  const removedDefaultPeople = hasExplicitPeopleList
+    ? new Set([...DEFAULT_PEOPLE_KEYS].filter(k => !activePeopleSet.has(k)))
+    : new Set();
 
   const cleanTokens = (Array.isArray(tokens) ? tokens : []).map(t => String(t || '').trim()).filter(Boolean);
   if (cleanTokens.length === 0) {
@@ -961,6 +1148,12 @@ export function getLocalizedPredictions(tokens, options = {}) {
   const lastTileKey = normalizeKey(cleanTokens[cleanTokens.length - 1]);
   if (!suffixKeys.includes(lastTileKey)) suffixKeys.unshift(lastTileKey);
 
+  const packTriggers = new Set(
+    Array.isArray(pack.personTriggers) ? pack.personTriggers.map(normalizeKey) : []
+  );
+  const isPersonTrigger = matchesPersonTrigger(lastTileKey, suffixKeys, packTriggers);
+  const isActivePerson = activePeopleSet.has(lastTileKey);
+
   const seen = new Set();
   const results = [];
   const pushItem = (text, roleOverride = null, source = 'rule') => {
@@ -968,8 +1161,11 @@ export function getLocalizedPredictions(tokens, options = {}) {
     if (!cleaned) return;
     const norm = normalizeKey(cleaned);
     if (seen.has(norm) || norm === lastTileKey) return;
+    if (isPersonTrigger && source !== 'custom' && source !== 'people' && removedDefaultPeople.has(norm)) {
+      return;
+    }
     seen.add(norm);
-    results.push({ text: cleaned, role: roleOverride || classifyRole(cleaned), source });
+    results.push({ text: cleaned, role: roleOverride || classifyRole(cleaned, activePeopleSet), source });
   };
 
   for (const key of suffixKeys) {
@@ -977,8 +1173,12 @@ export function getLocalizedPredictions(tokens, options = {}) {
       for (const item of customRules[key]) pushItem(item, 'custom', 'custom');
     }
   }
-  if (customPeople.length > 0 && ['llamar', 'revisar', '打电话', '看看', 'फ़ोन करें', 'اتصل بـ', 'اطمئن على', 'appeler', 'vérifier', 'ligar', 'anrufen', '電話', '전화'].includes(lastTileKey)) {
-    for (const name of customPeople) pushItem(name, 'person', 'custom');
+  if (isPersonTrigger) {
+    if (hasExplicitPeopleList) {
+      for (const name of activePeople) pushItem(name, 'person', 'people');
+    } else if (customPeople.length > 0) {
+      for (const name of customPeople) pushItem(name, 'person', 'custom');
+    }
   }
   for (const key of suffixKeys.slice(0, 2)) {
     const bucket = learnedTransitions[key];
@@ -993,6 +1193,11 @@ export function getLocalizedPredictions(tokens, options = {}) {
       for (const item of list) pushItem(item, null, 'rule');
     }
   }
+  if (isActivePerson && !pack.rules?.[lastTileKey]) {
+    for (const item of (pack.personFollowUps || DEFAULT_PERSON_FOLLOW_UPS)) {
+      pushItem(item, null, 'rule');
+    }
+  }
   for (const ending of (pack.endings || [])) {
     if (results.length >= limit) break;
     pushItem(ending, null, 'fallback');
@@ -1000,15 +1205,28 @@ export function getLocalizedPredictions(tokens, options = {}) {
   return results.slice(0, limit);
 }
 
-export function formatLocalizedSentence(tokens, langCode = 'en') {
+export function formatLocalizedSentence(tokens, langCode = 'en', options = {}) {
   const meta = getLanguageMeta(langCode);
-  if (!langCode || langCode === 'en') return formatSentence(tokens);
+  if (!langCode || langCode === 'en') return formatSentence(tokens, options);
   const clean = (Array.isArray(tokens) ? tokens : []).map(t => String(t || '').trim()).filter(Boolean);
   if (clean.length === 0) return '';
   if (meta.noSpaces) {
     return clean.join('');
   }
-  const joined = clean.join(' ').replace(/\s+([?.!,؟])/g, '$1').trim();
-  if (!joined) return '';
-  return joined.charAt(0).toUpperCase() + joined.slice(1);
+  const { singleWord, multiWord } = buildProperNounEntries(options, false);
+  const rawWords = clean.join(' ').split(/\s+/).filter(Boolean);
+  const formattedWords = rawWords.map((w, idx) => {
+    const lower = w.toLowerCase();
+    if (singleWord.has(lower)) {
+      return singleWord.get(lower);
+    }
+    if (idx === 0) {
+      return w.charAt(0).toUpperCase() + w.slice(1);
+    }
+    return w;
+  });
+  if (multiWord.length > 0) {
+    applyMultiWordProperNouns(rawWords, formattedWords, multiWord);
+  }
+  return formattedWords.join(' ').replace(/\s+([?.!,؟])/g, '$1').trim();
 }
