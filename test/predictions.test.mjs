@@ -22,6 +22,11 @@ import {
   recordLearnedSentence,
   paginateItems,
 } from '../predictions.js';
+import {
+  generateAuditChains,
+  auditChainAnomalies,
+  TARGET_ADULT_CHAINS,
+} from '../scripts/audit-chains.mjs';
 
 describe('Momma Voice Large-Button Predictive Engine', () => {
   it('places Restroom, Get nurse, Pain, Water and core starters on Page 1 and 12 expanded starters on Page 2 of Home (24 tiles)', () => {
@@ -1873,5 +1878,57 @@ describe('Declarative vs Interrogative Rules, Object-Pronoun Guards, Duplicates 
     assertChain(['Can', 'you', 'help me', 'sit up', 'please'], 'Can you help me sit up please?');
     assertChain(['I', 'want', 'to', 'call', 'Dad', 'tonight'], 'I want to call Dad tonight');
     assertChain(['What', 'did', 'the', 'doctor say'], 'What did the doctor say?');
+  });
+});
+
+describe('Deterministic 7-Board Chain Audit Gate & Adult 4-to-5 Word Target Chains', () => {
+  it('passes the full deterministic 4-to-5 word chain anomaly gate with zero anomalies', () => {
+    const auditResult = generateAuditChains();
+    assert.ok(auditResult.stats.uniqueStarters >= 90, `Expected >= 90 unique starters, got ${auditResult.stats.uniqueStarters}`);
+    assert.ok(auditResult.stats.totalChains >= 800, `Expected >= 800 generated chains, got ${auditResult.stats.totalChains}`);
+    assert.equal(auditResult.boards.length, 7);
+
+    const anomalies = auditChainAnomalies(auditResult);
+    assert.deepEqual(
+      anomalies,
+      [],
+      `Expected 0 anomalies, found ${anomalies.length}: ${JSON.stringify(anomalies.slice(0, 10), null, 2)}`,
+    );
+  });
+
+  it('supports every exact target 4-to-5 word adult conversational chain', () => {
+    for (const target of TARGET_ADULT_CHAINS) {
+      const built = [target.steps[0]];
+      for (let i = 1; i < target.steps.length; i++) {
+        const preds = getPredictions(built).map(p => p.text.toLowerCase());
+        assert.ok(
+          preds.includes(target.steps[i].toLowerCase()),
+          `Target chain broken at ${JSON.stringify(built)} -> expected "${target.steps[i]}", got ${JSON.stringify(preds)}`,
+        );
+        built.push(target.steps[i]);
+      }
+      assert.equal(formatSentence(built), target.expected);
+    }
+  });
+
+  it('disambiguates WH+be+pronoun/demonstrative questions and verb+person object follow-ups', () => {
+    assert.equal(getPredictionContextLabel(['What', 'are', 'you']), 'What are you');
+    assert.ok(getPredictions(['What', 'are', 'you']).map(p => p.text).includes('doing'));
+    assert.equal(getPredictionContextLabel(['What', 'is', 'that']), 'What is that');
+    assert.ok(getPredictions(['What', 'is', 'that']).map(p => p.text).includes('noise'));
+    assert.equal(getPredictionContextLabel(['What', 'time', 'is', 'it']), 'What time is it');
+    assert.ok(getPredictions(['What', 'time', 'is', 'it']).map(p => p.text).includes('right now'));
+    assert.equal(getPredictionContextLabel(["Let's", 'watch', 'TV']), 'watch TV');
+    assert.ok(!getPredictions(["Let's", 'watch', 'TV']).map(p => p.text).includes('off'));
+
+    for (const phrase of [['Please', 'tell', 'Dad'], ['Call', 'Dad'], ['Check on', 'Dad'], ['Ask', 'Dad']]) {
+      const preds = getPredictions(phrase).map(p => p.text.toLowerCase());
+      assert.ok(!preds.includes('called'), `Object-position ${JSON.stringify(phrase)} must not offer "called"`);
+      assert.ok(!preds.includes('is coming'), `Object-position ${JSON.stringify(phrase)} must not offer "is coming"`);
+    }
+
+    assert.equal(formatSentence(['Why', 'did', 'you', 'check on']), 'Why did you check on');
+    assert.equal(formatSentence(['Did', 'you', 'check on']), 'Did you check on');
+    assert.equal(formatSentence(['Did', 'the', 'doctor', 'come by']), 'Did the doctor come by?');
   });
 });

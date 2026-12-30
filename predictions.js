@@ -261,6 +261,8 @@ export const PREDICTION_RULES = {
     'need', 'want', 'have', 'feel',
     'am', 'would like', "don't want", "can't",
     'love', 'miss', 'think', 'already',
+    'love him', 'love her', 'love them', 'am okay',
+    'miss him', 'miss her', 'miss them',
   ],
   'i need': [
     'the restroom', 'the nurse', 'to', 'water',
@@ -619,7 +621,7 @@ export const PREDICTION_RULES = {
     'you turn on', 'you turn off', 'you bring me', 'I have',
   ],
   'can you': [
-    'get the nurse', 'help me', 'call', 'check on',
+    'get the nurse', 'help me', 'help', 'call', 'check on',
     'turn on', 'turn off', 'bring me', 'adjust',
     'hand me', 'repeat that', 'pay', 'stay',
     'please', 'fix my pillow', 'close the door', 'open the door',
@@ -677,7 +679,8 @@ export const PREDICTION_RULES = {
   'please': [
     'get the nurse', 'restroom', 'help me', 'bring water',
     'turn on TV', 'put on basketball', 'adjust bed', 'wait',
-    'call', 'check on', 'my phone', 'speak slower',
+    'call', 'check on', 'tell', 'ask',
+    'my phone', 'speak slower',
   ],
   'turn on': ['TV', 'basketball', 'the game', 'the light', 'music', 'the fan', 'the AC', 'the heat', 'captions', 'my phone', 'please', 'now'],
   'turn off': ['TV', 'the light', 'the noise', 'the fan', 'the AC', 'the alarm', 'it', 'please', 'now', 'thank you', 'completely', 'for now'],
@@ -1457,7 +1460,7 @@ export const PREDICTION_RULES = {
 
   // === Modal / do-auxiliary + noun-phrase subject combinations ===
   'when will the doctor': [
-    'come', 'be here', 'be back', 'call',
+    'come', 'come back', 'be here', 'be back', 'call',
     'check on me', 'talk to me', 'round', 'come by',
     'tell us', 'give results', 'let me go home', 'finish',
   ],
@@ -2128,10 +2131,30 @@ export const PREDICTION_RULES = {
 
   // === Common mid-chain bridge rules for smooth 4-5 word flows ===
   'going to': [
-    'be okay', 'be fine', 'be good', 'be great',
+    'be okay', 'be', 'be fine', 'be good', 'be great',
     'be better', 'work', 'help', 'call',
     'check on', 'go home', 'rest', 'sleep',
     'eat', 'wait', 'watch', 'be back',
+  ],
+  'going': [
+    'to', 'home', 'now', 'soon',
+    'well', 'okay', 'great', 'good',
+    'today', 'tonight', 'tomorrow', 'later',
+  ],
+  'you going': [
+    'now', 'today', 'tonight', 'tomorrow',
+    'home', 'soon', 'to be', 'to leave',
+    'to stay', 'to eat', 'later', 'back',
+  ],
+  'how is that going': [
+    'today', 'so far', 'for you', 'now',
+    'right now', 'okay', 'well', 'good',
+    'better', 'any news', 'yet', 'please',
+  ],
+  'where is that going': [
+    'now', 'next', 'today', 'tonight',
+    'to be', 'from here', 'when done', 'later',
+    'soon', 'home', 'back', 'please',
   ],
   'the best': [
     'thank you', 'I love you', 'ever', 'always',
@@ -2440,12 +2463,254 @@ export const PREDICTION_RULES = {
     'today', 'tonight', 'tomorrow', 'soon',
     'about', 'again', 'when you can', 'thank you',
   ],
+
+  // === WH + be + pronoun/demonstrative disambiguation ===
+  'what are you': [
+    'doing', 'watching', 'saying', 'eating',
+    'reading', 'looking for', 'waiting for', 'talking about',
+    'thinking', 'making', 'bringing', 'planning',
+  ],
+  'what are we': [
+    'doing', 'watching', 'eating', 'waiting for',
+    'having', 'talking about', 'getting', 'going to do',
+    'supposed to do', 'listening to', 'planning', 'playing',
+  ],
+  'what are they': [
+    'doing', 'saying', 'watching', 'waiting for',
+    'bringing', 'giving me', 'planning', 'looking for',
+    'checking', 'fixing', 'testing', 'asking',
+  ],
+  'where are you': [
+    'going', 'now', 'staying', 'calling from',
+    'right now', 'headed', 'sitting', 'waiting',
+    'at', 'coming from', 'today', 'tonight',
+  ],
+  'where are we': [
+    'going', 'now', 'staying', 'headed',
+    'sitting', 'waiting', 'at', 'eating',
+    'watching', 'meeting', 'right now', 'today',
+  ],
+  'where are they': [
+    'going', 'now', 'right now', 'staying',
+    'coming from', 'waiting', 'at', 'calling from',
+    'headed', 'today', 'tonight', 'putting it',
+  ],
+  'why are you': [
+    'leaving', 'waiting', 'calling', 'asking',
+    'here', 'sad', 'mad', 'worried',
+    'late', 'quiet', 'laughing', 'crying',
+  ],
+  'how are you': [
+    'doing', 'feeling', 'today', 'tonight',
+    'holding up', 'now', 'right now', 'this morning',
+    'sleeping', 'managing', 'getting home', 'getting along',
+  ],
+  'what is that': [
+    'noise', 'sound', 'for', 'called',
+    'on TV', 'medicine', 'test', 'smell',
+    'alarm', 'light', 'number', 'beeping',
+  ],
+  'what is this': [
+    'for', 'called', 'medicine', 'pill',
+    'test', 'noise', 'sound', 'alarm',
+    'on TV', 'number', 'pain', 'smell',
+  ],
+  'what is it': [
+    'for', 'called', 'about', 'like',
+    'time for', 'doing', 'saying', 'showing',
+    'supposed to do', 'now', 'please', 'today',
+  ],
+  'who is that': [
+    'calling', 'here', 'coming', 'talking',
+    'at the door', 'on the phone', 'on TV', 'with you',
+    'nurse', 'doctor', 'visitor', 'please',
+  ],
+  'who is this': [
+    'calling', 'for', 'from', 'talking',
+    'on the phone', 'at the door', 'here', 'with you',
+    'nurse', 'doctor', 'please', 'now',
+  ],
+  'where is that': [
+    'coming from', 'going', 'at', 'now',
+    'nurse', 'doctor', 'blanket', 'remote',
+    'phone', 'noise', 'beeping', 'please',
+  ],
+  'where is it': [
+    'at', 'now', 'coming from', 'going',
+    'located', 'kept', 'today', 'right now',
+    'please', 'again', 'tonight', 'tomorrow',
+  ],
+  'how is that': [
+    'going', 'working', 'looking', 'sounding',
+    'feeling', 'helping', 'possible', 'done',
+    'today', 'now', 'right now', 'please',
+  ],
+  'how is it': [
+    'going', 'working', 'looking', 'sounding',
+    'feeling', 'helping', 'tasting', 'weather outside',
+    'today', 'now', 'right now', 'please',
+  ],
+  'why is that': [
+    'beeping', 'happening', 'taking so long', 'off',
+    'on', 'loud', 'bright', 'cold',
+    'hot', 'hurting', 'locked', 'late',
+  ],
+  'when is that': [
+    'happening', 'starting', 'ending', 'ready',
+    'due', 'on', 'coming', 'over',
+    'scheduled', 'today', 'tonight', 'tomorrow',
+  ],
+  'what time is it': [
+    'right now', 'now', 'already', 'please',
+    'thank you', 'for medicine', 'for dinner', 'for lunch',
+    'for therapy', 'there', 'in the morning', 'yet',
+  ],
+
+  // === Additional mid-chain verb, noun & clause continuations ===
+  'help': [
+    'me', 'him', 'her', 'them',
+    'us', 'you', 'please', 'right now',
+    'sit up', 'get up', 'the nurse', 'with this',
+  ],
+  'love': [
+    'you', 'him', 'her', 'them',
+    'Dad', 'Mom', 'my family', 'that',
+    'it', 'this', 'basketball', 'music',
+  ],
+  'miss': [
+    'you', 'him', 'her', 'them',
+    'Dad', 'Mom', 'home', 'my family',
+    'my bed', 'everyone', 'that', 'you all',
+  ],
+  'love him': [
+    'so much', 'always', 'too', 'tell him',
+    'forever', 'today', 'tonight', 'please',
+    'thank you', 'very much', 'more', 'already',
+  ],
+  'love her': [
+    'so much', 'always', 'too', 'tell her',
+    'forever', 'today', 'tonight', 'please',
+    'thank you', 'very much', 'more', 'already',
+  ],
+  'love them': [
+    'so much', 'always', 'too', 'tell them',
+    'forever', 'today', 'tonight', 'please',
+    'thank you', 'very much', 'more', 'all',
+  ],
+  'miss him': [
+    'so much', 'too', 'already', 'every day',
+    'today', 'tonight', 'always', 'tell him',
+    'please', 'very much', 'now', 'call him',
+  ],
+  'miss her': [
+    'so much', 'too', 'already', 'every day',
+    'today', 'tonight', 'always', 'tell her',
+    'please', 'very much', 'now', 'call her',
+  ],
+  'miss them': [
+    'so much', 'too', 'already', 'every day',
+    'today', 'tonight', 'always', 'tell them',
+    'please', 'very much', 'now', 'all',
+  ],
+  'watch tv': [
+    'basketball', 'the game', 'the news', 'a movie',
+    'together', 'please', 'now', 'later',
+    'tonight', 'volume up', 'volume down', 'change channel',
+  ],
+  'called': [
+    'me', 'earlier', 'today', 'back',
+    'just now', 'last night', 'Mom', 'Dad',
+    'the nurse', 'the doctor', 'about', 'to check on',
+  ],
+  'the doctor called': [
+    'me', 'earlier', 'today', 'back',
+    'just now', 'last night', 'with news', 'about results',
+    'about medicine', 'to check on', 'Mom', 'Dad',
+  ],
+  'said': [
+    'yes', 'no', 'okay', 'maybe',
+    'to wait', 'to call', 'later', 'soon',
+    'thank you', 'hello', 'I can go home', 'she is coming',
+  ],
+  "don't know": [
+    'yet', 'when', 'why', 'what happened',
+    'where', 'who', 'how', 'right now',
+    'sorry', 'ask the nurse', 'ask the doctor', 'maybe',
+  ],
+  "don't worry": [
+    'about it', 'about me', 'I am okay', 'it is fine',
+    'please', 'we got this', 'tomorrow', 'later',
+    'thank you', 'I love you', 'it will be okay', 'now',
+  ],
+  'my phone': [
+    'is dead', 'is missing', 'is ringing', 'please',
+    'bring it', 'charge it', 'where is it', 'on the table',
+    'needs charging', 'is loud', 'is quiet', 'thank you',
+  ],
+  'my glasses': [
+    'are missing', 'please', 'bring them', 'where are they',
+    'on the table', 'need cleaning', 'are broken', 'in my bag',
+    'right here', 'thank you', 'now', 'help me',
+  ],
+  'my pillow': [
+    'please', 'fix it', 'is flat', 'is hot',
+    'is uncomfortable', 'fell down', 'needs adjusting', 'bring another',
+    'higher', 'lower', 'thank you', 'right now',
+  ],
+  'higher': [
+    'please', 'a little', 'a little more', 'all the way',
+    'slowly', 'now', 'right now', 'thank you',
+    'good', 'not too much', 'that is better', 'okay',
+  ],
+  'a question': [
+    'about', 'for the doctor', 'for the nurse', 'for you',
+    'about medicine', 'about going home', 'about pain', 'please',
+    'when you can', 'now', 'right now', 'thank you',
+  ],
+  'come by': [
+    'today', 'tonight', 'tomorrow', 'later',
+    'soon', 'this morning', 'this afternoon', 'yet',
+    'already', 'again', 'please', 'to check on',
+  ],
+  'say anything': [
+    'about', 'yet', 'today', 'to you',
+    'about going home', 'about results', 'about pain', 'about medicine',
+    'else', 'new', 'good', 'bad',
+  ],
 };
 
 for (const personName of DEFAULT_PEOPLE) {
   const pk = personName.toLowerCase();
   if (!PREDICTION_RULES[pk]) {
     PREDICTION_RULES[pk] = [...DEFAULT_PERSON_FOLLOW_UPS];
+  }
+  if (!PREDICTION_RULES[`tell ${pk}`]) {
+    PREDICTION_RULES[`tell ${pk}`] = [
+      'I', 'hi', 'thank you', 'I love them',
+      'please call', 'to call me', 'to come', 'tonight',
+      'today', 'I miss them', 'I am okay', 'the news',
+    ];
+  }
+  if (!PREDICTION_RULES[`call ${pk}`]) {
+    PREDICTION_RULES[`call ${pk}`] = [
+      'tonight', 'today', 'please', 'right now',
+      'now', 'later', 'soon', 'tomorrow',
+      'back', 'for me', 'when you can', 'thank you',
+    ];
+  }
+  if (!PREDICTION_RULES[`check on ${pk}`]) {
+    PREDICTION_RULES[`check on ${pk}`] = [
+      'tonight', 'today', 'please', 'right now',
+      'now', 'later', 'soon', 'tomorrow',
+      'for me', 'and call me', 'when you can', 'thank you',
+    ];
+  }
+  if (!PREDICTION_RULES[`ask ${pk}`]) {
+    PREDICTION_RULES[`ask ${pk}`] = [
+      'about', 'to call me', 'tonight', 'today',
+      'please', 'right now', 'now', 'later',
+      'when you can', 'for help', 'to come', 'thank you',
+    ];
   }
 }
 
@@ -2928,6 +3193,7 @@ function isIncompleteQuestion(rawWords, activePeopleSet = null) {
   const lastWord = rawWords[rawWords.length - 1].toLowerCase();
   if (GRAMMAR_AUXILIARIES.has(lastWord)) return true;
   if (GRAMMAR_ARTICLES_POSSESSIVES.has(lastWord)) return true;
+  if (GRAMMAR_PREPOSITIONS.has(lastWord)) return true;
   if (lastWord === 'to') return true;
   const checkWords = lastWord === 'please' && rawWords.length >= 3 ? rawWords.slice(0, -1) : rawWords;
   const auxSubject = detectAuxSubjectContext(checkWords, activePeopleSet);
@@ -3153,6 +3419,19 @@ function shouldSkipPredictionRuleKey(key, words, { auxSubject, declSubjAux, objP
       (GRAMMAR_OBJECT_PRONOUN_WORDS.has(key) || GRAMMAR_DECLARATIVE_SUBJECT_STARTER_RULES.has(key))
     ) {
       return true;
+    }
+    if (words.length >= 2) {
+      const prev = words[words.length - 2].toLowerCase();
+      const prev2 = words.length >= 3 ? words[words.length - 3].toLowerCase() : '';
+      if (key === 'tv' && prev === 'watch') {
+        return true;
+      }
+      if (
+        DEFAULT_PEOPLE_KEYS.has(key) &&
+        (prev === 'tell' || prev === 'call' || prev === 'ask' || (prev2 === 'check' && prev === 'on'))
+      ) {
+        return true;
+      }
     }
   }
 
