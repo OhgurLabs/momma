@@ -1,6 +1,7 @@
 import {
   SUPPORTED_LANGUAGES,
   LANGUAGE_PACKS,
+  CONCEPT_PHRASES,
   PAIN_LOCATION_CONCEPTS,
   COMMON_CONCEPTS,
   FRAGMENT_CONCEPTS,
@@ -10,6 +11,7 @@ import {
 export {
   SUPPORTED_LANGUAGES,
   LANGUAGE_PACKS,
+  CONCEPT_PHRASES,
   PAIN_LOCATION_CONCEPTS,
   COMMON_CONCEPTS,
   FRAGMENT_CONCEPTS,
@@ -2621,6 +2623,10 @@ function buildConceptTranslations() {
   const table = {};
   for (const { code } of SUPPORTED_LANGUAGES) {
     const map = {};
+    for (const [cid, translations] of Object.entries(CONCEPT_PHRASES)) {
+      const phrase = String(translations[code] || '').trim();
+      if (phrase) map[cid] = { text: phrase, speakText: phrase };
+    }
     for (const boardId of FORWARD_BOARD_ORDER) {
       for (const item of getRawBoardItemsForLang(code, boardId)) {
         if (!item?.conceptId || map[item.conceptId]) continue;
