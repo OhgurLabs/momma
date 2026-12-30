@@ -3391,4 +3391,25 @@ describe('Expanded 24-Tile Replies Board & 12-Language Parity', () => {
       }
     }
   });
+
+  it('produces natural Mandarin continuations after zh "不" without double-negations or ungrammatical phrases', () => {
+    const preds = getLocalizedPredictions(['不'], { lang: 'zh' });
+    const top12 = preds.slice(0, 12).map(p => p.text);
+    const expected = ['用了', '想', '要', '是', '确定', '饿', '累', '舒服', '太好', '行', '能', '一定'];
+    assert.deepEqual(top12, expected);
+
+    const banned = ['现在不要', '还没', '真的不', '今天不', '那个', '准备好'];
+    for (const pred of top12) {
+      assert.ok(!banned.includes(pred), `Unexpected bad zh "不" continuation: "${pred}"`);
+      const composed = formatLocalizedSentence(['不', pred], 'zh');
+      assert.ok(!composed.includes('不不'), `Double negation in composed zh sentence: "${composed}"`);
+      assert.ok(!composed.includes('不没'), `Double negation in composed zh sentence: "${composed}"`);
+      assert.ok(!composed.startsWith('不现在不要'), `Double negation in composed zh sentence: "${composed}"`);
+    }
+
+    assert.deepEqual(
+      top12.map(pred => formatLocalizedSentence(['不', pred], 'zh')),
+      ['不用了', '不想', '不要', '不是', '不确定', '不饿', '不累', '不舒服', '不太好', '不行', '不能', '不一定'],
+    );
+  });
 });
