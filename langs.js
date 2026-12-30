@@ -1619,23 +1619,32 @@ export const PAIN_LOCATION_CONCEPTS = {
   'pain.right_now':     { en: 'right now',     es: 'ahora mismo',          zh: '就是现在',   hi: 'अभी तुरंत',      ar: 'الآن فوراً',    fr: 'tout de suite',         pt: 'agora mesmo',        de: 'sofort',              ja: '今すぐ',           ko: '지금 당장' },
 };
 
+// 10-language canonical common concepts used by the Momma board (offline Two-Way Translation)
+export const COMMON_CONCEPTS = {
+  'core.go':       { en: 'Go',     es: 'Ir',     zh: '去',   hi: 'जाना है', ar: 'أذهب',  fr: 'Aller',  pt: 'Ir',     de: 'Gehen',   ja: '行く',   ko: '가요' },
+  'core.pay':      { en: 'Pay',    es: 'Pagar',  zh: '付款', hi: 'भुगतान',  ar: 'دفع',   fr: 'Payer',  pt: 'Pagar',  de: 'Bezahlen', ja: '支払う', ko: '결제' },
+  'people.girl':   { en: 'Girl',   es: 'Chica',  zh: '女孩', hi: 'लड़की',   ar: 'فتاة',  fr: 'Fille',  pt: 'Menina', de: 'Mädchen', ja: '女の子', ko: '여자아이' },
+  'people.friend': { en: 'Friend', es: 'Amigo',  zh: '朋友', hi: 'दोस्त',   ar: 'صديق',  fr: 'Ami',    pt: 'Amigo',  de: 'Freund',  ja: '友達',   ko: '친구' },
+};
+
 // Canonical concept IDs guaranteed to exist with unique, non-empty native text across all 10 languages.
 export const REQUIRED_CONCEPT_IDS = [
   // Urgent quick-needs (12)
   'urgent.restroom', 'urgent.nurse', 'urgent.pain', 'urgent.water',
   'urgent.medicine', 'urgent.help', 'urgent.cold', 'urgent.hot',
   'urgent.sit_up', 'urgent.lie_down', 'urgent.pillow', 'urgent.doctor',
-  // People labels (2)
-  'people.nurse', 'people.doctor',
+  // People labels (4)
+  'people.nurse', 'people.doctor', 'people.girl', 'people.friend',
   // TV & Fun (12)
   'tv.basketball', 'tv.tv', 'tv.watch', 'tv.game', 'tv.listen', 'tv.music',
   'tv.volume_up', 'tv.volume_down', 'tv.turn_on', 'tv.turn_off', 'tv.change_channel', 'tv.quiet',
   // Core replies (9)
   'reply.yes', 'reply.no', 'reply.wait', 'reply.thank_you', 'reply.please',
   'reply.okay', 'reply.say_again', 'reply.understand', 'reply.not_now',
-  // Core starters & statements (16)
+  // Core starters, actions & statements (18)
   'core.i', 'core.you', 'core.we', 'core.my', 'core.this', 'core.that', 'core.they',
   'core.i_need', 'core.i_want', 'core.i_have', 'core.i_feel',
+  'core.go', 'core.pay',
   'core.call', 'core.check_on', 'core.tell', 'core.ask', 'core.lets',
   // Core questions (16)
   'q.when', 'q.what', 'q.where', 'q.who', 'q.why', 'q.how',

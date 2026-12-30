@@ -676,6 +676,7 @@ import {
   SUPPORTED_LANGUAGES,
   LANGUAGE_PACKS,
   PAIN_LOCATION_CONCEPTS,
+  COMMON_CONCEPTS,
   REQUIRED_CONCEPT_IDS,
   CONCEPT_TRANSLATIONS,
   getConceptTranslation,
@@ -1000,13 +1001,17 @@ describe('Canonical Concept-ID Parity Across All 10 Languages', () => {
     for (const [cid, table] of Object.entries(PAIN_LOCATION_CONCEPTS)) {
       map.set(cid, { text: table[langCode], speakText: table[langCode], board: 'pain' });
     }
+    for (const [cid, table] of Object.entries(COMMON_CONCEPTS)) {
+      map.set(cid, { text: table[langCode], speakText: table[langCode], board: 'common' });
+    }
     return map;
   }
 
-  it('assigns non-empty conceptId to every tile on starters, statements, questions, urgent, tv, replies, and Nurse/Doctor in all 10 languages', () => {
+  it('assigns non-empty conceptId to every built-in board item (or marks people-list proper names)', () => {
+    const defaultPeopleSet = new Set(DEFAULT_PEOPLE.map(n => n.toLowerCase()));
     for (const { code } of SUPPORTED_LANGUAGES) {
       const boards = getLocalizedBoards(code);
-      for (const bid of ['starters', 'statements', 'questions', 'urgent', 'tv', 'replies']) {
+      for (const bid of ['starters', 'statements', 'questions', 'urgent', 'tv', 'replies', 'momma']) {
         for (const item of boards[bid].items) {
           assert.ok(
             typeof item.conceptId === 'string' && item.conceptId.trim().length > 0,
@@ -1014,9 +1019,79 @@ describe('Canonical Concept-ID Parity Across All 10 Languages', () => {
           );
         }
       }
+      for (const item of boards.people.items) {
+        const hasConcept = typeof item.conceptId === 'string' && item.conceptId.trim().length > 0;
+        const isDefaultPerson = item.role === 'person' && defaultPeopleSet.has(item.text.toLowerCase());
+        assert.ok(
+          hasConcept || isDefaultPerson,
+          `Untagged non-person item on ${code}.people: "${item.text}"`,
+        );
+      }
       const peopleConceptIds = boards.people.items.map(i => i.conceptId).filter(Boolean);
       assert.ok(peopleConceptIds.includes('people.nurse'), `Missing people.nurse in ${code}`);
       assert.ok(peopleConceptIds.includes('people.doctor'), `Missing people.doctor in ${code}`);
+    }
+  });
+
+  it('translates MOMMA_BOARD tiles cleanly including Pain, Girl, Friend, Go, and Pay', () => {
+    const byText = Object.fromEntries(MOMMA_BOARD.map(item => [item.text, item]));
+    assert.equal(byText.Pain.conceptId, 'urgent.pain');
+    assert.equal(byText.Want.conceptId, 'core.want');
+    assert.equal(byText.Go.conceptId, 'core.go');
+    assert.equal(byText.Call.conceptId, 'core.call');
+    assert.equal(byText.I.conceptId, 'core.i');
+    assert.equal(byText.You.conceptId, 'core.you');
+    assert.equal(byText.Basketball.conceptId, 'tv.basketball');
+    assert.equal(byText.Girl.conceptId, 'people.girl');
+    assert.equal(byText.Friend.conceptId, 'people.friend');
+    assert.equal(byText.Pay.conceptId, 'core.pay');
+    assert.equal(byText['Check on'].conceptId, 'core.check_on');
+    assert.equal(byText.TV.conceptId, 'tv.tv');
+    assert.equal(byText.Watch.conceptId, 'tv.watch');
+    assert.equal(byText.Listen.conceptId, 'tv.listen');
+    assert.equal(byText['What up doc'].conceptId, 'reply.what_up_doc');
+
+    // One-tap Pain on Momma board translates en -> es cleanly
+    assert.deepEqual(translateTokens([byText.Pain], 'es'), {
+      translatedSentence: 'Tengo dolor',
+      hasUntranslated: false,
+      targetLangCode: 'es',
+    });
+
+    // Common nouns Girl and Friend translate (not treated as untranslated person names)
+    assert.deepEqual(translateTokens([byText.Girl], 'es'), {
+      translatedSentence: 'Chica',
+      hasUntranslated: false,
+      targetLangCode: 'es',
+    });
+    assert.deepEqual(translateTokens([byText.Friend], 'es'), {
+      translatedSentence: 'Amigo',
+      hasUntranslated: false,
+      targetLangCode: 'es',
+    });
+    assert.deepEqual(translateTokens([byText.Go], 'es'), {
+      translatedSentence: 'Ir',
+      hasUntranslated: false,
+      targetLangCode: 'es',
+    });
+    assert.deepEqual(translateTokens([byText.Pay], 'es'), {
+      translatedSentence: 'Pagar',
+      hasUntranslated: false,
+      targetLangCode: 'es',
+    });
+
+    // All Momma tiles except optional reply.what_up_doc translate cleanly across all 10 languages
+    for (const item of MOMMA_BOARD) {
+      for (const { code } of SUPPORTED_LANGUAGES) {
+        const result = translateTokens([item], code);
+        if (item.conceptId === 'reply.what_up_doc' && !['en', 'es', 'zh'].includes(code)) {
+          assert.equal(result.hasUntranslated, true, `Expected hasUntranslated for ${item.text} -> ${code}`);
+          assert.equal(result.translatedSentence, 'What up doc');
+        } else {
+          assert.equal(result.hasUntranslated, false, `Expected verified translation for MOMMA_BOARD "${item.text}" -> ${code}`);
+          assert.ok(result.translatedSentence.length > 0, `Empty translation for MOMMA_BOARD "${item.text}" -> ${code}`);
+        }
+      }
     }
   });
 

@@ -2,6 +2,7 @@ import {
   SUPPORTED_LANGUAGES,
   LANGUAGE_PACKS,
   PAIN_LOCATION_CONCEPTS,
+  COMMON_CONCEPTS,
   REQUIRED_CONCEPT_IDS,
   getLanguageMeta,
 } from './langs.js';
@@ -9,6 +10,7 @@ export {
   SUPPORTED_LANGUAGES,
   LANGUAGE_PACKS,
   PAIN_LOCATION_CONCEPTS,
+  COMMON_CONCEPTS,
   REQUIRED_CONCEPT_IDS,
   getLanguageMeta,
 };
@@ -129,21 +131,21 @@ export const URGENT_BOARD = [
 ];
 
 export const MOMMA_BOARD = [
-  { text: 'Want', role: 'action' },
-  { text: 'Go', role: 'action' },
-  { text: 'Call', role: 'action' },
-  { text: 'I', role: 'starter' },
-  { text: 'You', role: 'starter' },
-  { text: 'Basketball', role: 'topic' },
-  { text: 'Girl', role: 'person' },
-  { text: 'Friend', role: 'person' },
-  { text: 'Pay', role: 'action' },
-  { text: 'Check on', role: 'action' },
-  { text: 'TV', role: 'topic' },
-  { text: 'Watch', role: 'action' },
-  { text: 'Listen', role: 'action' },
-  { text: 'Pain', speakText: 'I am in pain', instantSpeak: true, role: 'urgent' },
-  { text: 'What up doc', instantSpeak: true, role: 'phrase' },
+  { text: 'Want', role: 'action', conceptId: 'core.want' },
+  { text: 'Go', role: 'action', conceptId: 'core.go' },
+  { text: 'Call', role: 'action', conceptId: 'core.call' },
+  { text: 'I', role: 'starter', conceptId: 'core.i' },
+  { text: 'You', role: 'starter', conceptId: 'core.you' },
+  { text: 'Basketball', role: 'topic', conceptId: 'tv.basketball' },
+  { text: 'Girl', role: 'person', conceptId: 'people.girl' },
+  { text: 'Friend', role: 'person', conceptId: 'people.friend' },
+  { text: 'Pay', role: 'action', conceptId: 'core.pay' },
+  { text: 'Check on', role: 'action', conceptId: 'core.check_on' },
+  { text: 'TV', role: 'topic', conceptId: 'tv.tv' },
+  { text: 'Watch', role: 'action', conceptId: 'tv.watch' },
+  { text: 'Listen', role: 'action', conceptId: 'tv.listen' },
+  { text: 'Pain', speakText: 'I am in pain', instantSpeak: true, role: 'urgent', conceptId: 'urgent.pain' },
+  { text: 'What up doc', instantSpeak: true, role: 'phrase', conceptId: 'reply.what_up_doc' },
 ];
 
 export const CATEGORY_BOARDS = {
@@ -2601,6 +2603,12 @@ function buildConceptTranslations() {
         map[cid] = { text: phrase, speakText: phrase };
       }
     }
+    for (const [cid, translations] of Object.entries(COMMON_CONCEPTS)) {
+      const phrase = String(translations[code] || '').trim();
+      if (phrase && !map[cid]) {
+        map[cid] = { text: phrase, speakText: phrase };
+      }
+    }
     table[code] = map;
   }
   return table;
@@ -2630,6 +2638,12 @@ function buildConceptReverseLookups() {
       const phraseKey = normalizeKey(translations[code]);
       if (phraseKey && !painMap.has(phraseKey)) {
         painMap.set(phraseKey, cid);
+      }
+    }
+    for (const [cid, translations] of Object.entries(COMMON_CONCEPTS)) {
+      const phraseKey = normalizeKey(translations[code]);
+      if (phraseKey && !boardMap.has(phraseKey)) {
+        boardMap.set(phraseKey, cid);
       }
     }
     tables[code] = { boardMap, painMap, painTriggers };
