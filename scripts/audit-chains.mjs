@@ -10,14 +10,21 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { SUPPORTED_LANGUAGES } from '../langs.js';
 import {
   CATEGORY_BOARDS,
   DEFAULT_PEOPLE,
   PREDICTION_RULES,
+  formatLocalizedSentence,
   formatSentence,
+  getLanguageMeta,
+  getLocalizedBoards,
+  getLocalizedPredictions,
   getPredictionContextLabel,
   getPredictions,
+  getUiStrings,
   normalizeKey,
+  translateTokens,
 } from '../predictions.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -70,6 +77,289 @@ export const VISUAL_AUDIT_CHAINS = [
   { id: 'people_dad_is_coming_back', category: 'board_people', board: 'people', steps: ['Dad', 'is coming', 'back', 'soon'], captureSteps: [], label: 'Dad → is coming → back → soon' },
   { id: 'tv_watch_the_game_tonight', category: 'board_tv', board: 'tv', steps: ['Watch', 'the game', 'tonight', 'now'], captureSteps: [], label: 'Watch → the game → tonight → now' },
 ];
+
+export const MULTILINGUAL_VISUAL_AUDIT_CHAINS = [
+  // English (en)
+  { id: 'ml_en_how_is_your_dad_doing', lang: 'en', kind: 'family', category: 'multilingual_family', board: 'starters', steps: ['How', 'is', 'your', 'dad', 'doing'], expectedSentence: 'How is your dad doing?', captureSteps: [], label: '[en] How → is → your → dad → doing' },
+  { id: 'ml_en_i_have_pain_to_es', lang: 'en', kind: 'clinical', category: 'multilingual_clinical', board: 'statements', steps: ['I', 'have', 'pain'], expectedSentence: 'I have pain', translateTo: 'es', expectedTranslation: 'Yo tengo dolor', forbidInTranslation: ['Han'], captureSteps: [], label: '[en→es] I → have → pain' },
+  // Spanish (es)
+  { id: 'ml_es_como_esta_tu_papa', lang: 'es', kind: 'family', category: 'multilingual_family', board: 'starters', steps: ['Cómo', 'está', 'tu', 'papá'], expectedSentence: 'Cómo está tu papá', captureSteps: [], label: '[es] Cómo → está → tu → papá' },
+  { id: 'ml_es_necesito_agua_to_en', lang: 'es', kind: 'clinical', category: 'multilingual_clinical', board: 'statements', steps: ['Necesito', 'agua'], expectedSentence: 'Necesito agua', translateTo: 'en', expectedTranslation: 'I need water', captureSteps: [], label: '[es→en] Necesito → agua' },
+  { id: 'ml_es_tengo_dolor_cabeza', lang: 'es', kind: 'clinical', category: 'multilingual_clinical', board: 'urgent', steps: ['Tengo dolor', 'en la cabeza'], expectedSentence: 'Tengo dolor en la cabeza', captureSteps: [], label: '[es] Tengo dolor → en la cabeza' },
+  // Mandarin Chinese (zh) — noSpaces + multi-token '怎么' -> '样' suffix rule match
+  { id: 'ml_zh_zenmeyang_baba', lang: 'zh', kind: 'family', category: 'multilingual_family', board: 'starters', steps: ['怎么', '样', '爸爸'], expectedSentence: '怎么样爸爸', expectNoSpaces: true, expectNextAtStep: { 2: ['你的', '爸爸', '妈妈', '家人'] }, captureSteps: [2], label: '[zh] 怎么 → 样 → 爸爸' },
+  { id: 'ml_zh_wo_xuyao_xishoujian', lang: 'zh', kind: 'clinical', category: 'multilingual_clinical', board: 'statements', steps: ['我', '需要', '去洗手间'], expectedSentence: '我需要去洗手间', expectNoSpaces: true, captureSteps: [], label: '[zh] 我 → 需要 → 去洗手间' },
+  // Hindi (hi)
+  { id: 'ml_hi_kaise_hai_parivar', lang: 'hi', kind: 'family', category: 'multilingual_family', board: 'starters', steps: ['कैसे', 'है', 'आपका परिवार'], expectedSentence: 'कैसे है आपका परिवार', captureSteps: [], label: '[hi] कैसे → है → आपका परिवार' },
+  { id: 'ml_hi_mujhe_chahiye_paani', lang: 'hi', kind: 'clinical', category: 'multilingual_clinical', board: 'statements', steps: ['मुझे चाहिए', 'पानी'], expectedSentence: 'मुझे चाहिए पानी', captureSteps: [], label: '[hi] मुझे चाहिए → पानी' },
+  // Arabic (ar) — RTL
+  { id: 'ml_ar_kayfa_hal_walidak', lang: 'ar', kind: 'family', category: 'multilingual_family', board: 'starters', steps: ['كيف', 'حال', 'والدك'], expectedSentence: 'كيف حال والدك', expectDir: 'rtl', captureSteps: [], label: '[ar] كيف → حال → والدك' },
+  { id: 'ml_ar_ahtaj_maa', lang: 'ar', kind: 'clinical', category: 'multilingual_clinical', board: 'statements', steps: ['أحتاج', 'ماء'], expectedSentence: 'أحتاج ماء', expectDir: 'rtl', captureSteps: [], label: '[ar] أحتاج → ماء' },
+  // French (fr)
+  { id: 'ml_fr_comment_va_ton_pere', lang: 'fr', kind: 'family', category: 'multilingual_family', board: 'starters', steps: ['Comment', 'va', 'ton père'], expectedSentence: 'Comment va ton père', captureSteps: [], label: '[fr] Comment → va → ton père' },
+  { id: 'ml_fr_jai_besoin_deau', lang: 'fr', kind: 'clinical', category: 'multilingual_clinical', board: 'statements', steps: ['J’ai besoin', 'd’eau'], expectedSentence: 'J’ai besoin d’eau', captureSteps: [], label: '[fr] J’ai besoin → d’eau' },
+  // Portuguese (pt)
+  { id: 'ml_pt_como_esta_seu_pai', lang: 'pt', kind: 'family', category: 'multilingual_family', board: 'starters', steps: ['Como', 'está', 'seu', 'pai'], expectedSentence: 'Como está seu pai', captureSteps: [], label: '[pt] Como → está → seu → pai' },
+  { id: 'ml_pt_estou_com_dor_cabeca', lang: 'pt', kind: 'clinical', category: 'multilingual_clinical', board: 'urgent', steps: ['Estou com dor', 'na cabeça'], expectedSentence: 'Estou com dor na cabeça', captureSteps: [], label: '[pt] Estou com dor → na cabeça' },
+  // German (de) — grammatical number/gender agreement
+  { id: 'ml_de_sind_meine_schuhe', lang: 'de', kind: 'family', category: 'multilingual_family', board: 'starters', steps: ['Sind', 'meine', 'Schuhe'], expectedSentence: 'Sind meine Schuhe', checkGermanAgreement: true, captureSteps: [], label: '[de] Sind → meine → Schuhe' },
+  { id: 'ml_de_ist_dein_vater', lang: 'de', kind: 'family', category: 'multilingual_family', board: 'starters', steps: ['Ist', 'dein', 'Vater'], expectedSentence: 'Ist dein Vater', checkGermanAgreement: true, captureSteps: [], label: '[de] Ist → dein → Vater' },
+  { id: 'ml_de_ich_brauche_wasser', lang: 'de', kind: 'clinical', category: 'multilingual_clinical', board: 'statements', steps: ['Ich brauche', 'Wasser'], expectedSentence: 'Ich brauche Wasser', checkGermanAgreement: true, captureSteps: [], label: '[de] Ich brauche → Wasser' },
+  // Japanese (ja) — noSpaces
+  { id: 'ml_ja_dou_desuka_daijoubu', lang: 'ja', kind: 'family', category: 'multilingual_family', board: 'starters', steps: ['どう', 'ですか', '大丈夫'], expectedSentence: 'どうですか大丈夫', expectNoSpaces: true, captureSteps: [], label: '[ja] どう → ですか → 大丈夫' },
+  { id: 'ml_ja_watashi_wa_itai_desu', lang: 'ja', kind: 'clinical', category: 'multilingual_clinical', board: 'statements', steps: ['私は', '痛いです'], expectedSentence: '私は痛いです', expectNoSpaces: true, captureSteps: [], label: '[ja] 私は → 痛いです' },
+  // Korean (ko)
+  { id: 'ml_ko_eotteoke_eottaeyo_abeonim', lang: 'ko', kind: 'family', category: 'multilingual_family', board: 'starters', steps: ['어떻게', '어때요', '아버님'], expectedSentence: '어떻게 어때요 아버님', captureSteps: [], label: '[ko] 어떻게 → 어때요 → 아버님' },
+  { id: 'ml_ko_pilyohaeyo_mul', lang: 'ko', kind: 'clinical', category: 'multilingual_clinical', board: 'statements', steps: ['필요해요', '물'], expectedSentence: '필요해요 물', captureSteps: [], label: '[ko] 필요해요 → 물' },
+  // Hmong (hmn)
+  { id: 'ml_hmn_li_cas_koj_nyob', lang: 'hmn', kind: 'family', category: 'multilingual_family', board: 'starters', steps: ['Li cas', 'koj nyob'], expectedSentence: 'Li cas koj nyob', captureSteps: [], label: '[hmn] Li cas → koj nyob' },
+  { id: 'ml_hmn_kuv_mob_taub_hau', lang: 'hmn', kind: 'clinical', category: 'multilingual_clinical', board: 'urgent', steps: ['Kuv mob', 'hauv kuv lub taub hau'], expectedSentence: 'Kuv mob hauv kuv lub taub hau', captureSteps: [], label: '[hmn] Kuv mob → hauv kuv lub taub hau' },
+  // Armenian (hy)
+  { id: 'ml_hy_inchpes_e_hayre', lang: 'hy', kind: 'family', category: 'multilingual_family', board: 'starters', steps: ['Ինչպե՞ս', 'է', 'քո հայրը'], expectedSentence: 'Ինչպե՞ս է քո հայրը', captureSteps: [], label: '[hy] Ինչպե՞ս → է → քո հայրը' },
+  { id: 'ml_hy_yes_tsav_unem_glkhums', lang: 'hy', kind: 'clinical', category: 'multilingual_clinical', board: 'urgent', steps: ['Ես ցավ ունեմ', 'գլխումս'], expectedSentence: 'Ես ցավ ունեմ գլխումս', captureSteps: [], label: '[hy] Ես ցավ ունեմ → գլխումս' },
+];
+
+const GERMAN_FORBIDDEN_AGREEMENT_PATTERNS = [
+  { regex: /\bsind meine (brille|familie)\b/i, reason: 'plural "sind meine" paired with singular noun' },
+  { regex: /\bist dein (mutter|familie|arbeit|schwester|tochter)\b/i, reason: 'masculine/neuter "ist dein" paired with feminine noun' },
+];
+
+export function checkGermanSentenceAgreement(sentence) {
+  const issues = [];
+  const text = String(sentence || '').trim();
+  for (const rule of GERMAN_FORBIDDEN_AGREEMENT_PATTERNS) {
+    if (rule.regex.test(text)) {
+      issues.push(`German agreement error in "${text}": ${rule.reason}`);
+    }
+  }
+  return issues;
+}
+
+export function auditMultilingualChains(chains = MULTILINGUAL_VISUAL_AUDIT_CHAINS) {
+  const anomalies = [];
+  const supportedCodes = SUPPORTED_LANGUAGES.map(l => l.code);
+  const coveredLangs = new Set();
+  const familyLangs = new Set();
+  const clinicalLangs = new Set();
+
+  for (const chain of chains) {
+    coveredLangs.add(chain.lang);
+    if (chain.kind === 'family') familyLangs.add(chain.lang);
+    if (chain.kind === 'clinical') clinicalLangs.add(chain.lang);
+
+    const meta = getLanguageMeta(chain.lang);
+    const expectedDir = chain.expectDir || meta.dir || 'ltr';
+    if (meta.dir !== expectedDir) {
+      anomalies.push({
+        type: 'MULTILINGUAL_RTL_MISMATCH',
+        chain: chain.id,
+        tokens: chain.steps,
+        offendingTile: meta.dir,
+        contextLabel: chain.lang,
+        ruleTrace: null,
+        boards: [chain.board],
+        categories: [chain.category],
+        message: `Expected dir="${expectedDir}" for ${chain.lang}, got "${meta.dir}"`,
+      });
+    }
+
+    const boards = getLocalizedBoards(chain.lang);
+    const boardItems = boards[chain.board]?.items || [];
+    const startNorm = normalizeKey(chain.steps[0]);
+    const startHit = boardItems.find(it => normalizeKey(it.text) === startNorm);
+    if (!startHit) {
+      anomalies.push({
+        type: 'MULTILINGUAL_BROKEN_CHAIN',
+        chain: chain.id,
+        tokens: chain.steps.slice(0, 1),
+        offendingTile: chain.steps[0],
+        contextLabel: chain.lang,
+        ruleTrace: null,
+        boards: [chain.board],
+        categories: [chain.category],
+        message: `[${chain.lang}] Starter "${chain.steps[0]}" not found on board "${chain.board}"`,
+      });
+      continue;
+    }
+
+    const built = [startHit.instantSpeak && startHit.speakText ? startHit.speakText : startHit.text];
+    const tokenObjs = [{ ...startHit, lang: chain.lang }];
+    let broken = false;
+    for (let i = 1; i < chain.steps.length; i++) {
+      const targetStep = chain.steps[i];
+      const preds = getLocalizedPredictions(built, { lang: chain.lang });
+      const hit = preds.find(p => normalizeKey(p.text) === normalizeKey(targetStep));
+      if (!hit) {
+        anomalies.push({
+          type: 'MULTILINGUAL_BROKEN_CHAIN',
+          chain: chain.id,
+          tokens: [...built],
+          offendingTile: targetStep,
+          contextLabel: chain.lang,
+          ruleTrace: null,
+          boards: [chain.board],
+          categories: [chain.category],
+          message: `[${chain.lang}] Missing prediction "${targetStep}" after ${JSON.stringify(built)}`,
+        });
+        broken = true;
+        break;
+      }
+      built.push(hit.text);
+      tokenObjs.push({ ...hit, lang: chain.lang });
+
+      const requiredNext = chain.expectNextAtStep?.[i + 1];
+      if (Array.isArray(requiredNext) && requiredNext.length > 0) {
+        const nextPreds = getLocalizedPredictions(built, { lang: chain.lang });
+        const top12 = nextPreds.slice(0, 12);
+        for (const req of requiredNext) {
+          const match = top12.find(p => normalizeKey(p.text) === normalizeKey(req));
+          if (!match) {
+            anomalies.push({
+              type: 'MULTILINGUAL_EXPECT_NEXT_MISSING',
+              chain: chain.id,
+              tokens: [...built],
+              offendingTile: req,
+              contextLabel: chain.lang,
+              ruleTrace: null,
+              boards: [chain.board],
+              categories: [chain.category],
+              message: `[${chain.lang}] Expected "${req}" in top-12 continuations after ${JSON.stringify(built)}`,
+            });
+          } else if (match.source === 'fallback') {
+            anomalies.push({
+              type: 'MULTILINGUAL_EXPECT_NEXT_MISSING',
+              chain: chain.id,
+              tokens: [...built],
+              offendingTile: req,
+              contextLabel: chain.lang,
+              ruleTrace: null,
+              boards: [chain.board],
+              categories: [chain.category],
+              message: `[${chain.lang}] Expected "${req}" after ${JSON.stringify(built)} to be rule-backed, got fallback`,
+            });
+          }
+        }
+      }
+    }
+
+    if (broken) continue;
+
+    const formatted = formatLocalizedSentence(built, chain.lang);
+    if (formatted !== chain.expectedSentence) {
+      anomalies.push({
+        type: 'MULTILINGUAL_FORMAT_MISMATCH',
+        chain: chain.id,
+        tokens: [...built],
+        offendingTile: formatted,
+        contextLabel: chain.lang,
+        ruleTrace: null,
+        boards: [chain.board],
+        categories: [chain.category],
+        message: `[${chain.lang}] Expected formatted "${chain.expectedSentence}", got "${formatted}"`,
+      });
+    }
+
+    if (chain.expectNoSpaces) {
+      if (!meta.noSpaces || formatted.includes(' ')) {
+        anomalies.push({
+          type: 'MULTILINGUAL_NOSPACE_VIOLATION',
+          chain: chain.id,
+          tokens: [...built],
+          offendingTile: formatted,
+          contextLabel: chain.lang,
+          ruleTrace: null,
+          boards: [chain.board],
+          categories: [chain.category],
+          message: `[${chain.lang}] Expected noSpaces sentence without ASCII spaces, got "${formatted}" (meta.noSpaces=${meta.noSpaces})`,
+        });
+      }
+    }
+
+    if (chain.checkGermanAgreement || chain.lang === 'de') {
+      for (const issue of checkGermanSentenceAgreement(formatted)) {
+        anomalies.push({
+          type: 'MULTILINGUAL_GERMAN_AGREEMENT',
+          chain: chain.id,
+          tokens: [...built],
+          offendingTile: formatted,
+          contextLabel: chain.lang,
+          ruleTrace: null,
+          boards: [chain.board],
+          categories: [chain.category],
+          message: issue,
+        });
+      }
+    }
+
+    if (chain.translateTo) {
+      const tr = translateTokens(tokenObjs, chain.translateTo);
+      if (tr.hasUntranslated) {
+        anomalies.push({
+          type: 'MULTILINGUAL_TRANSLATION_REGRESSION',
+          chain: chain.id,
+          tokens: [...built],
+          offendingTile: tr.translatedSentence,
+          contextLabel: `${chain.lang}->${chain.translateTo}`,
+          ruleTrace: null,
+          boards: [chain.board],
+          categories: [chain.category],
+          message: `[${chain.lang}→${chain.translateTo}] Unexpected untranslated token(s) in "${tr.translatedSentence}"`,
+        });
+      }
+      if (chain.expectedTranslation && tr.translatedSentence !== chain.expectedTranslation) {
+        anomalies.push({
+          type: 'MULTILINGUAL_TRANSLATION_REGRESSION',
+          chain: chain.id,
+          tokens: [...built],
+          offendingTile: tr.translatedSentence,
+          contextLabel: `${chain.lang}->${chain.translateTo}`,
+          ruleTrace: null,
+          boards: [chain.board],
+          categories: [chain.category],
+          message: `[${chain.lang}→${chain.translateTo}] Expected translation "${chain.expectedTranslation}", got "${tr.translatedSentence}"`,
+        });
+      }
+      for (const forbidden of (chain.forbidInTranslation || [])) {
+        if (tr.translatedSentence.includes(forbidden)) {
+          anomalies.push({
+            type: 'MULTILINGUAL_TRANSLATION_REGRESSION',
+            chain: chain.id,
+            tokens: [...built],
+            offendingTile: forbidden,
+            contextLabel: `${chain.lang}->${chain.translateTo}`,
+            ruleTrace: null,
+            boards: [chain.board],
+            categories: [chain.category],
+            message: `[${chain.lang}→${chain.translateTo}] Forbidden token "${forbidden}" found in "${tr.translatedSentence}"`,
+          });
+        }
+      }
+    }
+  }
+
+  for (const code of supportedCodes) {
+    if (!coveredLangs.has(code) || !familyLangs.has(code) || !clinicalLangs.has(code)) {
+      anomalies.push({
+        type: 'MULTILINGUAL_COVERAGE_GAP',
+        chain: `lang:${code}`,
+        tokens: [],
+        offendingTile: code,
+        contextLabel: code,
+        ruleTrace: null,
+        boards: [],
+        categories: ['multilingual'],
+        message: `Language "${code}" missing required family+clinical chain coverage (covered=${coveredLangs.has(code)}, family=${familyLangs.has(code)}, clinical=${clinicalLangs.has(code)})`,
+      });
+    }
+  }
+
+  return {
+    languagesChecked: supportedCodes.length,
+    coveredLanguages: [...coveredLangs],
+    totalChains: chains.length,
+    anomalies,
+  };
+}
 
 export const ENGLISH_AUDIT_BOARDS = [
   'starters',
@@ -969,9 +1259,44 @@ async function waitForAppReady(cdp, timeoutMs = 10000) {
   throw new Error('Timed out waiting for Momma Voice UI to render tiles');
 }
 
-async function clickBoardTab(cdp, boardId) {
-  const boardLabel = CATEGORY_BOARDS[boardId]?.label;
-  if (!boardLabel) throw new Error(`Unknown board id: ${boardId}`);
+async function setLanguageSelect(cdp, langCode) {
+  const switched = await evalJson(cdp, `(() => {
+    const sel = document.getElementById('language-select');
+    if (!sel) return false;
+    const code = ${JSON.stringify(langCode)};
+    const hasOpt = [...sel.options].some(o => o.value === code);
+    if (!hasOpt) return false;
+    if (sel.value !== code) {
+      sel.value = code;
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    return sel.value === code;
+  })()`);
+  if (!switched) throw new Error(`Could not switch #language-select to "${langCode}"`);
+  await evalJson(cdp, `new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))`);
+}
+
+async function setSpeakLanguageSelect(cdp, speakLangCode) {
+  const switched = await evalJson(cdp, `(() => {
+    const sel = document.getElementById('speak-language-select');
+    if (!sel) return false;
+    const code = ${JSON.stringify(speakLangCode)};
+    const hasOpt = [...sel.options].some(o => o.value === code);
+    if (!hasOpt) return false;
+    if (sel.value !== code) {
+      sel.value = code;
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    return sel.value === code;
+  })()`);
+  if (!switched) throw new Error(`Could not switch #speak-language-select to "${speakLangCode}"`);
+  await evalJson(cdp, `new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))`);
+}
+
+async function clickBoardTab(cdp, boardId, langCode = 'en') {
+  const localizedBoards = getLocalizedBoards(langCode);
+  const boardLabel = localizedBoards[boardId]?.label || getUiStrings(langCode)?.tabs?.[boardId];
+  if (!boardLabel) throw new Error(`Unknown board id "${boardId}" for language "${langCode}"`);
   const clicked = await evalJson(cdp, `(() => {
     const target = ${JSON.stringify(boardLabel.toLowerCase())};
     const tabs = [...document.querySelectorAll('#category-tabs .tab-btn')];
@@ -981,7 +1306,7 @@ async function clickBoardTab(cdp, boardId) {
     btn.click();
     return true;
   })()`);
-  if (!clicked) throw new Error(`Tab button not found for board "${boardId}" (${boardLabel})`);
+  if (!clicked) throw new Error(`Tab button not found for board "${boardId}" (${boardLabel}) in lang "${langCode}"`);
 }
 
 async function clickTileWithPaging(cdp, label) {
@@ -1015,17 +1340,18 @@ async function clickTileWithPaging(cdp, label) {
   return null;
 }
 
-async function clickTileAcrossApp(cdp, label, preferredBoardId, stepIndex) {
+async function clickTileAcrossApp(cdp, label, preferredBoardId, stepIndex, langCode = 'en') {
   if (stepIndex === 0) {
-    await clickBoardTab(cdp, preferredBoardId);
+    await clickBoardTab(cdp, preferredBoardId, langCode);
     const hit = await clickTileWithPaging(cdp, label);
     if (hit) return { ...hit, via: `${preferredBoardId}:${hit.via}` };
 
+    const boards = getLocalizedBoards(langCode);
     for (const boardId of ENGLISH_AUDIT_BOARDS) {
       if (boardId === preferredBoardId) continue;
-      const board = CATEGORY_BOARDS[boardId];
+      const board = boards[boardId];
       if (!board?.items?.some(it => normalizeKey(it.text) === normalizeKey(label))) continue;
-      await clickBoardTab(cdp, boardId);
+      await clickBoardTab(cdp, boardId, langCode);
       const boardHit = await clickTileWithPaging(cdp, label);
       if (boardHit) return { ...boardHit, via: `tab:${boardId}:${boardHit.via}` };
     }
@@ -1046,6 +1372,9 @@ async function inspectCurrentDomState(cdp) {
     const pagination = document.getElementById('pagination-bar');
     const modeBadge = document.getElementById('mode-badge');
     const sentenceContent = document.getElementById('sentence-content');
+    const sentenceTranslation = document.getElementById('sentence-translation');
+    const sentenceTranslationText = document.getElementById('sentence-translation-text');
+    const sentenceUntranslatedNote = document.getElementById('sentence-untranslated-note');
     const activeTabBtn = document.querySelector('#category-tabs .tab-btn.is-active');
     const pageIndicator = document.getElementById('page-indicator');
 
@@ -1128,7 +1457,15 @@ async function inspectCurrentDomState(cdp) {
     const badgeStyle = modeBadge ? getComputedStyle(modeBadge) : null;
     return {
       viewport: { width: innerW, height: innerH },
+      docDir: document.documentElement.dir || '',
+      docLang: document.documentElement.lang || '',
       sentence: (sentenceContent?.textContent || '').trim(),
+      sentenceDir: sentenceContent?.getAttribute('dir') || '',
+      sentenceLang: sentenceContent?.getAttribute('lang') || '',
+      translationHidden: Boolean(!sentenceTranslation || sentenceTranslation.hidden),
+      translationText: (sentenceTranslationText?.textContent || '').trim(),
+      translationDir: sentenceTranslationText?.getAttribute('dir') || '',
+      translationUntranslated: Boolean(sentenceUntranslatedNote && !sentenceUntranslatedNote.hidden),
       modeBadge: (modeBadge?.textContent || '').trim(),
       modeBadgeVisible: Boolean(badgeStyle && badgeStyle.display !== 'none' && badgeStyle.visibility !== 'hidden'),
       activeTab: (activeTabBtn?.textContent || '').trim(),
@@ -1408,6 +1745,7 @@ function generateVisualReportHtml(report) {
       <div class="stat"><div class="stat-label">Visual Chain Runs</div><div class="stat-val ${s.failedRuns === 0 ? 'ok' : 'bad'}">${s.passedRuns} / ${s.totalRuns}</div></div>
       <div class="stat"><div class="stat-label">Total Tile Taps</div><div class="stat-val">${s.totalSteps}</div></div>
       <div class="stat"><div class="stat-label">Overflow / Clip / MidWord</div><div class="stat-val ${(s.overflowFailures + s.clipFailures + s.midWordBreakFailures) === 0 ? 'ok' : 'bad'}">${s.overflowFailures} / ${s.clipFailures} / ${s.midWordBreakFailures}</div></div>
+      <div class="stat"><div class="stat-label">Languages Audited</div><div class="stat-val ok">${s.multilingualLanguages || 1}</div></div>
       <div class="stat"><div class="stat-label">Console / Page Errors</div><div class="stat-val ${(s.consoleErrors + s.pageErrors) === 0 ? 'ok' : 'bad'}">${s.consoleErrors} / ${s.pageErrors}</div></div>
     </section>
 
@@ -1423,6 +1761,8 @@ function generateVisualReportHtml(report) {
       <button type="button" class="filter-btn" data-set-filter="target_adult">Target Adult</button>
       <button type="button" class="filter-btn" data-set-filter="declarative_subj_aux">Declarative Subj+Aux</button>
       <button type="button" class="filter-btn" data-set-filter="object_pronoun">Object Pronoun</button>
+      <button type="button" class="filter-btn" data-set-filter="multilingual_family">12-Lang Family</button>
+      <button type="button" class="filter-btn" data-set-filter="multilingual_clinical">12-Lang Clinical</button>
       <button type="button" class="filter-btn" data-set-filter="fail">Failed Only</button>
       <input type="search" id="chain-search" class="search-input" placeholder="Filter chains by word, board, or badge…" />
     </div>
@@ -1480,6 +1820,7 @@ export async function runVisualAudit({
   auditResult,
   anomalies,
   chains = VISUAL_AUDIT_CHAINS,
+  multilingualChains = MULTILINGUAL_VISUAL_AUDIT_CHAINS,
   viewports = VISUAL_VIEWPORTS,
   writeReport = true,
 } = {}) {
@@ -1521,8 +1862,13 @@ export async function runVisualAudit({
       }
     });
 
-    const chainRecords = chains.map(c => ({
+    const allChains = [
+      ...chains.map(c => ({ ...c, lang: c.lang || 'en' })),
+      ...multilingualChains,
+    ];
+    const chainRecords = allChains.map(c => ({
       id: c.id,
+      lang: c.lang,
       label: c.label,
       category: c.category,
       board: c.board,
@@ -1538,6 +1884,7 @@ export async function runVisualAudit({
     let clipFailures = 0;
     let midWordBreakFailures = 0;
     let assertionFailures = 0;
+    const multilingualLanguagesWalked = new Set();
 
     for (const vp of viewports) {
       await cdp.send('Emulation.setDeviceMetricsOverride', {
@@ -1583,9 +1930,25 @@ export async function runVisualAudit({
         return true;
       })()`);
 
-      for (let ci = 0; ci < chains.length; ci++) {
-        const chain = chains[ci];
+      let currentLang = 'en';
+      for (let ci = 0; ci < allChains.length; ci++) {
+        const chain = allChains[ci];
+        const chainLang = chain.lang || 'en';
+        const isMultilingual = ci >= chains.length;
+        if (isMultilingual) multilingualLanguagesWalked.add(chainLang);
+        const langMeta = getLanguageMeta(chainLang);
+        const langUi = getUiStrings(chainLang);
+        const localizedBoards = getLocalizedBoards(chainLang);
+        const expectedDir = chain.expectDir || langMeta.dir || 'ltr';
         totalRuns += 1;
+
+        if (currentLang !== chainLang) {
+          await setLanguageSelect(cdp, chainLang);
+          currentLang = chainLang;
+        }
+        if (chain.translateTo) {
+          await setSpeakLanguageSelect(cdp, chain.translateTo);
+        }
 
         // Reset sentence via Clear button (clean real UI flow)
         await evalJson(cdp, `(() => {
@@ -1607,12 +1970,12 @@ export async function runVisualAudit({
 
           // If step 0 is an instantSpeak tile with speakText, app records speakText as token
           const boardItem = si === 0
-            ? CATEGORY_BOARDS[chain.board]?.items?.find(it => normalizeKey(it.text) === normalizeKey(stepLabel))
+            ? localizedBoards[chain.board]?.items?.find(it => normalizeKey(it.text) === normalizeKey(stepLabel))
             : null;
-          const clickHit = await clickTileAcrossApp(cdp, stepLabel, chain.board, si);
+          const clickHit = await clickTileAcrossApp(cdp, stepLabel, chain.board, si, chainLang);
           totalSteps += 1;
           if (!clickHit) {
-            stepErrors.push(`Tile "${stepLabel}" not found in ${si === 0 ? 'starter boards' : 'Next Words'} on step ${stepNumber}`);
+            stepErrors.push(`[${chainLang}] Tile "${stepLabel}" not found in ${si === 0 ? 'starter boards' : 'Next Words'} on step ${stepNumber}`);
             runPassed = false;
             assertionFailures += 1;
             stepResults.push({
@@ -1642,47 +2005,101 @@ export async function runVisualAudit({
           await evalJson(cdp, `new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))`);
           const dom = await inspectCurrentDomState(cdp);
 
-          const expectedSentence = formatSentence(builtTokens);
-          const expectedContext = getPredictionContextLabel(builtTokens);
-          const expectedBadge = `After "${expectedContext}"`;
+          const expectedSentence = formatLocalizedSentence(builtTokens, chainLang);
+          const expectedContext = getPredictionContextLabel(builtTokens, { lang: chainLang });
+          const expectedBadge = `${langUi.afterPrefix} "${expectedContext}"`;
 
+          if (dom.docDir !== expectedDir) {
+            stepErrors.push(`[${chainLang}] Document dir mismatch: expected "${expectedDir}", got "${dom.docDir}"`);
+            assertionFailures += 1;
+          }
+          if (dom.sentenceDir !== expectedDir) {
+            stepErrors.push(`[${chainLang}] Sentence dir mismatch: expected "${expectedDir}", got "${dom.sentenceDir}"`);
+            assertionFailures += 1;
+          }
           if (dom.sentence !== expectedSentence) {
-            stepErrors.push(`Sentence mismatch: expected "${expectedSentence}", got "${dom.sentence}"`);
+            stepErrors.push(`[${chainLang}] Sentence mismatch: expected "${expectedSentence}", got "${dom.sentence}"`);
+            assertionFailures += 1;
+          }
+          if (chain.expectNoSpaces && dom.sentence.includes(' ')) {
+            stepErrors.push(`[${chainLang}] noSpaces violation: unexpected space in "${dom.sentence}"`);
             assertionFailures += 1;
           }
           if (dom.modeBadge !== expectedBadge) {
-            stepErrors.push(`Context badge mismatch: expected ${JSON.stringify(expectedBadge)}, got ${JSON.stringify(dom.modeBadge)}`);
+            stepErrors.push(`[${chainLang}] Context badge mismatch: expected ${JSON.stringify(expectedBadge)}, got ${JSON.stringify(dom.modeBadge)}`);
             assertionFailures += 1;
           }
           if (vp.name === 'desktop' && !dom.modeBadgeVisible) {
-            stepErrors.push('Context badge #mode-badge is unexpectedly hidden on desktop');
+            stepErrors.push(`[${chainLang}] Context badge #mode-badge is unexpectedly hidden on desktop`);
             assertionFailures += 1;
           }
           if (dom.overflowX > 0) {
-            stepErrors.push(`Horizontal overflow detected: overflowX=${dom.overflowX}px`);
+            stepErrors.push(`[${chainLang}] Horizontal overflow detected: overflowX=${dom.overflowX}px`);
             overflowFailures += 1;
           }
           if (dom.clippedBottom > 0) {
-            stepErrors.push(`Bottom clipping detected (${dom.clippedBottom}): ${JSON.stringify(dom.clippedDetails)}`);
+            stepErrors.push(`[${chainLang}] Bottom clipping detected (${dom.clippedBottom}): ${JSON.stringify(dom.clippedDetails)}`);
             clipFailures += 1;
           }
           if (dom.midWordBreaks.length > 0) {
-            stepErrors.push(`Mid-word wrap inside tile label: ${JSON.stringify(dom.midWordBreaks)}`);
+            stepErrors.push(`[${chainLang}] Mid-word wrap inside tile label: ${JSON.stringify(dom.midWordBreaks)}`);
             midWordBreakFailures += 1;
           }
           if (dom.emptyLabels > 0) {
-            stepErrors.push(`Empty tile labels rendered: ${dom.emptyLabels}`);
+            stepErrors.push(`[${chainLang}] Empty tile labels rendered: ${dom.emptyLabels}`);
             assertionFailures += 1;
           }
           if (dom.duplicateTiles.length > 0) {
-            stepErrors.push(`Duplicate visible tiles rendered: ${JSON.stringify(dom.duplicateTiles)}`);
+            stepErrors.push(`[${chainLang}] Duplicate visible tiles rendered: ${JSON.stringify(dom.duplicateTiles)}`);
             assertionFailures += 1;
           }
 
-          const leaks = checkDomTileLinguisticLeaks(builtTokens, dom.offeredTiles);
-          if (leaks.length > 0) {
-            stepErrors.push(...leaks);
-            assertionFailures += leaks.length;
+          const requiredNext = chain.expectNextAtStep?.[stepNumber];
+          if (Array.isArray(requiredNext) && requiredNext.length > 0) {
+            const visibleNorms = new Set(dom.offeredTiles.slice(0, 12).map(t => normalizeKey(t.text)));
+            for (const req of requiredNext) {
+              if (!visibleNorms.has(normalizeKey(req))) {
+                stepErrors.push(`[${chainLang}] Expected tile "${req}" on Page 1 of Next Words after ${JSON.stringify(builtTokens)}, got ${JSON.stringify(dom.offeredTiles.slice(0, 12).map(t => t.text))}`);
+                assertionFailures += 1;
+              }
+            }
+          }
+
+          if (chain.checkGermanAgreement || chainLang === 'de') {
+            const deIssues = checkGermanSentenceAgreement(dom.sentence);
+            if (deIssues.length > 0) {
+              stepErrors.push(...deIssues);
+              assertionFailures += deIssues.length;
+            }
+          }
+
+          if (chainLang === 'en') {
+            const leaks = checkDomTileLinguisticLeaks(builtTokens, dom.offeredTiles);
+            if (leaks.length > 0) {
+              stepErrors.push(...leaks);
+              assertionFailures += leaks.length;
+            }
+          }
+
+          if (isFinal && chain.translateTo) {
+            if (dom.translationHidden) {
+              stepErrors.push(`[${chainLang}→${chain.translateTo}] Translation bar #sentence-translation is hidden`);
+              assertionFailures += 1;
+            }
+            if (chain.expectedTranslation && dom.translationText !== chain.expectedTranslation) {
+              stepErrors.push(`[${chainLang}→${chain.translateTo}] Translation mismatch: expected "${chain.expectedTranslation}", got "${dom.translationText}"`);
+              assertionFailures += 1;
+            }
+            if (dom.translationUntranslated) {
+              stepErrors.push(`[${chainLang}→${chain.translateTo}] Untranslated warning shown for "${dom.translationText}"`);
+              assertionFailures += 1;
+            }
+            for (const forbidden of (chain.forbidInTranslation || [])) {
+              if (dom.translationText.includes(forbidden)) {
+                stepErrors.push(`[${chainLang}→${chain.translateTo}] Forbidden token "${forbidden}" found in translation "${dom.translationText}"`);
+                assertionFailures += 1;
+              }
+            }
           }
 
           let screenshotRel = null;
@@ -1719,6 +2136,10 @@ export async function runVisualAudit({
           });
         }
 
+        if (chain.translateTo) {
+          await setSpeakLanguageSelect(cdp, 'same');
+        }
+
         if (runPassed) passedRuns += 1;
         else failedRuns += 1;
 
@@ -1740,6 +2161,8 @@ export async function runVisualAudit({
         totalChains: auditResult.stats.totalChains,
         totalStates: auditResult.stats.totalStates,
         byCategory: auditResult.stats.byCategory,
+        multilingualLanguages: auditResult.multilingual?.languagesChecked || 0,
+        multilingualChains: auditResult.multilingual?.totalChains || 0,
         anomalyCount: anomalies.length,
         anomalies,
       },
@@ -1748,6 +2171,8 @@ export async function runVisualAudit({
         passedRuns,
         failedRuns,
         totalSteps,
+        multilingualLanguages: multilingualLanguagesWalked.size,
+        multilingualChains: multilingualChains.length,
         overflowFailures,
         clipFailures,
         midWordBreakFailures,
@@ -1775,7 +2200,15 @@ export async function runVisualAudit({
 
 export function runAudit({ writeReport = true } = {}) {
   const auditResult = generateAuditChains();
-  const anomalies = auditChainAnomalies(auditResult);
+  const englishAnomalies = auditChainAnomalies(auditResult);
+  const multilingual = auditMultilingualChains();
+  const anomalies = [...englishAnomalies, ...multilingual.anomalies];
+  auditResult.multilingual = {
+    languagesChecked: multilingual.languagesChecked,
+    coveredLanguages: multilingual.coveredLanguages,
+    totalChains: multilingual.totalChains,
+    anomalyCount: multilingual.anomalies.length,
+  };
 
   if (writeReport) {
     fs.mkdirSync(REPORT_DIR, { recursive: true });
@@ -1809,7 +2242,7 @@ async function main() {
   const { auditResult, anomalies, chainsJsonPath } = runAudit({ writeReport: true });
 
   console.log(
-    `Generated ${auditResult.stats.totalChains} chains (${auditResult.stats.totalStates} unique states) from ${auditResult.stats.uniqueStarters} starters across ${auditResult.boards.length} English boards.`,
+    `Generated ${auditResult.stats.totalChains} chains (${auditResult.stats.totalStates} unique states) from ${auditResult.stats.uniqueStarters} starters across ${auditResult.boards.length} English boards + ${auditResult.multilingual.totalChains} multilingual chains across ${auditResult.multilingual.languagesChecked} languages.`,
   );
   console.log(`Wrote ${path.relative(ROOT_DIR, chainsJsonPath)}`);
   console.log(`Category breakdown: ${JSON.stringify(auditResult.stats.byCategory)}`);
@@ -1819,17 +2252,17 @@ async function main() {
     process.exit(1);
   }
 
-  console.log('PASS: 0 anomalies across all boards, declarative pairs, interrogative triples, object-pronoun chains, and target adult chains.');
+  console.log(`PASS: 0 anomalies across all boards, declarative pairs, interrogative triples, object-pronoun chains, target adult chains, and ${auditResult.multilingual.languagesChecked}-language family/clinical chains.`);
   if (noBrowser) return;
 
-  console.log(`Running headless Chromium visual audit (${VISUAL_AUDIT_CHAINS.length} chains × ${VISUAL_VIEWPORTS.length} viewports)...`);
+  console.log(`Running headless Chromium visual audit (${VISUAL_AUDIT_CHAINS.length} English + ${MULTILINGUAL_VISUAL_AUDIT_CHAINS.length} multilingual chains across ${SUPPORTED_LANGUAGES.length} languages × ${VISUAL_VIEWPORTS.length} viewports)...`);
   const report = await runVisualAudit({ auditResult, anomalies, writeReport: true });
   const s = report.summary;
   console.log(`Browser: ${report.browserPath}`);
   console.log(`Wrote ${path.relative(ROOT_DIR, REPORT_JSON_PATH)}`);
   console.log(`Wrote ${path.relative(ROOT_DIR, REPORT_HTML_PATH)}`);
   console.log(
-    `Visual summary: ${s.passedRuns}/${s.totalRuns} runs passed (${s.totalSteps} tile taps) | overflow=${s.overflowFailures} clipped=${s.clipFailures} midWord=${s.midWordBreakFailures} assertions=${s.assertionFailures} consoleErrors=${s.consoleErrors} pageErrors=${s.pageErrors}`,
+    `Visual summary: ${s.passedRuns}/${s.totalRuns} runs passed (${s.totalSteps} tile taps, ${s.multilingualLanguages} languages) | overflow=${s.overflowFailures} clipped=${s.clipFailures} midWord=${s.midWordBreakFailures} assertions=${s.assertionFailures} consoleErrors=${s.consoleErrors} pageErrors=${s.pageErrors}`,
   );
 
   if (s.failedRuns > 0 || s.consoleErrors > 0 || s.pageErrors > 0) {
@@ -1848,7 +2281,7 @@ async function main() {
     }
     process.exit(1);
   }
-  console.log('PASS: All visual browser chain checks passed on desktop (1104×840) and mobile (390×690).');
+  console.log('PASS: All visual browser chain checks passed across all 12 languages on desktop (1104×840) and mobile (390×690).');
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
