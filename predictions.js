@@ -5328,11 +5328,16 @@ export function getLocalizedPredictions(tokens, options = {}) {
     return boards.starters.items.slice(0, limit);
   }
 
+  const meta = getLanguageMeta(langCode);
+  const noSpaces = Boolean(meta.noSpaces);
   const words = cleanTokens.join(' ').split(/\s+/).filter(Boolean);
   const lastWord = words.length > 0 ? normalizeKey(words[words.length - 1]) : '';
+  const suffixSource = noSpaces ? cleanTokens : words;
+  const suffixJoiner = noSpaces ? '' : ' ';
   const suffixKeys = [];
-  for (let n = Math.min(5, words.length); n >= 1; n--) {
-    suffixKeys.push(normalizeKey(words.slice(-n).join(' ')));
+  for (let n = Math.min(5, suffixSource.length); n >= 1; n--) {
+    const key = normalizeKey(suffixSource.slice(-n).join(suffixJoiner));
+    if (key && !suffixKeys.includes(key)) suffixKeys.push(key);
   }
   const lastTileKey = normalizeKey(cleanTokens[cleanTokens.length - 1]);
   if (!suffixKeys.includes(lastTileKey)) suffixKeys.unshift(lastTileKey);

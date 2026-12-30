@@ -1008,6 +1008,77 @@ describe('World Languages (12) & Per-Device Custom Words', () => {
       targetLangCode: 'zh',
     });
   });
+
+  it('joins multi-token CJK suffixes without spaces for meta.noSpaces languages (zh, ja)', () => {
+    // Chinese: ['怎么', '样'] matches pack.rules['怎么样'] rather than '怎么 样'
+    const zhHowAre = getLocalizedPredictions(['怎么', '样'], { lang: 'zh' });
+    assert.equal(zhHowAre.length, 24);
+    assert.ok(
+      zhHowAre.slice(0, 12).every(p => p.source === 'rule'),
+      `Expected top 12 after ['怎么', '样'] to be rule-backed, got ${JSON.stringify(zhHowAre.slice(0, 12))}`,
+    );
+    const zhHowAreTexts = zhHowAre.slice(0, 12).map(p => p.text);
+    for (const expected of ['你的', '爸爸', '妈妈', '家人']) {
+      assert.ok(zhHowAreTexts.includes(expected), `Expected '${expected}' in ${JSON.stringify(zhHowAreTexts)}`);
+    }
+    assert.ok(!zhHowAreTexts.includes('样'), 'Should not repeat last token 样');
+    assert.equal(formatLocalizedSentence(['怎么', '样', '你的'], 'zh'), '怎么样你的');
+
+    // Longer no-space rule keys take precedence over shorter trailing keys
+    const zhINeed = getLocalizedPredictions(['我', '需要'], { lang: 'zh' });
+    assert.equal(zhINeed[0].text, '去洗手间');
+    assert.equal(zhINeed[0].source, 'rule');
+    const zhRestroom = getLocalizedPredictions(['我', '需要', '去洗手间'], { lang: 'zh' });
+    assert.ok(zhRestroom.slice(0, 12).every(p => p.source === 'rule'));
+    assert.equal(zhRestroom[0].text, '现在');
+    assert.ok(zhRestroom.slice(0, 12).some(p => p.text === '请扶我起来'));
+
+    // Preserve customRules, learnedTransitions, person-trigger matching, and duplicate filtering
+    const zhWithCustomAndLearned = getLocalizedPredictions(['怎么', '样'], {
+      lang: 'zh',
+      customRules: { 怎么样: ['我的朋友', '样'], '怎么 样': ['不应匹配'] },
+      learnedTransitions: { 怎么样: { 谢谢: 2 } },
+    });
+    assert.equal(zhWithCustomAndLearned[0].text, '我的朋友');
+    assert.equal(zhWithCustomAndLearned[0].source, 'custom');
+    assert.ok(!zhWithCustomAndLearned.some(p => p.text === '不应匹配'));
+    assert.ok(!zhWithCustomAndLearned.some(p => p.text === '样'));
+    const learnedIdx = zhWithCustomAndLearned.findIndex(p => p.text === '谢谢' && p.source === 'learned');
+    assert.equal(learnedIdx, 1, 'Expected learned transition from no-space key 怎么样 immediately after custom rule');
+
+    const zhPersonTrigger = getLocalizedPredictions(['打', '电话'], {
+      lang: 'zh',
+      peopleList: ['Pops'],
+    });
+    assert.ok(
+      zhPersonTrigger.some(p => p.text === 'Pops' && p.source === 'people'),
+      `Expected no-space person trigger '打电话' to surface Pops, got ${JSON.stringify(zhPersonTrigger.slice(0, 6))}`,
+    );
+
+    // Japanese: multi-token no-space rule matching (both fallback-avoidance and precedence)
+    const jaHow = getLocalizedPredictions(['調子', 'はどう'], { lang: 'ja' });
+    assert.equal(jaHow.length, 24);
+    assert.ok(
+      jaHow.slice(0, 12).every(p => p.source === 'rule'),
+      `Expected top 12 after ['調子', 'はどう'] to be rule-backed, got ${JSON.stringify(jaHow.slice(0, 12))}`,
+    );
+    const jaHowTexts = jaHow.slice(0, 12).map(p => p.text);
+    for (const expected of ['お父さん', 'お母さん', 'ご家族']) {
+      assert.ok(jaHowTexts.includes(expected), `Expected '${expected}' in ${JSON.stringify(jaHowTexts)}`);
+    }
+    assert.equal(formatLocalizedSentence(['調子', 'はどう', 'お父さん'], 'ja'), '調子はどうお父さん');
+
+    const jaGenki = getLocalizedPredictions(['お元気', 'ですか'], { lang: 'ja' });
+    assert.ok(
+      jaGenki.slice(0, 12).every(p => p.source === 'rule'),
+      `Expected top 12 after ['お元気', 'ですか'] to be rule-backed, got ${JSON.stringify(jaGenki.slice(0, 12))}`,
+    );
+    const jaGenkiTexts = jaGenki.slice(0, 12).map(p => p.text);
+    for (const expected of ['あなた', 'お子さん', 'ご両親', 'ご家族']) {
+      assert.ok(jaGenkiTexts.includes(expected), `Expected '${expected}' in ${JSON.stringify(jaGenkiTexts)}`);
+    }
+    assert.ok(!jaGenkiTexts.includes('ですか'), 'Should not repeat last token ですか');
+  });
 });
 
 describe('Editable Per-Device peopleList & 12-Language Propagation', () => {
