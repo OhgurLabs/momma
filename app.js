@@ -1635,6 +1635,9 @@ function renderTiles() {
   if (isSearching && elBtnBackTopics) {
     elBtnBackTopics.hidden = true;
   }
+  elGrid.dataset.view = isTopicsHub
+    ? 'topics-hub'
+    : (TOPIC_BOARD_IDS.includes(activeTab) ? `topic:${activeTab}` : (activeTab === 'next' ? 'next' : 'words'));
 
   if (isTopicsHub) {
     if (typeof selectedPreviewItem !== 'undefined') selectedPreviewItem = null;

@@ -162,23 +162,29 @@ html, body {
   gap: 10px;
   flex: 0 0 auto;
   min-height: 52px;
+  min-width: 0;
 }
 
 .brand-group {
   display: flex;
   align-items: center;
   gap: 10px;
+  flex: 1 1 auto;
   min-width: 0;
+  overflow: hidden;
 }
 
 .app-title {
   margin: 0;
+  min-width: 0;
   font-size: 26px;
   font-weight: 800;
   letter-spacing: 0.08em;
   line-height: 1;
   color: var(--text);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .mode-badge {
@@ -246,6 +252,7 @@ html, body {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex: 0 0 auto;
 }
 
 .icon-btn {
@@ -820,13 +827,15 @@ body.theme-night .topic-card-icon {
 }
 
 .topic-card-title {
-  font-size: clamp(21px, 2.5vw, 29px);
+  font-size: clamp(16px, 1.8vw, 24px);
   font-weight: 800;
   line-height: 1.15;
   letter-spacing: -0.015em;
   max-width: 100%;
+  min-width: 0;
   word-break: keep-all;
-  overflow-wrap: break-word;
+  overflow-wrap: normal;
+  hyphens: none;
 }
 
 .topic-card-meta {
@@ -1756,11 +1765,14 @@ body.theme-night .topic-card-icon {
 .toast {
   position: fixed;
   bottom: 84px;
-  left: 50%;
-  transform: translateX(-50%);
+  left: 12px;
+  right: 12px;
+  width: auto;
   max-width: calc(100vw - 24px);
+  transform: none;
+  margin: 0;
   padding: 12px 20px;
-  border-radius: 999px;
+  border-radius: 18px;
   background: var(--bg);
   color: var(--text);
   border: 2px solid var(--focus);
@@ -1771,6 +1783,9 @@ body.theme-night .topic-card-icon {
   z-index: 200;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
   cursor: pointer;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  box-sizing: border-box;
 }
 
 /* ── Phone Portrait (390x844 etc.) — 2 GIANT COLUMNS! ─── */
@@ -2253,8 +2268,9 @@ body.theme-night .topic-card-icon {
   }
 
   .topic-card-title {
-    font-size: clamp(16px, 4.2vw, 19px);
-    line-height: 1.1;
+    font-size: clamp(13px, 3.3vw, 16px);
+    line-height: 1.12;
+    overflow-wrap: normal;
   }
 
   .topic-card-count {
@@ -2846,10 +2862,32 @@ body.theme-night .word-tile.is-selected {
 }
 
 /* ── Ergonomic Non-Squish Overrides for Search & Preview (v1.1.3) ── */
+.nav-strip {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* width:100% back/edit buttons cannot wrap under nowrap, so keep them compact
+   on wide screens and let the tab scroller absorb the remaining width.
+   Phones keep the wrapped full-width row from the short-viewport layout. */
 @media (min-width: 721px) {
   .nav-strip {
     flex-wrap: nowrap;
   }
+
+  #btn-quick-edit-people,
+  #btn-back-topics {
+    width: auto;
+    flex: 0 0 auto;
+    max-width: 58%;
+    overflow: hidden;
+  }
+}
+
+#lbl-quick-edit-people,
+#lbl-back-topics {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 body.is-searching .tile-grid:not(.is-topics-hub),
