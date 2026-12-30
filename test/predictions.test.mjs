@@ -675,6 +675,8 @@ describe('Momma Voice Large-Button Predictive Engine', () => {
 import {
   SUPPORTED_LANGUAGES,
   LANGUAGE_PACKS,
+  PAIN_LOCATION_CONCEPTS,
+  REQUIRED_CONCEPT_IDS,
   getLanguageMeta,
   getUiStrings,
   getLocalizedBoards,
@@ -971,5 +973,121 @@ describe('Editable Per-Device peopleList & 10-Language Propagation', () => {
     assert.equal(formatLocalizedSentence(['اتصل بـ', 'pops'], 'ar', { peopleList }), 'اتصل بـ Pops');
     assert.equal(formatLocalizedSentence(['llamar', 'aunt bea'], 'es', { peopleList }), 'Llamar Aunt Bea');
     assert.equal(formatLocalizedSentence(['打电话', 'Pops'], 'zh', { peopleList }), '打电话Pops');
+  });
+});
+
+describe('Canonical Concept-ID Parity Across All 10 Languages', () => {
+  const BOARD_ORDER = ['urgent', 'tv', 'replies', 'statements', 'questions', 'starters', 'people'];
+
+  function buildConceptMap(langCode) {
+    const boards = getLocalizedBoards(langCode);
+    const map = new Map();
+    for (const bid of BOARD_ORDER) {
+      for (const item of boards[bid].items) {
+        if (item.conceptId && !map.has(item.conceptId)) {
+          map.set(item.conceptId, {
+            text: item.text,
+            speakText: item.speakText || item.text,
+            board: bid,
+          });
+        }
+      }
+    }
+    for (const [cid, table] of Object.entries(PAIN_LOCATION_CONCEPTS)) {
+      map.set(cid, { text: table[langCode], speakText: table[langCode], board: 'pain' });
+    }
+    return map;
+  }
+
+  it('assigns non-empty conceptId to every tile on starters, statements, questions, urgent, tv, replies, and Nurse/Doctor in all 10 languages', () => {
+    for (const { code } of SUPPORTED_LANGUAGES) {
+      const boards = getLocalizedBoards(code);
+      for (const bid of ['starters', 'statements', 'questions', 'urgent', 'tv', 'replies']) {
+        for (const item of boards[bid].items) {
+          assert.ok(
+            typeof item.conceptId === 'string' && item.conceptId.trim().length > 0,
+            `Missing conceptId on ${code}.${bid}: "${item.text}"`,
+          );
+        }
+      }
+      const peopleConceptIds = boards.people.items.map(i => i.conceptId).filter(Boolean);
+      assert.ok(peopleConceptIds.includes('people.nurse'), `Missing people.nurse in ${code}`);
+      assert.ok(peopleConceptIds.includes('people.doctor'), `Missing people.doctor in ${code}`);
+    }
+  });
+
+  it('guarantees unique, non-empty native text for every required conceptId across all 10 languages', () => {
+    assert.ok(REQUIRED_CONCEPT_IDS.length >= 79);
+    assert.equal(new Set(REQUIRED_CONCEPT_IDS).size, REQUIRED_CONCEPT_IDS.length, 'REQUIRED_CONCEPT_IDS must have no duplicates');
+    assert.equal(Object.keys(PAIN_LOCATION_CONCEPTS).length, 12);
+
+    for (const { code } of SUPPORTED_LANGUAGES) {
+      const map = buildConceptMap(code);
+      const seenBoardTexts = new Map();
+      const seenPainTexts = new Map();
+
+      for (const cid of REQUIRED_CONCEPT_IDS) {
+        const entry = map.get(cid);
+        assert.ok(entry, `Missing required conceptId "${cid}" in ${code}`);
+        const text = String(entry.text || '').trim();
+        const speakText = String(entry.speakText || '').trim();
+        assert.ok(text.length > 0, `Empty text for ${code}:${cid}`);
+        assert.ok(speakText.length > 0, `Empty speakText for ${code}:${cid}`);
+
+        const isPain = cid.startsWith('pain.');
+        const keyVal = (cid.startsWith('urgent.') ? speakText : text).toLowerCase();
+        const targetSeen = isPain ? seenPainTexts : seenBoardTexts;
+        assert.ok(
+          !targetSeen.has(keyVal),
+          `Duplicate native text "${keyVal}" in ${code} for ${targetSeen.get(keyVal)} and ${cid}`,
+        );
+        targetSeen.set(keyVal, cid);
+      }
+    }
+  });
+
+  it('aligns conceptIds semantically rather than positionally across reordered boards (zh, hi, ar, ja, ko)', () => {
+    const maps = Object.fromEntries(SUPPORTED_LANGUAGES.map(({ code }) => [code, buildConceptMap(code)]));
+
+    // zh starters has '请' (reply.please) at index 8 and '谢谢' (reply.thank_you) at index 23
+    assert.equal(maps.zh.get('reply.please').text, '请');
+    assert.equal(maps.zh.get('reply.thank_you').text, '谢谢');
+    assert.equal(maps.zh.get('q.who').text, '谁');
+    assert.equal(maps.zh.get('q.where').text, '哪里');
+
+    // hi questions reorders when_is / where_is / how_long / how_much / what_time / did_doctor / have_you
+    assert.equal(maps.hi.get('q.when_is').text, 'कब है');
+    assert.equal(maps.hi.get('q.where_is').text, 'कहाँ है');
+    assert.equal(maps.hi.get('q.how_long').text, 'कितना समय');
+    assert.equal(maps.hi.get('q.how_much').text, 'कितना');
+    assert.equal(maps.hi.get('q.what_time').text, 'क्या समय');
+    assert.equal(maps.hi.get('q.did_doctor').text, 'डॉक्टर ने');
+    assert.equal(maps.hi.get('q.have_you').text, 'क्या आपने');
+    assert.equal(maps.hi.get('core.i').text, 'मैं');
+    assert.equal(maps.hi.get('reply.okay').text, 'मैं ठीक हूँ');
+
+    // ar statements places 'أشعر' (core.i_feel) at index 1 and 'أنا بخير' (reply.okay) at index 5
+    assert.equal(maps.ar.get('core.i_feel').text, 'أشعر');
+    assert.equal(maps.ar.get('reply.okay').text, 'أنا بخير');
+    assert.equal(maps.ar.get('reply.say_again').text, 'أعد الكلام');
+    assert.equal(maps.ar.get('reply.understand').text, 'أفهم');
+    assert.equal(maps.ar.get('reply.not_now').text, 'ليس الآن');
+
+    // ja / ko semantic mappings on reordered starters and replies
+    assert.equal(maps.ja.get('q.when').text, 'いつ');
+    assert.equal(maps.ja.get('q.what').text, '何');
+    assert.equal(maps.ja.get('q.where').text, 'どこ');
+    assert.equal(maps.ja.get('reply.love_you').text, '愛してる');
+    assert.equal(maps.ja.get('reply.okay').text, '大丈夫です');
+    assert.equal(maps.ko.get('reply.say_again').text, '다시 말해줘요');
+    assert.equal(maps.ko.get('reply.understand').text, '알겠어요');
+    assert.equal(maps.ko.get('reply.not_now').text, '지금은 안돼요');
+
+    // Pain location concepts across key languages
+    assert.equal(PAIN_LOCATION_CONCEPTS['pain.head'].es, 'en la cabeza');
+    assert.equal(PAIN_LOCATION_CONCEPTS['pain.chest'].zh, '胸口疼');
+    assert.equal(PAIN_LOCATION_CONCEPTS['pain.stomach'].ar, 'في المعدة');
+    assert.equal(PAIN_LOCATION_CONCEPTS['pain.better'].ja, '良くなりました');
+    assert.equal(PAIN_LOCATION_CONCEPTS['pain.bad'].ko, '아주 아파요');
   });
 });
