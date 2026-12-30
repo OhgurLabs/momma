@@ -214,6 +214,7 @@ const INCOMPLETE_CLAUSE_TAIL = new Set([
   'and', 'but', 'or', 'if', 'because',
   'going', 'supposed', 'trying', 'want', 'need', 'feel',
   'tell', 'ask', 'check', 'give', 'bring', 'hand', 'show',
+  'adjust', 'get', 'see',
 ]);
 
 const DO_MODAL_OR_HAVE_AUX = new Set([
@@ -1007,19 +1008,22 @@ async function clickTileAcrossApp(cdp, label, preferredBoardId, stepIndex) {
     await clickBoardTab(cdp, preferredBoardId);
     const hit = await clickTileWithPaging(cdp, label);
     if (hit) return { ...hit, via: `${preferredBoardId}:${hit.via}` };
-  } else {
-    const hit = await clickTileWithPaging(cdp, label);
-    if (hit) return { ...hit, via: `next:${hit.via}` };
+
+    for (const boardId of ENGLISH_AUDIT_BOARDS) {
+      if (boardId === preferredBoardId) continue;
+      const board = CATEGORY_BOARDS[boardId];
+      if (!board?.items?.some(it => normalizeKey(it.text) === normalizeKey(label))) continue;
+      await clickBoardTab(cdp, boardId);
+      const boardHit = await clickTileWithPaging(cdp, label);
+      if (boardHit) return { ...boardHit, via: `tab:${boardId}:${boardHit.via}` };
+    }
+    return null;
   }
 
-  // Fallback: real tab switch across English boards (e.g. I -> want -> to -> tell -> you)
-  for (const boardId of ENGLISH_AUDIT_BOARDS) {
-    const board = CATEGORY_BOARDS[boardId];
-    if (!board?.items?.some(it => normalizeKey(it.text) === normalizeKey(label))) continue;
-    await clickBoardTab(cdp, boardId);
-    const hit = await clickTileWithPaging(cdp, label);
-    if (hit) return { ...hit, via: `tab:${boardId}:${hit.via}` };
-  }
+  // For predictive follow-up taps (stepIndex > 0), strictly stay inside Next Words
+  // so missing predictions fail loudly instead of silently switching to a starter board.
+  const hit = await clickTileWithPaging(cdp, label);
+  if (hit) return { ...hit, via: `next:${hit.via}` };
   return null;
 }
 
@@ -1596,7 +1600,7 @@ export async function runVisualAudit({
           const clickHit = await clickTileAcrossApp(cdp, stepLabel, chain.board, si);
           totalSteps += 1;
           if (!clickHit) {
-            stepErrors.push(`Tile "${stepLabel}" not found in DOM on step ${stepNumber}`);
+            stepErrors.push(`Tile "${stepLabel}" not found in ${si === 0 ? 'starter boards' : 'Next Words'} on step ${stepNumber}`);
             runPassed = false;
             assertionFailures += 1;
             stepResults.push({
