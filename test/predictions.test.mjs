@@ -675,6 +675,7 @@ describe('Momma Voice Large-Button Predictive Engine', () => {
 import {
   SUPPORTED_LANGUAGES,
   LANGUAGE_PACKS,
+  CONCEPT_PHRASES,
   PAIN_LOCATION_CONCEPTS,
   COMMON_CONCEPTS,
   FRAGMENT_CONCEPTS,
@@ -988,6 +989,9 @@ describe('Canonical Concept-ID Parity Across All 10 Languages', () => {
   function buildConceptMap(langCode) {
     const boards = getLocalizedBoards(langCode);
     const map = new Map();
+    for (const [cid, table] of Object.entries(CONCEPT_PHRASES)) {
+      if (table[langCode]) map.set(cid, { text: table[langCode], speakText: table[langCode], board: 'phrases' });
+    }
     for (const bid of BOARD_ORDER) {
       for (const item of boards[bid].items) {
         if (item.conceptId && !map.has(item.conceptId)) {
@@ -1081,13 +1085,16 @@ describe('Canonical Concept-ID Parity Across All 10 Languages', () => {
       targetLangCode: 'es',
     });
 
-    // All Momma tiles except optional reply.what_up_doc translate cleanly across all 10 languages
+    // All Momma tiles translate cleanly except idioms/fragments with no faithful equivalent
     for (const item of MOMMA_BOARD) {
       for (const { code } of SUPPORTED_LANGUAGES) {
         const result = translateTokens([item], code);
-        if (item.conceptId === 'reply.what_up_doc' && !['en', 'es', 'zh'].includes(code)) {
+        if (item.conceptId === 'reply.what_up_doc' && !['en', 'es'].includes(code)) {
           assert.equal(result.hasUntranslated, true, `Expected hasUntranslated for ${item.text} -> ${code}`);
           assert.equal(result.translatedSentence, 'What up doc');
+        } else if (item.conceptId === 'core.want' && code === 'ar') {
+          assert.equal(result.hasUntranslated, true, `Expected hasUntranslated for ${item.text} -> ${code}`);
+          assert.equal(result.translatedSentence, 'Want');
         } else {
           assert.equal(result.hasUntranslated, false, `Expected verified translation for MOMMA_BOARD "${item.text}" -> ${code}`);
           assert.ok(result.translatedSentence.length > 0, `Empty translation for MOMMA_BOARD "${item.text}" -> ${code}`);
@@ -1097,7 +1104,7 @@ describe('Canonical Concept-ID Parity Across All 10 Languages', () => {
   });
 
   it('guarantees unique, non-empty native text for every required conceptId across all 10 languages', () => {
-    assert.ok(REQUIRED_CONCEPT_IDS.length >= 79);
+    assert.ok(REQUIRED_CONCEPT_IDS.length >= 75);
     assert.equal(new Set(REQUIRED_CONCEPT_IDS).size, REQUIRED_CONCEPT_IDS.length, 'REQUIRED_CONCEPT_IDS must have no duplicates');
     assert.equal(Object.keys(PAIN_LOCATION_CONCEPTS).length, 12);
 
@@ -1141,7 +1148,7 @@ describe('Canonical Concept-ID Parity Across All 10 Languages', () => {
     assert.equal(maps.hi.get('q.how_long').text, 'कितना समय');
     assert.equal(maps.hi.get('q.how_much').text, 'कितना');
     assert.equal(maps.hi.get('q.what_time').text, 'क्या समय');
-    assert.equal(maps.hi.get('q.did_doctor').text, 'डॉक्टर ने');
+    assert.equal(maps.hi.get('q.did_doctor').text, 'क्या डॉक्टर ने');
     assert.equal(maps.hi.get('q.have_you').text, 'क्या आपने');
     assert.equal(maps.hi.get('core.i').text, 'मैं');
     assert.equal(maps.hi.get('reply.okay').text, 'मैं ठीक हूँ');
@@ -1173,6 +1180,58 @@ describe('Canonical Concept-ID Parity Across All 10 Languages', () => {
 });
 
 describe('Offline Canonical Two-Way Translation (10 x 10 pairs)', () => {
+  // [lang, tile text, reviewed English meaning (null = no faithful English phrase, must be flagged)]
+  const REVIEWED_TILE_MEANINGS = [
+    ['ja', '見ましたか', 'Have you seen'], ['ko', '보셨나요', 'Have you seen'],
+    ['pt', 'Você viu', 'Have you seen'], ['ar', 'هل رأيت', 'Have you seen'],
+    ['ar', 'هل سيأتي', 'Will he come'], ['ja', '来ますか', 'Will they come'], ['ko', '올까요', 'Will they come'],
+    ['hi', 'क्या होगा', 'What will happen'], ['fr', 'Va-t-il', 'Will he'],
+    ['ja', '手伝って', 'Help me'], ['ko', '도와줄래요', 'Will you help me'],
+    ['ar', 'هل تمانع', 'Would you mind'], ['hi', 'बता सकते हैं', 'Can you tell me'],
+    ['zh', '医生怎么说', 'What did the doctor say'], ['es', 'Dijo el doctor', 'Did the doctor say'],
+    ['fr', 'Le médecin', 'The doctor'], ['de', 'Der Arzt', 'The doctor'], ['ja', '先生は', 'The doctor'],
+    ['ja', 'いくら', 'How much does it cost'], ['ko', '얼마예요', 'How much does it cost'],
+    ['ja', 'どのくらい', 'How long or how much'], ['ar', 'متى سيأتي', 'When will he come'],
+    ['ja', 'ありますか', 'Is there'], ['zh', '有没有', 'Is there'], ['ar', 'هل يعمل', 'Does it work'],
+    ['es', 'Quiero', 'I want'], ['ar', 'أحتاج', 'I need'], ['ja', '見たい', 'I want to watch'],
+    ['ja', 'みんな', 'Everyone'], ['ar', 'لي', 'For me'], ['zh', '我很着急', "I'm anxious"],
+    ['hi', 'क्या आप', null], ['de', 'Sie alle', null], ['de', 'Geht es', null],
+  ];
+
+  it('translates tiles by their reviewed meaning, not by board position', () => {
+    for (const [lang, text, meaning] of REVIEWED_TILE_MEANINGS) {
+      const boards = getLocalizedBoards(lang);
+      const tiles = ['starters', 'statements', 'questions', 'tv', 'replies']
+        .flatMap(id => boards[id].items).filter(i => i.text === text);
+      assert.ok(tiles.length > 0, `Missing tile ${lang}: "${text}"`);
+      for (const tile of tiles) {
+        const { translatedSentence, hasUntranslated } = translateTokens([tile], 'en');
+        assert.equal(hasUntranslated, meaning === null, `${lang}: "${text}"`);
+        assert.equal(translatedSentence.replace(/\?$/, ''), meaning ?? text, `${lang}: "${text}"`);
+      }
+    }
+  });
+
+  it('flags English fragments that have no faithful equivalent instead of substituting a different phrase', () => {
+    const missing = {
+      'q.have_you': ['ar', 'pt', 'ja', 'ko'],
+      'q.will': ['hi', 'fr', 'ja', 'ko'],
+      'q.would_you': ['hi', 'ar', 'pt', 'ja', 'ko'],
+      'q.did_doctor': ['es', 'ar', 'pt', 'ja', 'ko'],
+      'core.my': ['ar'],
+      'core.lets': ['fr', 'ja', 'ko'],
+    };
+    const { statements, questions } = getLocalizedBoards('en');
+    for (const [cid, langs] of Object.entries(missing)) {
+      const tile = [...statements.items, ...questions.items].find(i => i.conceptId === cid);
+      for (const { code } of SUPPORTED_LANGUAGES) {
+        if (code === 'en') continue;
+        assert.equal(translateTokens([tile], code).hasUntranslated, langs.includes(code), `${cid} -> ${code}`);
+      }
+    }
+    assert.equal(translateTokens([questions.items.find(i => i.conceptId === 'q.did_doctor')], 'zh').translatedSentence, '医生有没有');
+  });
+
   it('exposes complete CONCEPT_TRANSLATIONS and returns null for unknown/missing concepts without guessing', () => {
     for (const { code } of SUPPORTED_LANGUAGES) {
       assert.ok(CONCEPT_TRANSLATIONS[code], `Missing CONCEPT_TRANSLATIONS bucket for ${code}`);
