@@ -1619,9 +1619,11 @@ export const LANGUAGE_PACKS = {
       'wie geht es': ['dir', 'Ihnen', 'deinem Vater', 'deiner Mutter', 'deiner Familie', 'deinem Tag', 'deinem Rücken', 'Dad', 'Mom', 'allen', 'heute', 'euch'],
       'wie geht es euch': ['heute', 'allen', 'Kindern', 'Eltern', 'zu Hause', 'diese Woche', 'gut', 'schon besser', 'jetzt', 'am Morgen', 'danke', 'zusammen'],
       'sind': ['meine', 'deine', 'unsere', 'sie', 'wir', 'alle', 'die Kinder', 'fertig', 'hier', 'da', 'in Ordnung', 'unterwegs'],
-      'sind meine': ['Brille', 'Schuhe', 'Sachen', 'Kleider', 'Tabletten', 'Ergebnisse', 'Kinder', 'Familie', 'Schlüssel', 'Socken', 'Bücher', 'hier'],
-      'ist': ['dein', 'mein', 'es', 'er', 'sie', 'der Arzt', 'die Pflegekraft', 'das', 'alles gut', 'fertig', 'kalt', 'warm'],
-      'ist dein': ['Vater', 'Mutter', 'Familie', 'Tag', 'Arbeit', 'Rücken', 'Bruder', 'Schwester', 'Sohn', 'Tochter', 'Handy', 'okay'],
+      'sind meine': ['Schuhe', 'Sachen', 'Kleider', 'Tabletten', 'Ergebnisse', 'Kinder', 'Eltern', 'Freunde', 'Schlüssel', 'Socken', 'Bücher', 'hier'],
+      'ist': ['dein', 'deine', 'mein', 'meine', 'es', 'er', 'sie', 'der Arzt', 'die Pflegekraft', 'das', 'alles gut', 'fertig', 'kalt', 'warm'],
+      'ist meine': ['Brille', 'Familie', 'Mutter', 'Schwester', 'Tochter', 'Decke', 'Medizin', 'Fernbedienung', 'Pflegekraft', 'Tasche', 'Jacke', 'Uhr'],
+      'ist dein': ['Vater', 'Tag', 'Rücken', 'Bruder', 'Sohn', 'Handy', 'Mann', 'Freund', 'Arzt', 'Kopf', 'Zimmer', 'Essen'],
+      'ist deine': ['Mutter', 'Familie', 'Arbeit', 'Schwester', 'Tochter', 'Frau', 'Oma', 'Freundin', 'Gesundheit', 'Woche', 'Brille', 'Pflegekraft'],
       'sie alle': ['sind hier', 'kommen', 'haben angerufen', 'warten', 'sind okay', 'sind weg', 'wissen es', 'helfen', 'sind spät', 'zu Hause', 'heute', 'morgen'],
       'machst du': ['das', 'heute', 'jetzt', 'etwas', 'morgen', 'hier', 'zu Hause', 'mit', 'Pause', 'weiter', 'fertig', 'bitte'],
       'würde': ['gerne', 'das gehen', 'jemand', 'es helfen', 'der Arzt', 'die Pflegekraft', 'heute', 'morgen', 'kommen', 'bleiben', 'warten', 'klappen'],
@@ -1639,7 +1641,8 @@ export const LANGUAGE_PACKS = {
       'bring': ['mir', 'Wasser', 'Eis', 'eine Decke', 'ein Kissen', 'mein Handy', 'meine Brille', 'Essen', 'Medikamente', 'ein Handtuch', 'bitte', 'jetzt'],
       'hilfe': ['beim Aufsetzen', 'beim Aufstehen', 'beim Hinlegen', 'mit dem Kissen', 'Wasser holen', 'Pflegekraft rufen', 'anrufen', 'bitte', 'jetzt', 'beim Gehen', 'sofort', 'danke'],
       'tut mir leid': ['sehr', 'zu stören', 'für die Verspätung', 'nicht gehört', 'nicht verstanden', 'ich bin müde', 'wirklich', 'entschuldigung', 'nochmal bitte', 'kein Problem', 'bitte', 'danke'],
-      'dein': ['Vater', 'Mutter', 'Familie', 'Tag', 'Woche', 'Arbeit', 'Rücken', 'Gesundheit', 'Bruder', 'Schwester', 'Sohn', 'Tochter'],
+      'dein': ['Vater', 'Tag', 'Rücken', 'Bruder', 'Sohn', 'Handy', 'Mann', 'Freund', 'Arzt', 'Kopf', 'Zimmer', 'Essen'],
+      'deine': ['Mutter', 'Familie', 'Woche', 'Arbeit', 'Gesundheit', 'Schwester', 'Tochter', 'Frau', 'Oma', 'Freundin', 'Brille', 'Pflegekraft'],
       'unser': ['Arzt', 'Pflegekraft', 'Familie', 'Zuhause', 'Zimmer', 'Zeit', 'Plan', 'Essen', 'Spiel', 'Tag', 'Abend', 'Team'],
       'gehen': ['auf Toilette', 'nach Hause', 'schlafen', 'ins Bett', 'langsam', 'jetzt', 'später', 'mit dir', 'raus', 'essen', 'morgen', 'zur Therapie'],
       'bezahlen': ['die Rechnung', 'den Arzt', 'die Medizin', 'das Haus', 'den Strom', 'jetzt', 'später', 'morgen', 'mit Karte', 'alles', 'bitte', 'das'],
@@ -2734,6 +2737,7 @@ export const COMMON_CONCEPTS = {
 
 // Canonical fragment concept table for multi-tap sentence building (never whole urgent phrases)
 export const FRAGMENT_CONCEPTS = {
+  'core.have':        { en: 'have',           es: 'tengo',      zh: '有',      hi: 'पास है',   ar: 'لدي',       fr: 'ai',            pt: 'tenho',      de: 'habe',           ja: 'あります',   ko: '있어요',   hmn: 'muaj',      hy: 'ունեմ' },
   'noun.water':       { en: 'water',          es: 'agua',       zh: '水',      hi: 'पानी',      ar: 'ماء',       fr: 'eau',           pt: 'água',       de: 'Wasser',         ja: 'お水',       ko: '물',       hmn: 'dej',       hy: 'ջուր' },
   'noun.restroom':    { en: 'restroom',       es: 'baño',       zh: '洗手间',  hi: 'बाथरूम',   ar: 'الحمّام',   fr: 'toilettes',     pt: 'banheiro',   de: 'Toilette',       ja: 'トイレ',     ko: '화장실',   hmn: 'chav dej',  hy: 'զուգարան' },
   'noun.medicine':    { en: 'medicine',       es: 'medicina',   zh: '药',      hi: 'दवाई',     ar: 'دواء',      fr: 'médicament',    pt: 'remédio',    de: 'Medikamente',    ja: 'お薬',       ko: '약',       hmn: 'tshuaj',    hy: 'դեղ' },

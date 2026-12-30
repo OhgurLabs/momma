@@ -5044,7 +5044,12 @@ export function getPredictions(tokens, options = {}) {
       if (activePeopleSet.has(norm)) {
         entry.isPerson = true;
       } else {
-        const cid = lookupConceptIdForText(cleaned, 'en', { preferPain: isPainTrigger });
+        let cid = lookupConceptIdForText(cleaned, 'en', { preferPain: isPainTrigger });
+        // core.have carries 1st-person singular declarative forms (e.g., es "tengo", de "habe"),
+        // so only attach it to standalone declarative "I -> have".
+        if (cid === 'core.have' && !(cleanTokens.length === 1 && lastTileKey === 'i')) {
+          cid = null;
+        }
         if (cid) entry.conceptId = cid;
       }
     } else if (source === 'people' && activePeopleSet.has(norm)) {
@@ -5323,11 +5328,16 @@ export function getLocalizedPredictions(tokens, options = {}) {
     return boards.starters.items.slice(0, limit);
   }
 
+  const meta = getLanguageMeta(langCode);
+  const noSpaces = Boolean(meta.noSpaces);
   const words = cleanTokens.join(' ').split(/\s+/).filter(Boolean);
   const lastWord = words.length > 0 ? normalizeKey(words[words.length - 1]) : '';
+  const suffixSource = noSpaces ? cleanTokens : words;
+  const suffixJoiner = noSpaces ? '' : ' ';
   const suffixKeys = [];
-  for (let n = Math.min(5, words.length); n >= 1; n--) {
-    suffixKeys.push(normalizeKey(words.slice(-n).join(' ')));
+  for (let n = Math.min(5, suffixSource.length); n >= 1; n--) {
+    const key = normalizeKey(suffixSource.slice(-n).join(suffixJoiner));
+    if (key && !suffixKeys.includes(key)) suffixKeys.push(key);
   }
   const lastTileKey = normalizeKey(cleanTokens[cleanTokens.length - 1]);
   if (!suffixKeys.includes(lastTileKey)) suffixKeys.unshift(lastTileKey);
@@ -5338,6 +5348,9 @@ export function getLocalizedPredictions(tokens, options = {}) {
   const isPersonTrigger = matchesPersonTrigger(lastTileKey, suffixKeys, packTriggers);
   const isActivePerson = activePeopleSet.has(lastTileKey);
   const isPainTrigger = isPainContextKey(lastTileKey, langCode);
+  const firstPersonSubjectKey = normalizeKey(getConceptTranslation('core.i', langCode)?.text);
+  const isDeclarativeFirstPersonSubject =
+    cleanTokens.length === 1 && Boolean(firstPersonSubjectKey) && lastTileKey === firstPersonSubjectKey;
 
   const seen = new Set();
   const results = [];
@@ -5359,7 +5372,12 @@ export function getLocalizedPredictions(tokens, options = {}) {
       if (activePeopleSet.has(norm)) {
         entry.isPerson = true;
       } else {
-        const cid = lookupConceptIdForText(cleaned, langCode, { preferPain: isPainTrigger });
+        let cid = lookupConceptIdForText(cleaned, langCode, { preferPain: isPainTrigger });
+        // core.have carries 1st-person singular declarative forms (e.g., es "tengo", de "habe", pt "tenho", fr "ai"),
+        // so only attach it directly after that language's standalone declarative 1st-person subject (core.i).
+        if (cid === 'core.have' && !isDeclarativeFirstPersonSubject) {
+          cid = null;
+        }
         if (cid) entry.conceptId = cid;
       }
     } else if (source === 'people' && activePeopleSet.has(norm)) {
@@ -5466,6 +5484,32 @@ const STANDALONE_ONLY_CONCEPT_IDS = new Set([
   'tv.quiet',
 ]);
 
+// Interrogative auxiliary/modal/copula concepts from the Questions board.
+// Separated from default declarative reverse lookups so tokens like "have", "would",
+// "should", "may", "was", "were", "is", "are", and "will" are never misclassified as
+// question-form translations (e.g., q.have -> Spanish "Han") in Two-Way Translation.
+const INTERROGATIVE_AUX_CONCEPT_IDS = new Set([
+  'q.have',
+  'q.would',
+  'q.should',
+  'q.may',
+  'q.was',
+  'q.were',
+  'q.is',
+  'q.are',
+  'q.will',
+  'q.can',
+  'q.could',
+  'q.do',
+  'q.does',
+  'q.did',
+  'q.can_i',
+  'q.can_we',
+  'q.can_you',
+  'q.would_you',
+  'q.have_you',
+]);
+
 function buildWholePhraseConceptIds() {
   const excluded = new Set(STANDALONE_ONLY_CONCEPT_IDS);
   for (const { code } of SUPPORTED_LANGUAGES) {
@@ -5531,6 +5575,7 @@ function buildConceptReverseLookups() {
   const tables = {};
   for (const { code } of SUPPORTED_LANGUAGES) {
     const boardMap = new Map();
+    const interrogativeMap = new Map();
     const fragmentMap = new Map();
     const painMap = new Map();
     const painTriggers = new Set();
@@ -5546,6 +5591,13 @@ function buildConceptReverseLookups() {
         }
         // Never tag prediction fragments with standalone urgent or full-sentence speakText concepts.
         if (wholePhraseIds.has(item.conceptId)) continue;
+        // Keep interrogative auxiliary concepts (q.have, q.is, q.are, etc.) out of the default
+        // declarative reverse lookup map so they never hijack mid-sentence/declarative tokens.
+        if (INTERROGATIVE_AUX_CONCEPT_IDS.has(item.conceptId)) {
+          if (textKey && !interrogativeMap.has(textKey)) interrogativeMap.set(textKey, item.conceptId);
+          if (speakKey && !interrogativeMap.has(speakKey)) interrogativeMap.set(speakKey, item.conceptId);
+          continue;
+        }
         if (textKey && !boardMap.has(textKey)) boardMap.set(textKey, item.conceptId);
         if (speakKey && !boardMap.has(speakKey)) boardMap.set(speakKey, item.conceptId);
       }
@@ -5568,7 +5620,7 @@ function buildConceptReverseLookups() {
         boardMap.set(phraseKey, cid);
       }
     }
-    tables[code] = { boardMap, fragmentMap, painMap, painTriggers };
+    tables[code] = { boardMap, interrogativeMap, fragmentMap, painMap, painTriggers };
   }
   return tables;
 }
@@ -5581,16 +5633,28 @@ function isPainContextKey(normalizedKey, langCode = 'en') {
   return Boolean(CONCEPT_REVERSE_LOOKUPS[meta.code]?.painTriggers.has(normalizedKey));
 }
 
-export function lookupConceptIdForText(text, langCode = 'en', { preferPain = false } = {}) {
+export function lookupConceptIdForText(text, langCode = 'en', { preferPain = false, allowInterrogative = false } = {}) {
   const norm = normalizeKey(text);
   if (!norm) return null;
   const meta = getLanguageMeta(langCode);
   const lookup = CONCEPT_REVERSE_LOOKUPS[meta.code];
   if (!lookup) return null;
   if (preferPain) {
-    return lookup.painMap.get(norm) || lookup.fragmentMap.get(norm) || lookup.boardMap.get(norm) || null;
+    return (
+      lookup.painMap.get(norm)
+      || lookup.fragmentMap.get(norm)
+      || lookup.boardMap.get(norm)
+      || (allowInterrogative ? lookup.interrogativeMap.get(norm) : null)
+      || null
+    );
   }
-  return lookup.fragmentMap.get(norm) || lookup.boardMap.get(norm) || lookup.painMap.get(norm) || null;
+  return (
+    lookup.fragmentMap.get(norm)
+    || lookup.boardMap.get(norm)
+    || (allowInterrogative ? lookup.interrogativeMap.get(norm) : null)
+    || lookup.painMap.get(norm)
+    || null
+  );
 }
 
 export function getConceptTranslation(conceptId, targetLangCode = 'en') {

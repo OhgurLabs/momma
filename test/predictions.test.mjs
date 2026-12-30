@@ -884,7 +884,7 @@ describe('World Languages (12) & Per-Device Custom Words', () => {
       ar: [['كيف'], ['كيف حال'], ['كيف حالكم'], ['هل'], ['هل هم'], ['هل هذا'], ['نحن'], ['أعطِ'], ['أحضر'], ['ساعد'], ['آسف']],
       fr: [['Comment'], ['Comment va'], ['Comment vont'], ['Est-ce'], ['Est-ce que'], ['Est-ce que tu'], ['Sont-ils'], ['Nous'], ['Donner'], ['Apporter'], ['Aider'], ['Désolé']],
       pt: [['Como'], ['Como está'], ['Como está', 'seu'], ['Como estão'], ['Estão'], ['Estão', 'meus'], ['Está'], ['Nós'], ['Você faz'], ['Dar'], ['Trazer'], ['Ajudar'], ['Desculpa']],
-      de: [['Wie'], ['Wie geht es'], ['Wie geht es euch'], ['Sind'], ['Sind', 'meine'], ['Ist'], ['Ist', 'dein'], ['Wir'], ['Tun Sie'], ['Gib'], ['Bring'], ['Hilfe'], ['Tut mir leid']],
+      de: [['Wie'], ['Wie geht es'], ['Wie geht es euch'], ['Sind'], ['Sind', 'meine'], ['Ist'], ['Ist', 'meine'], ['Ist', 'dein'], ['Ist', 'deine'], ['Dein'], ['Deine'], ['Wir'], ['Tun Sie'], ['Gib'], ['Bring'], ['Hilfe'], ['Tut mir leid']],
       ja: [['どう'], ['調子はどう'], ['お元気ですか'], ['いますか'], ['ですか'], ['しますか'], ['私たち'], ['あなたは'], ['ください'], ['持ってきて'], ['手伝う'], ['ごめんなさい']],
       ko: [['어떻게'], ['어때요'], ['어떠세요'], ['있나요'], ['인가요'], ['하나요'], ['우리'], ['당신은'], ['주다'], ['가져오다'], ['도와'], ['미안해요']],
       hmn: [['Li cas'], ['Zoo li cas'], ['Nyob li cas'], ['Puas nyob'], ['Puas yog'], ['Puas ua'], ['Peb'], ['Koj puas'], ['Muab'], ['Nqa'], ['Pab'], ['Thov txim']],
@@ -906,8 +906,41 @@ describe('World Languages (12) & Per-Device Custom Words', () => {
     assert.ok(getLocalizedPredictions(['Cómo', 'está'], { lang: 'es' }).some(p => p.text === 'tu'));
     assert.ok(getLocalizedPredictions(['Cómo', 'está', 'tu'], { lang: 'es' }).some(p => p.text === 'papá'));
     assert.ok(getLocalizedPredictions(['Están', 'mis'], { lang: 'es' }).some(p => p.text === 'lentes'));
-    // Check explicit German family chain: Sind -> meine -> Brille
-    assert.ok(getLocalizedPredictions(['Sind', 'meine'], { lang: 'de' }).some(p => p.text === 'Brille'));
+    // Check explicit German grammatical number/gender agreement chains:
+    // Plural 'Sind meine' excludes singular nouns ('Brille', 'Familie') and includes plural ('Schuhe')
+    const deSindMeine = getLocalizedPredictions(['Sind', 'meine'], { lang: 'de' }).map(p => p.text);
+    assert.ok(deSindMeine.includes('Schuhe'), 'Expected "Sind meine Schuhe"');
+    assert.ok(!deSindMeine.includes('Brille'), 'Did not expect singular "Brille" after plural "Sind meine"');
+    assert.ok(!deSindMeine.includes('Familie'), 'Did not expect singular "Familie" after plural "Sind meine"');
+    // Singular feminine 'Ist meine' includes 'Brille' and 'Familie'
+    const deIst = getLocalizedPredictions(['Ist'], { lang: 'de' }).map(p => p.text);
+    assert.ok(deIst.includes('meine'), 'Expected "meine" after "Ist"');
+    assert.ok(deIst.includes('deine'), 'Expected "deine" after "Ist"');
+    const deIstMeine = getLocalizedPredictions(['Ist', 'meine'], { lang: 'de' }).map(p => p.text);
+    assert.ok(deIstMeine.includes('Brille'), 'Expected "Ist meine Brille"');
+    assert.ok(deIstMeine.includes('Familie'), 'Expected "Ist meine Familie"');
+    // Masculine/neuter 'Ist dein' includes 'Vater'/'Handy' and excludes feminine nouns
+    const deIstDein = getLocalizedPredictions(['Ist', 'dein'], { lang: 'de' }).map(p => p.text);
+    assert.ok(deIstDein.includes('Vater'), 'Expected "Ist dein Vater"');
+    assert.ok(deIstDein.includes('Handy'), 'Expected "Ist dein Handy"');
+    for (const fem of ['Mutter', 'Familie', 'Arbeit', 'Schwester', 'Tochter']) {
+      assert.ok(!deIstDein.includes(fem), `Did not expect feminine "${fem}" after masculine/neuter "Ist dein"`);
+    }
+    // Feminine 'Ist deine' includes 'Mutter', 'Familie', 'Arbeit', 'Schwester', 'Tochter'
+    const deIstDeine = getLocalizedPredictions(['Ist', 'deine'], { lang: 'de' }).map(p => p.text);
+    for (const fem of ['Mutter', 'Familie', 'Arbeit', 'Schwester', 'Tochter']) {
+      assert.ok(deIstDeine.includes(fem), `Expected feminine "${fem}" after "Ist deine"`);
+    }
+    // Standalone possessive 'Dein' vs 'Deine' agreement
+    const deDein = getLocalizedPredictions(['Dein'], { lang: 'de' }).map(p => p.text);
+    assert.ok(deDein.includes('Vater') && deDein.includes('Handy'));
+    for (const fem of ['Mutter', 'Familie', 'Arbeit', 'Schwester', 'Tochter']) {
+      assert.ok(!deDein.includes(fem), `Did not expect feminine "${fem}" after masculine/neuter "Dein"`);
+    }
+    const deDeine = getLocalizedPredictions(['Deine'], { lang: 'de' }).map(p => p.text);
+    for (const fem of ['Mutter', 'Familie', 'Arbeit', 'Schwester', 'Tochter']) {
+      assert.ok(deDeine.includes(fem), `Expected feminine "${fem}" after "Deine"`);
+    }
     // Check explicit Portuguese family chain: Como -> está -> seu -> pai
     assert.ok(getLocalizedPredictions(['Como', 'está', 'seu'], { lang: 'pt' }).some(p => p.text === 'pai'));
   });
@@ -1007,6 +1040,77 @@ describe('World Languages (12) & Per-Device Custom Words', () => {
       hasUntranslated: false,
       targetLangCode: 'zh',
     });
+  });
+
+  it('joins multi-token CJK suffixes without spaces for meta.noSpaces languages (zh, ja)', () => {
+    // Chinese: ['怎么', '样'] matches pack.rules['怎么样'] rather than '怎么 样'
+    const zhHowAre = getLocalizedPredictions(['怎么', '样'], { lang: 'zh' });
+    assert.equal(zhHowAre.length, 24);
+    assert.ok(
+      zhHowAre.slice(0, 12).every(p => p.source === 'rule'),
+      `Expected top 12 after ['怎么', '样'] to be rule-backed, got ${JSON.stringify(zhHowAre.slice(0, 12))}`,
+    );
+    const zhHowAreTexts = zhHowAre.slice(0, 12).map(p => p.text);
+    for (const expected of ['你的', '爸爸', '妈妈', '家人']) {
+      assert.ok(zhHowAreTexts.includes(expected), `Expected '${expected}' in ${JSON.stringify(zhHowAreTexts)}`);
+    }
+    assert.ok(!zhHowAreTexts.includes('样'), 'Should not repeat last token 样');
+    assert.equal(formatLocalizedSentence(['怎么', '样', '你的'], 'zh'), '怎么样你的');
+
+    // Longer no-space rule keys take precedence over shorter trailing keys
+    const zhINeed = getLocalizedPredictions(['我', '需要'], { lang: 'zh' });
+    assert.equal(zhINeed[0].text, '去洗手间');
+    assert.equal(zhINeed[0].source, 'rule');
+    const zhRestroom = getLocalizedPredictions(['我', '需要', '去洗手间'], { lang: 'zh' });
+    assert.ok(zhRestroom.slice(0, 12).every(p => p.source === 'rule'));
+    assert.equal(zhRestroom[0].text, '现在');
+    assert.ok(zhRestroom.slice(0, 12).some(p => p.text === '请扶我起来'));
+
+    // Preserve customRules, learnedTransitions, person-trigger matching, and duplicate filtering
+    const zhWithCustomAndLearned = getLocalizedPredictions(['怎么', '样'], {
+      lang: 'zh',
+      customRules: { 怎么样: ['我的朋友', '样'], '怎么 样': ['不应匹配'] },
+      learnedTransitions: { 怎么样: { 谢谢: 2 } },
+    });
+    assert.equal(zhWithCustomAndLearned[0].text, '我的朋友');
+    assert.equal(zhWithCustomAndLearned[0].source, 'custom');
+    assert.ok(!zhWithCustomAndLearned.some(p => p.text === '不应匹配'));
+    assert.ok(!zhWithCustomAndLearned.some(p => p.text === '样'));
+    const learnedIdx = zhWithCustomAndLearned.findIndex(p => p.text === '谢谢' && p.source === 'learned');
+    assert.equal(learnedIdx, 1, 'Expected learned transition from no-space key 怎么样 immediately after custom rule');
+
+    const zhPersonTrigger = getLocalizedPredictions(['打', '电话'], {
+      lang: 'zh',
+      peopleList: ['Pops'],
+    });
+    assert.ok(
+      zhPersonTrigger.some(p => p.text === 'Pops' && p.source === 'people'),
+      `Expected no-space person trigger '打电话' to surface Pops, got ${JSON.stringify(zhPersonTrigger.slice(0, 6))}`,
+    );
+
+    // Japanese: multi-token no-space rule matching (both fallback-avoidance and precedence)
+    const jaHow = getLocalizedPredictions(['調子', 'はどう'], { lang: 'ja' });
+    assert.equal(jaHow.length, 24);
+    assert.ok(
+      jaHow.slice(0, 12).every(p => p.source === 'rule'),
+      `Expected top 12 after ['調子', 'はどう'] to be rule-backed, got ${JSON.stringify(jaHow.slice(0, 12))}`,
+    );
+    const jaHowTexts = jaHow.slice(0, 12).map(p => p.text);
+    for (const expected of ['お父さん', 'お母さん', 'ご家族']) {
+      assert.ok(jaHowTexts.includes(expected), `Expected '${expected}' in ${JSON.stringify(jaHowTexts)}`);
+    }
+    assert.equal(formatLocalizedSentence(['調子', 'はどう', 'お父さん'], 'ja'), '調子はどうお父さん');
+
+    const jaGenki = getLocalizedPredictions(['お元気', 'ですか'], { lang: 'ja' });
+    assert.ok(
+      jaGenki.slice(0, 12).every(p => p.source === 'rule'),
+      `Expected top 12 after ['お元気', 'ですか'] to be rule-backed, got ${JSON.stringify(jaGenki.slice(0, 12))}`,
+    );
+    const jaGenkiTexts = jaGenki.slice(0, 12).map(p => p.text);
+    for (const expected of ['あなた', 'お子さん', 'ご両親', 'ご家族']) {
+      assert.ok(jaGenkiTexts.includes(expected), `Expected '${expected}' in ${JSON.stringify(jaGenkiTexts)}`);
+    }
+    assert.ok(!jaGenkiTexts.includes('ですか'), 'Should not repeat last token ですか');
   });
 });
 
@@ -1935,6 +2039,150 @@ describe('Offline Canonical Two-Way Translation (12 x 12 pairs)', () => {
         { translatedSentence: expected, hasUntranslated, targetLangCode: target },
         `Wrong multi-tap translation for ${lang}->${target}: "${starter.text}" + "${predText}"`,
       );
+    }
+  });
+
+  it('separates declarative vs interrogative auxiliary concept IDs so I -> have -> pain translates cleanly to Spanish', () => {
+    const starterI = getLocalizedBoards('en').starters.items.find(i => i.conceptId === 'core.i');
+    assert.ok(starterI, 'Missing core.i starter tile');
+
+    // Walk getPredictions(['I']) -> 'have' -> getPredictions(['I', 'have']) -> 'pain'
+    const afterI = getPredictions([starterI.text]);
+    const haveTok = afterI.find(p => p.text.toLowerCase() === 'have');
+    assert.ok(haveTok, 'Expected "have" in predictions after "I"');
+    assert.equal(haveTok.conceptId, 'core.have', 'Declarative "have" after "I" must map to core.have, never q.have');
+
+    const afterIHave = getPredictions([starterI.text, haveTok.text]);
+    const painTok = afterIHave.find(p => p.text.toLowerCase() === 'pain');
+    assert.ok(painTok, 'Expected "pain" in predictions after "I have"');
+    assert.equal(painTok.conceptId, 'noun.pain');
+
+    const esTranslation = translateTokens([starterI, haveTok, painTok], 'es');
+    assert.deepEqual(esTranslation, {
+      translatedSentence: 'Yo tengo dolor',
+      hasUntranslated: false,
+      targetLangCode: 'es',
+    });
+    assert.ok(!esTranslation.translatedSentence.includes('Han'));
+
+    // Non-1st-person-singular contexts must not receive q.have or 1st-person core.have
+    const afterTheyHave = getPredictions(['They']).find(p => p.text.toLowerCase() === 'have');
+    assert.ok(afterTheyHave, 'Expected "have" after "They"');
+    assert.equal(afterTheyHave.conceptId, undefined);
+    const afterCanYouHave = getPredictions(['Can you']).find(p => p.text.toLowerCase() === 'have');
+    assert.ok(afterCanYouHave, 'Expected "have" after "Can you"');
+    assert.equal(afterCanYouHave.conceptId, undefined);
+
+    // Multi-token interrogative chains ending in "I" must not attach 1st-person declarative core.have
+    for (const auxTokens of [['Should', 'I'], ['Do', 'I'], ['May', 'I'], ['Can', 'I'], ['Could', 'I']]) {
+      const auxHave = getPredictions(auxTokens).find(p => p.text.toLowerCase() === 'have');
+      assert.ok(auxHave, `Expected "have" in predictions after ${JSON.stringify(auxTokens)}`);
+      assert.equal(auxHave.conceptId, undefined, `${JSON.stringify(auxTokens)} -> "have" must not attach conceptId "${auxHave.conceptId}"`);
+    }
+    const qBoardForCheck = getLocalizedBoards('en').questions.items;
+    const shouldTile = qBoardForCheck.find(i => i.text === 'Should');
+    const shouldIHave = getPredictions(['Should', 'I']).find(p => p.text.toLowerCase() === 'have');
+    const shouldIHaveEs = translateTokens([shouldTile, starterI, shouldIHave], 'es');
+    assert.equal(shouldIHaveEs.hasUntranslated, true, 'Interrogative "Should -> I -> have" must not silently translate as declarative "Yo tengo"');
+    assert.ok(!shouldIHaveEs.translatedSentence.includes('tengo'), `Unexpected declarative "tengo" in ${shouldIHaveEs.translatedSentence}`);
+
+    // Default declarative lookups of colliding auxiliaries must NEVER return q.* IDs
+    const collidingAuxiliaries = [
+      'have', 'would', 'should', 'may', 'was', 'were',
+      'is', 'are', 'will', 'can', 'could', 'do', 'does', 'did',
+    ];
+    for (const aux of collidingAuxiliaries) {
+      const cid = lookupConceptIdForText(aux, 'en');
+      assert.ok(!cid || !cid.startsWith('q.'), `Declarative lookup for "${aux}" leaked interrogative conceptId "${cid}"`);
+    }
+    assert.equal(lookupConceptIdForText('have', 'en'), 'core.have');
+    // Interrogative lookup still resolves q.* when explicitly requested (and core.have still wins for "have")
+    assert.equal(lookupConceptIdForText('would', 'en', { allowInterrogative: true }), 'q.would');
+    assert.equal(lookupConceptIdForText('have', 'en', { allowInterrogative: true }), 'core.have');
+
+    // Direct Questions-board tiles keep their q.* conceptIds untouched
+    const qBoard = getLocalizedBoards('en').questions.items;
+    for (const [text, expectedCid] of [
+      ['Have', 'q.have'],
+      ['Would', 'q.would'],
+      ['Should', 'q.should'],
+      ['May', 'q.may'],
+      ['Was', 'q.was'],
+      ['Were', 'q.were'],
+      ['Is', 'q.is'],
+      ['Are', 'q.are'],
+      ['Will', 'q.will'],
+    ]) {
+      const tile = qBoard.find(i => i.text === text);
+      assert.equal(tile?.conceptId, expectedCid, `Expected Questions tile "${text}" to keep ${expectedCid}`);
+    }
+
+    // Declarative subject predictions across English and non-English languages never leak interrogative auxiliary IDs
+    const bannedInterrogativeAux = new Set([
+      'q.have', 'q.would', 'q.should', 'q.may', 'q.was', 'q.were',
+      'q.is', 'q.are', 'q.will', 'q.can', 'q.could', 'q.do', 'q.does', 'q.did',
+      'q.can_i', 'q.can_we', 'q.can_you', 'q.would_you', 'q.have_you',
+    ]);
+    for (const subject of ['I', 'You', 'We', 'They', 'He', 'She', 'It', 'That', 'This', 'There']) {
+      for (const pred of getPredictions([subject])) {
+        assert.ok(
+          !bannedInterrogativeAux.has(pred.conceptId),
+          `Declarative English prediction "${subject}" -> "${pred.text}" leaked ${pred.conceptId}`,
+        );
+      }
+    }
+    for (const [lang, subjects] of [
+      ['es', ['Yo']],
+      ['de', ['Wir', 'Ich']],
+      ['pt', ['Eu', 'Nós', 'Ele', 'Ela']],
+      ['zh', ['我们', '他', '她', '他们']],
+    ]) {
+      for (const subject of subjects) {
+        for (const pred of getLocalizedPredictions([subject], { lang })) {
+          assert.ok(
+            !bannedInterrogativeAux.has(pred.conceptId),
+            `Declarative ${lang} prediction "${subject}" -> "${pred.text}" leaked ${pred.conceptId}`,
+          );
+        }
+      }
+    }
+  });
+
+  it('guards core.have in getLocalizedPredictions to standalone 1st-person singular subjects', () => {
+    // Uninflected existential/possessive words in non-1st-person or locative contexts must NOT get core.have
+    const nonFirstPersonCases = [
+      { lang: 'ko', tokens: ['어디'], predText: '있어요' },
+      { lang: 'zh', tokens: ['那里'], predText: '有' },
+      { lang: 'ja', tokens: ['あそこ'], predText: 'あります' },
+      { lang: 'hmn', tokens: ['Lawv'], predText: 'muaj' },
+    ];
+    for (const { lang, tokens, predText } of nonFirstPersonCases) {
+      const pred = getLocalizedPredictions(tokens, { lang }).find(p => p.text === predText);
+      assert.ok(pred, `Expected "${predText}" in ${lang} predictions after ${JSON.stringify(tokens)}`);
+      assert.notEqual(
+        pred.conceptId,
+        'core.have',
+        `${lang} ${JSON.stringify(tokens)} -> "${predText}" must not receive 1st-person conceptId "core.have"`,
+      );
+      assert.equal(pred.conceptId, undefined);
+    }
+
+    // Multi-token chains ending in core.i must also not attach core.have (requires cleanTokens.length === 1)
+    const multiTokenHmn = getLocalizedPredictions(['Koj', 'Kuv'], { lang: 'hmn' }).find(p => p.text === 'muaj');
+    assert.ok(multiTokenHmn, 'Expected "muaj" in hmn predictions after ["Koj", "Kuv"]');
+    assert.equal(multiTokenHmn.conceptId, undefined);
+
+    // Standalone 1st-person singular subject (core.i) still attaches core.have cleanly
+    for (const [lang, subject, expectedHave] of [
+      ['es', 'Yo', 'tengo'],
+      ['pt', 'Eu', 'tenho'],
+      ['de', 'Ich', 'habe'],
+      ['hmn', 'Kuv', 'muaj'],
+      ['hy', 'Ես', 'ունեմ'],
+    ]) {
+      const pred = getLocalizedPredictions([subject], { lang }).find(p => p.text === expectedHave);
+      assert.ok(pred, `Expected "${expectedHave}" in ${lang} predictions after "${subject}"`);
+      assert.equal(pred.conceptId, 'core.have');
     }
   });
 });
