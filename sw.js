@@ -1,10 +1,11 @@
-const CACHE_NAME = 'momma-voice-v7';
+const CACHE_NAME = 'momma-voice-v8';
 const ASSETS = [
   './',
   './index.html',
   './styles.css',
   './langs.js',
   './predictions.js',
+  './tts-neural.js',
   './app.js',
   './manifest.webmanifest',
   './icon.svg',
@@ -26,15 +27,29 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+  let isSameOrigin = false;
+  try {
+    isSameOrigin = new URL(event.request.url).origin === self.location.origin;
+  } catch {
+    isSameOrigin = false;
+  }
+  const isNavigation = event.request.mode === 'navigate';
+  if (!isSameOrigin && !isNavigation) return;
   event.respondWith(
     fetch(event.request)
       .then((resp) => {
-        if (resp && resp.status === 200 && resp.type === 'basic') {
+        if (isSameOrigin && resp && resp.status === 200 && resp.type === 'basic') {
           const clone = resp.clone();
           caches.open(CACHE_NAME).then((c) => c.put(event.request, clone));
         }
         return resp;
       })
-      .catch(() => caches.match(event.request).then((cached) => cached || caches.match('./index.html')))
+      .catch((err) =>
+        caches.match(event.request).then((cached) => {
+          if (cached) return cached;
+          if (isNavigation || isSameOrigin) return caches.match('./index.html');
+          throw err;
+        })
+      )
   );
 });
