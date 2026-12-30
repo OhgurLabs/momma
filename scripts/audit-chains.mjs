@@ -2320,9 +2320,11 @@ async function openTopic(cdp, topicId) {
 async function prepareAuditControls(cdp) {
   const ready = await evalJson(cdp, `(() => {
     const btnSettings = document.getElementById('btn-settings');
+    const fullLevel = document.getElementById('support-level-full');
     const toggle = document.getElementById('toggle-speak-tap');
     const closeBtn = document.querySelector('#modal-settings [data-close-modal="modal-settings"]');
     if (btnSettings) btnSettings.click();
+    if (fullLevel && !fullLevel.checked) fullLevel.click();
     if (toggle && toggle.checked) toggle.click();
     if (closeBtn) closeBtn.click();
     const toast = document.getElementById('toast');
@@ -2795,11 +2797,13 @@ export async function runVisualAudit({
       await waitForAppReady(cdp);
       await evalJson(cdp, `(() => {
         const btnSettings = document.getElementById('btn-settings');
+        const fullLevel = document.getElementById('support-level-full');
         const toggle = document.getElementById('toggle-speak-tap');
         const closeBtn = document.querySelector('#modal-settings [data-close-modal="modal-settings"]');
-        if (btnSettings && toggle && toggle.checked) {
+        if (btnSettings && ((fullLevel && !fullLevel.checked) || (toggle && toggle.checked))) {
           btnSettings.click();
-          toggle.click();
+          if (fullLevel && !fullLevel.checked) fullLevel.click();
+          if (toggle && toggle.checked) toggle.click();
           if (closeBtn) closeBtn.click();
         }
         return true;
