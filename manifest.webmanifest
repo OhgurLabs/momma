@@ -1,6 +1,6 @@
 {
-  "name": "Momma Voice",
-  "short_name": "Momma",
+  "name": "Momma’s Voice",
+  "short_name": "Momma’s Voice",
   "description": "Button-driven predictive sentence builder and speech app for Momma.",
   "start_url": "./index.html",
   "scope": "./",

@@ -541,7 +541,9 @@ body.theme-night .word-tile[data-role="urgent"] { background: #452406; border-co
   }
 
   .app-title {
-    font-size: 20px;
+    font-size: 18px;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .mode-badge {
@@ -549,9 +551,9 @@ body.theme-night .word-tile[data-role="urgent"] { background: #452406; border-co
   }
 
   .icon-btn {
-    min-height: 48px;
-    min-width: 48px;
-    padding: 0 12px;
+    min-height: 46px;
+    min-width: 46px;
+    padding: 0 10px;
   }
 
   .icon-btn span.btn-label {

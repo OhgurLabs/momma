@@ -79,6 +79,27 @@ function loadVoices() {
   }
 }
 
+// Keep active utterance referenced so Chrome/iOS GC never kills speech mid-sentence
+let activeUtterance = null;
+let speakPulseTimeout = null;
+
+function pickBestLocalVoice() {
+  if (!availableVoices.length) loadVoices();
+  if (prefs.voiceName) {
+    const exact = availableVoices.find(v => v.name === prefs.voiceName);
+    if (exact) return exact;
+  }
+  // Prefer on-device (localService) English voices so offline/5G never goes silent!
+  const localEn = availableVoices.filter(v => v.localService && /^en/i.test(v.lang));
+  if (localEn.length > 0) {
+    return localEn.find(v => /en[-_]US/i.test(v.lang) && /samantha|female|natural|google|samsung/i.test(v.name))
+      || localEn.find(v => /en[-_]US/i.test(v.lang))
+      || localEn[0];
+  }
+  // Return null to let the OS default English TTS voice speak reliably
+  return null;
+}
+
 function speakText(text, { isFullSentence = false } = {}) {
   const clean = String(text || '').trim();
   if (!clean) return;
@@ -90,31 +111,67 @@ function speakText(text, { isFullSentence = false } = {}) {
     return;
   }
 
-  if (!('speechSynthesis' in window)) {
-    showToast('Speech not available in this browser');
+  if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
+    showToast('Open in Chrome or Safari to enable speaker');
     return;
   }
 
   try {
-    window.speechSynthesis.cancel();
+    const synth = window.speechSynthesis;
+    // Unstick paused synth (common Chrome Android & iOS Safari quirk)
+    if (synth.paused) {
+      try { synth.resume(); } catch {}
+    }
+
     const utter = new SpeechSynthesisUtterance(clean);
+    utter.lang = 'en-US';
     utter.rate = Number(prefs.rate) || 0.92;
     utter.pitch = 1.0;
     utter.volume = 1.0;
-    const chosen = availableVoices.find(v => v.name === prefs.voiceName)
-      || availableVoices.find(v => /en[-_]US/i.test(v.lang) && /female|natural|google|samantha/i.test(v.name))
-      || availableVoices.find(v => /en[-_]US/i.test(v.lang))
-      || availableVoices[0];
+    const chosen = pickBestLocalVoice();
     if (chosen) utter.voice = chosen;
+
+    activeUtterance = utter;
+    clearTimeout(speakPulseTimeout);
 
     if (isFullSentence) {
       pulseSpeakButton(true);
-      utter.onend = () => pulseSpeakButton(false);
-      utter.onerror = () => pulseSpeakButton(false);
+      // Safety timeout in case Android/iOS doesn't fire onend
+      speakPulseTimeout = setTimeout(() => pulseSpeakButton(false), Math.max(1500, clean.length * 110));
     }
-    window.speechSynthesis.speak(utter);
+
+    utter.onend = () => {
+      if (activeUtterance === utter) activeUtterance = null;
+      pulseSpeakButton(false);
+    };
+    utter.onerror = (ev) => {
+      if (activeUtterance === utter) activeUtterance = null;
+      pulseSpeakButton(false);
+      if (ev && ev.error && ev.error !== 'interrupted' && ev.error !== 'canceled') {
+        showToast('Check phone volume & open in Chrome/Safari');
+      }
+    };
+
+    // CRITICAL Chrome Android / iOS Safari fix:
+    // Calling cancel() unconditionally right before speak() silently drops audio on many phones!
+    // Only cancel if something is actively speaking/pending.
+    if (synth.speaking || synth.pending) {
+      synth.cancel();
+      // Keep direct speak on iOS; short queue settle only if still speaking
+      setTimeout(() => {
+        try {
+          if (synth.paused) synth.resume();
+          synth.speak(utter);
+        } catch {
+          pulseSpeakButton(false);
+        }
+      }, 40);
+    } else {
+      synth.speak(utter);
+    }
   } catch {
     pulseSpeakButton(false);
+    showToast('Check volume & open in Chrome or Safari');
   }
 }
 
