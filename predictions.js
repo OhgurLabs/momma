@@ -4444,9 +4444,20 @@ addRuleIfMissing('which one', [
   'is next', 'works best', 'is closer', 'please',
 ]);
 addRuleIfMissing('which game', [
-  'is on TV', 'do you want to watch', 'starts first', 'is next',
-  'tonight', 'today', 'are we watching', 'is winning',
-  'channel', 'please', 'now', 'later',
+  'should', 'should we play', 'is on TV', 'do you want to watch',
+  'starts first', 'is next', 'tonight', 'today',
+  'are we watching', 'is winning', 'channel', 'please',
+  'now', 'later',
+]);
+addRuleIfMissing('which game should', [
+  'we', 'I', 'they', 'we play',
+  'we watch', 'we pick', 'start', 'be on',
+  'come next', 'please', 'today', 'tonight',
+]);
+addRuleIfMissing('which game should we', [
+  'play', 'watch', 'pick', 'try',
+  'start', 'stream', 'choose', 'record',
+  'do', 'tonight', 'today', 'later',
 ]);
 addRuleIfMissing('which show', [
   'is on TV', 'do you want', 'are we watching', 'is next',
@@ -6352,7 +6363,7 @@ export function getLocalizedPredictions(tokens, options = {}) {
     }
   }
   for (const key of suffixKeys) {
-    const list = pack.rules?.[key];
+    const list = pack.rules?.[key] || (!key.endsWith('…') ? pack.rules?.[`${key}…`] : null);
     if (Array.isArray(list)) {
       for (const item of list) pushItem(item, null, 'rule');
     }

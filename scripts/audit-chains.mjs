@@ -827,7 +827,12 @@ export function auditChainAnomalies(auditResult, options = {}) {
     }
 
     const seenTileNorms = new Set();
-    const isDeclSubjAux = AUX_WORDS.has(lastWord) && DECL_SUBJECT_WORDS.has(prevWord);
+    const firstWord = words[0] || '';
+    const isWhNounAuxQuestion =
+      (firstWord === 'which' || firstWord === 'what' || firstWord === 'whose')
+      && words.length >= 3
+      && AUX_WORDS.has(lastWord);
+    const isDeclSubjAux = AUX_WORDS.has(lastWord) && DECL_SUBJECT_WORDS.has(prevWord) && !isWhNounAuxQuestion;
     const isObjPronoun = OBJECT_PRONOUN_WORDS.has(lastWord) && OBJECT_PRONOUN_PREV.has(prevWord);
 
     for (const pred of predictions) {

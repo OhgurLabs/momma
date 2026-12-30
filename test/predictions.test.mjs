@@ -3708,4 +3708,161 @@ describe('Expanded 24-Tile Replies Board & 12-Language Parity', () => {
       }
     }
   });
+
+  it('maintains 12-language canonical conceptId parity, 12x12 round-trip translations, and localized chains for v1.2 answer starters', () => {
+    const answerStarterConceptIds = [
+      'reply.not_now', 'reply.maybe_later', 'reply.sounds_good',
+      'reply.that_sounds', 'reply.that_sounds_good', 'reply.that_sounds_nice',
+      'reply.not', 'reply.maybe',
+      'q.what_are_our_options', 'q.which_one', 'q.which_game_should_we_play',
+    ];
+    const nativeScript = {
+      zh: /\p{Script=Han}/u,
+      ja: /\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}/u,
+      ko: /\p{Script=Hangul}/u,
+      ar: /\p{Script=Arabic}/u,
+      hi: /\p{Script=Devanagari}/u,
+      hy: /\p{Script=Armenian}/u,
+    };
+
+    for (const cid of answerStarterConceptIds) {
+      assert.ok(REQUIRED_CONCEPT_IDS.includes(cid), `Missing ${cid} from REQUIRED_CONCEPT_IDS`);
+    }
+
+    // 1. Canonical presence + native script / zero-English-leak checks across all 12 languages
+    for (const { code } of SUPPORTED_LANGUAGES) {
+      const langTable = CONCEPT_TRANSLATIONS[code];
+      assert.ok(langTable, `Missing CONCEPT_TRANSLATIONS table for ${code}`);
+      for (const cid of answerStarterConceptIds) {
+        const entry = langTable[cid];
+        assert.ok(entry && entry.text.trim().length > 0, `Missing ${code}:${cid}`);
+        if (code !== 'en') {
+          assert.notEqual(entry.text, CONCEPT_TRANSLATIONS.en[cid].text, `${code}:${cid} leaked English text`);
+        }
+        if (nativeScript[code]) {
+          assert.match(entry.text, nativeScript[code], `${code}:${cid} missing native script: "${entry.text}"`);
+          assert.equal(/[A-Za-z]/.test(entry.text.replace(/TV/g, '')), false, `${code}:${cid} leaked Latin letters: "${entry.text}"`);
+        }
+        if (code === 'hmn') {
+          assert.equal(
+            /\b(Not|Maybe|What|Which|options|sounds|good|nice|game|should|play)\b/i.test(entry.text),
+            false,
+            `hmn:${cid} leaked English word: "${entry.text}"`,
+          );
+        }
+      }
+      if (code === 'ar') {
+        assert.equal(getLanguageMeta(code).dir, 'rtl');
+      }
+    }
+
+    // 2. Full 12x12 round-trip translations with hasUntranslated: false
+    for (const cid of answerStarterConceptIds) {
+      for (const { code: src } of SUPPORTED_LANGUAGES) {
+        const srcEntry = CONCEPT_TRANSLATIONS[src][cid];
+        const srcToken = { text: srcEntry.text, speakText: srcEntry.speakText, conceptId: cid };
+        for (const { code: dst } of SUPPORTED_LANGUAGES) {
+          const fwd = translateTokens([srcToken], dst);
+          assert.equal(fwd.hasUntranslated, false, `Untranslated ${cid} ${src} -> ${dst}`);
+          assert.ok(fwd.translatedSentence.length > 0, `Empty translation ${cid} ${src} -> ${dst}`);
+          const back = translateTokens([{ text: fwd.translatedSentence, conceptId: cid }], src);
+          assert.equal(back.hasUntranslated, false, `Untranslated round-trip ${cid} ${dst} -> ${src}`);
+          assert.ok(back.translatedSentence.length > 0, `Empty round-trip ${cid} ${dst} -> ${src}`);
+        }
+      }
+    }
+
+    // Mid-sentence casing for composed "That sounds good" (no stray capital B in Spanish)
+    assert.deepEqual(
+      translateTokens([
+        { text: 'That sounds', conceptId: 'reply.that_sounds' },
+        { text: 'good', conceptId: 'reply.good' },
+      ], 'es'),
+      { translatedSentence: 'Eso suena bien', hasUntranslated: false, targetLangCode: 'es' },
+    );
+    assert.deepEqual(
+      translateTokens([
+        { text: 'Good', conceptId: 'reply.good' },
+      ], 'es'),
+      { translatedSentence: 'Bien', hasUntranslated: false, targetLangCode: 'es' },
+    );
+
+    // 3. Zero ambiguous concept collisions on Arabic back/afternoon and Korean "그 생각은"
+    assert.equal(lookupConceptIdForText('الظهر', 'ar'), 'topic.comfort.back');
+    assert.equal(lookupConceptIdForText('بعد الظهر', 'ar'), 'topic.places.afternoon');
+    const koSoundsPreds = getLocalizedPredictions(['그 생각은'], { lang: 'ko' });
+    assert.ok(
+      koSoundsPreds.slice(0, 12).every(p => p.conceptId !== 'topic.food.no_thanks'),
+      'ko "그 생각은" continuations must not resolve to topic.food.no_thanks',
+    );
+
+    // 4. English "Which -> game -> should -> we -> play" chain
+    for (const [prefix, next] of [
+      [['Which'], 'game'],
+      [['Which', 'game'], 'should'],
+      [['Which', 'game', 'should'], 'we'],
+      [['Which', 'game', 'should', 'we'], 'play'],
+    ]) {
+      const preds = getPredictions(prefix);
+      assert.ok(
+        preds.slice(0, 12).some(p => p.text.toLowerCase() === next.toLowerCase() && p.source !== 'fallback'),
+        `Expected "${next}" in rule-backed top 12 for ${JSON.stringify(prefix)}`,
+      );
+    }
+    assert.equal(formatSentence(['Which', 'game', 'should', 'we', 'play']), 'Which game should we play?');
+
+    // 5. Ellipsis-stripped reply.not rules work identically for all 5 ellipsis languages
+    for (const [lang, bareToken] of [['es', 'No'], ['hi', 'नहीं'], ['pt', 'Não'], ['ja', 'いいえ'], ['hy', 'Ոչ']]) {
+      const preds = getLocalizedPredictions([bareToken], { lang });
+      assert.ok(
+        preds.slice(0, 12).every(p => p.source === 'rule'),
+        `Expected rule-backed top 12 for ellipsis-stripped ${lang} ["${bareToken}"]`,
+      );
+    }
+
+    // 6. CJK no-space multi-token suffix lookup & localized q.what/q.which answer-starter chains
+    const whichGameChains = {
+      es: [['Cuál'], 'juego', ['Cuál', 'juego'], 'jugamos'],
+      zh: [['哪个'], '游戏', ['哪个', '游戏'], '我们玩'],
+      hi: [['कौन सा'], 'खेल', ['कौन सा', 'खेल'], 'खेलें'],
+      ar: [['أي'], 'لعبة', ['أي', 'لعبة'], 'نلعب'],
+      fr: [['Lequel'], 'jeu', ['Lequel', 'jeu'], 'jouer'],
+      pt: [['Qual'], 'jogo', ['Qual', 'jogo'], 'jogamos'],
+      de: [['Welche'], 'Spiele', ['Welche', 'Spiele'], 'spielen wir'],
+      ja: [['どれ'], 'のゲーム', ['どれ', 'のゲーム'], 'する'],
+      ko: [['어느'], '게임', ['어느', '게임'], '할까요'],
+      hmn: [['lub twg'], 'kev ua si', ['lub twg', 'kev ua si'], 'peb ua si'],
+      hy: [['Ո՞ր'], 'խաղը', ['Ո՞ր', 'խաղը'], 'խաղանք'],
+    };
+    const whatOptionsLeads = {
+      es: ['Qué', 'nuestras opciones'],
+      zh: ['什么', '选择'],
+      hi: ['क्या', 'हमारे विकल्प हैं'],
+      ar: ['ماذا', 'خياراتنا'],
+      fr: ['Que', 'sont nos options'],
+      pt: ['O que', 'opções temos'],
+      de: ['Was', 'sind unsere Optionen'],
+      ja: ['何', '選択肢ですか'],
+      ko: ['무엇', '선택지'],
+      hmn: ['Dab tsi', 'peb muaj xaiv'],
+      hy: ['Ի՞նչ', 'տարբերակներ ունենք'],
+    };
+    for (const { code } of SUPPORTED_LANGUAGES) {
+      if (code === 'en') continue;
+      const [firstPrefix, firstNext, secondPrefix, secondNext] = whichGameChains[code];
+      const p1 = getLocalizedPredictions(firstPrefix, { lang: code });
+      assert.ok(p1.some(p => p.text === firstNext && p.source === 'rule'), `${code} ${JSON.stringify(firstPrefix)} should suggest "${firstNext}"`);
+      const p2 = getLocalizedPredictions(secondPrefix, { lang: code });
+      assert.ok(p2.some(p => p.text === secondNext && p.source === 'rule'), `${code} ${JSON.stringify(secondPrefix)} should suggest "${secondNext}"`);
+
+      const [whatTok, optNext] = whatOptionsLeads[code];
+      const pw = getLocalizedPredictions([whatTok], { lang: code });
+      assert.ok(pw.some(p => p.text === optNext && p.source === 'rule'), `${code} ["${whatTok}"] should suggest "${optNext}"`);
+    }
+    // Verify zh multi-token no-space join for "那" + "听起来"
+    assert.ok(
+      getLocalizedPredictions(['那', '听起来'], { lang: 'zh' }).slice(0, 4).every(p => p.source === 'rule'),
+      'zh ["那", "听起来"] should join without spaces and match rule',
+    );
+  });
 });
