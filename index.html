@@ -80,6 +80,10 @@
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
         <span id="lbl-quick-edit-people">Quick Edit People</span>
       </button>
+      <button type="button" class="quick-edit-btn" id="btn-back-topics" hidden aria-label="Back to Topics">
+        <svg class="back-topics-arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+        <span id="lbl-back-topics">Topics</span>
+      </button>
     </nav>
 
     <main class="tile-grid" id="tile-grid" aria-label="Word choices"></main>
@@ -157,6 +161,12 @@
               <option value="people">People</option>
               <option value="tv">TV &amp; Fun</option>
               <option value="replies">Replies</option>
+              <option value="sports">Sports &amp; Games</option>
+              <option value="food">Food &amp; Drinks</option>
+              <option value="comfort">Comfort &amp; Body</option>
+              <option value="entertainment">TV, Music &amp; Room</option>
+              <option value="feelings">Feelings &amp; Social</option>
+              <option value="places">Time &amp; Places</option>
             </select>
             <input type="text" id="custom-word-text" class="text-input" style="flex:1;min-width:140px;" placeholder="Button label (e.g. Ice cream)" />
           </div>
@@ -171,6 +181,40 @@
             <button type="button" class="icon-btn is-active" id="btn-add-board-word">+ Add Word</button>
           </div>
           <div class="chip-list" id="custom-board-words-list"></div>
+        </div>
+
+        <div class="field-group pinned-topics-group" id="pinned-topics-group">
+          <div class="settings-people-header">
+            <label>Pin Favorite Topics to Tab Bar (This Device)</label>
+            <span class="settings-people-count" id="pinned-topics-count">0 pinned</span>
+          </div>
+          <div class="pinned-topics-hint">Checked topics appear directly on the main tab bar. Unchecked topics stay cleanly inside Topics.</div>
+          <div class="pinned-topics-grid" id="pinned-topics-list">
+            <label class="pin-topic-option" for="pin-topic-sports">
+              <input type="checkbox" id="pin-topic-sports" data-topic-id="sports" />
+              <span class="pin-topic-label" data-topic-label="sports">Sports &amp; Games</span>
+            </label>
+            <label class="pin-topic-option" for="pin-topic-food">
+              <input type="checkbox" id="pin-topic-food" data-topic-id="food" />
+              <span class="pin-topic-label" data-topic-label="food">Food &amp; Drinks</span>
+            </label>
+            <label class="pin-topic-option" for="pin-topic-comfort">
+              <input type="checkbox" id="pin-topic-comfort" data-topic-id="comfort" />
+              <span class="pin-topic-label" data-topic-label="comfort">Comfort &amp; Body</span>
+            </label>
+            <label class="pin-topic-option" for="pin-topic-entertainment">
+              <input type="checkbox" id="pin-topic-entertainment" data-topic-id="entertainment" />
+              <span class="pin-topic-label" data-topic-label="entertainment">TV, Music &amp; Room</span>
+            </label>
+            <label class="pin-topic-option" for="pin-topic-feelings">
+              <input type="checkbox" id="pin-topic-feelings" data-topic-id="feelings" />
+              <span class="pin-topic-label" data-topic-label="feelings">Feelings &amp; Social</span>
+            </label>
+            <label class="pin-topic-option" for="pin-topic-places">
+              <input type="checkbox" id="pin-topic-places" data-topic-id="places" />
+              <span class="pin-topic-label" data-topic-label="places">Time &amp; Places</span>
+            </label>
+          </div>
         </div>
 
         <div class="field-group" id="voice-engine-group">

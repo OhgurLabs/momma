@@ -1,4 +1,6 @@
 import {
+  DEFAULT_TAB_IDS,
+  TOPIC_BOARD_IDS,
   SUPPORTED_LANGUAGES,
   getLanguageMeta,
   getUiStrings,
@@ -47,6 +49,7 @@ const defaultPrefs = {
   peopleList: resolvePeopleList({}),
   customPeople: [],
   customBoardWords: {}, // { [boardId]: [{ text, speakText?, instantSpeak?, role? }] } — strictly local to this device
+  pinnedTopics: [],
   customRules: {},
   learnedTransitions: {},
   history: [],
@@ -156,6 +159,9 @@ function normalizePrefs(parsed) {
     peopleList,
     customPeople: Array.isArray(parsed.peopleList) ? [] : legacyCustomPeople,
     customBoardWords: parsed.customBoardWords && typeof parsed.customBoardWords === 'object' ? parsed.customBoardWords : {},
+    pinnedTopics: Array.isArray(parsed.pinnedTopics)
+      ? TOPIC_BOARD_IDS.filter(id => parsed.pinnedTopics.includes(id))
+      : [],
     customRules: parsed.customRules && typeof parsed.customRules === 'object' ? parsed.customRules : {},
     learnedTransitions: parsed.learnedTransitions && typeof parsed.learnedTransitions === 'object' ? parsed.learnedTransitions : {},
     history: Array.isArray(parsed.history)
@@ -263,6 +269,7 @@ const elLblPrevPage = document.getElementById('lbl-prev-page');
 const elLblNextPage = document.getElementById('lbl-next-page');
 const elPageIndicator = document.getElementById('page-indicator');
 const elBtnQuickEditPeople = document.getElementById('btn-quick-edit-people');
+const elBtnBackTopics = document.getElementById('btn-back-topics');
 const elToast = document.getElementById('toast');
 
 const phoneMediaQuery = typeof window.matchMedia === 'function'
@@ -724,8 +731,12 @@ function applyLanguageAndTheme() {
   setTxt('lbl-clear', ui.clear);
   setTxt('lbl-quick-edit-people', ui.quickEditPeople || 'Quick Edit People');
   setTxt('lbl-settings-quick-people', ui.quickEditPeople || 'Quick Edit People');
+  setTxt('lbl-back-topics', ui.tabs.topics || 'Topics');
   if (elBtnQuickEditPeople) {
     elBtnQuickEditPeople.setAttribute('aria-label', ui.quickEditPeople || 'Quick Edit People');
+  }
+  if (elBtnBackTopics) {
+    elBtnBackTopics.setAttribute('aria-label', ui.tabs.topics || 'Topics');
   }
 
   const isNight = prefs.theme === 'night';
@@ -813,34 +824,72 @@ function renderSentenceBar() {
   elBtnClear.disabled = !hasText;
 }
 
+const TOPIC_CARD_ICONS = {
+  sports: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8"/><path d="M3.6 15h16.8"/><path d="M12 3a13 13 0 0 0 0 18"/><path d="M12 3a13 13 0 0 1 0 18"/></svg>',
+  food: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10h13v5a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5v-5z"/><path d="M16 11h2a3 3 0 0 1 0 6h-2"/><line x1="6" y1="3" x2="6" y2="6"/><line x1="10" y1="3" x2="10" y2="6"/><line x1="14" y1="3" x2="14" y2="6"/></svg>',
+  comfort: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg>',
+  entertainment: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="13" rx="2"/><polyline points="17 2 12 7 7 2"/></svg>',
+  feelings: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2.5 4 2.5 4-2.5 4-2.5"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>',
+  places: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/><path d="M9 20v-6h6v6"/></svg>',
+};
+
+function getPinnedTopics() {
+  const raw = Array.isArray(prefs.pinnedTopics) ? prefs.pinnedTopics : [];
+  return TOPIC_BOARD_IDS.filter(id => raw.includes(id));
+}
+
+function togglePinnedTopic(topicId, isPinned) {
+  if (!TOPIC_BOARD_IDS.includes(topicId)) return;
+  const set = new Set(getPinnedTopics());
+  if (isPinned) set.add(topicId);
+  else set.delete(topicId);
+  prefs.pinnedTopics = TOPIC_BOARD_IDS.filter(id => set.has(id));
+  savePrefs();
+  renderPinnedTopicsSettings();
+  renderAll();
+}
+
 function renderTabs() {
   const ui = getUiStrings(prefs.lang);
   const boards = getLocalizedBoards(prefs.lang, {
     customBoardWords: prefs.customBoardWords,
     peopleList: prefs.peopleList,
   });
+  const pinnedTopics = getPinnedTopics();
+  const pinnedSet = new Set(pinnedTopics);
 
   if (elBtnQuickEditPeople) {
     elBtnQuickEditPeople.hidden = activeTab !== 'people';
+  }
+  if (elBtnBackTopics) {
+    elBtnBackTopics.hidden = !TOPIC_BOARD_IDS.includes(activeTab);
   }
 
   const tabs = [];
   if (tokenObjects.length > 0) {
     tabs.push({ id: 'next', label: ui.nextWords });
   }
-  for (const [id, board] of Object.entries(boards)) {
-    tabs.push({ id, label: board.label });
+  for (const id of DEFAULT_TAB_IDS) {
+    if (boards[id]) tabs.push({ id, label: boards[id].label });
   }
+  for (const id of pinnedTopics) {
+    if (boards[id]) tabs.push({ id, label: boards[id].label });
+  }
+  tabs.push({ id: 'topics', label: ui.tabs.topics || 'Topics' });
 
   elTabs.innerHTML = '';
   for (const t of tabs) {
+    const isActive = activeTab === t.id
+      || (t.id === 'topics' && TOPIC_BOARD_IDS.includes(activeTab) && !pinnedSet.has(activeTab));
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'tab-btn'
-      + (activeTab === t.id ? ' is-active' : '')
-      + (t.id === 'urgent' ? ' is-urgent-tab' : '');
+      + (isActive ? ' is-active' : '')
+      + (t.id === 'urgent' ? ' is-urgent-tab' : '')
+      + (t.id === 'topics' ? ' is-topics-tab' : '');
     btn.setAttribute('role', 'tab');
-    btn.setAttribute('aria-selected', String(activeTab === t.id));
+    btn.setAttribute('aria-selected', String(isActive));
+    btn.dataset.tabId = t.id;
     btn.textContent = t.label;
     btn.addEventListener('click', () => {
       activeTab = t.id;
@@ -852,10 +901,23 @@ function renderTabs() {
 }
 
 function getCurrentTiles() {
+  const ui = getUiStrings(prefs.lang);
   const boards = getLocalizedBoards(prefs.lang, {
     customBoardWords: prefs.customBoardWords,
     peopleList: prefs.peopleList,
   });
+  if (activeTab === 'topics') {
+    const pinnedSet = new Set(getPinnedTopics());
+    return TOPIC_BOARD_IDS.map((topicId) => ({
+      id: topicId,
+      topicId,
+      text: boards[topicId]?.label || ui.tabs?.[topicId] || topicId,
+      role: 'topic-card',
+      isTopicCard: true,
+      count: boards[topicId]?.items?.length || 0,
+      pinned: pinnedSet.has(topicId),
+    }));
+  }
   const TOTAL_LIMIT = 24;
   const tokens = getTokenTexts();
   if (activeTab === 'next' && tokens.length > 0) {
@@ -899,8 +961,59 @@ function renderTiles() {
     peopleList: prefs.peopleList,
   });
   const allItems = getCurrentTiles();
+  const isTopicsHub = activeTab === 'topics';
   const isPaging = prefs.navigationMode !== 'scrolling';
   let visibleItems = allItems;
+
+  elGrid.classList.toggle('is-topics-hub', isTopicsHub);
+
+  if (isTopicsHub) {
+    renderPagination({ page: 1, totalPages: 1, hasPrev: false, hasNext: false }, false, ui);
+    elModeBadge.textContent = ui.tabs.topics || 'Topics';
+    elGrid.innerHTML = '';
+    for (const card of allItems) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'topic-card';
+      btn.dataset.topic = card.topicId;
+      btn.dataset.pinned = String(Boolean(card.pinned));
+      btn.setAttribute('aria-label', card.text);
+
+      const iconWrap = document.createElement('span');
+      iconWrap.className = 'topic-card-icon';
+      iconWrap.setAttribute('aria-hidden', 'true');
+      iconWrap.innerHTML = TOPIC_CARD_ICONS[card.topicId] || '';
+
+      const title = document.createElement('span');
+      title.className = 'topic-card-title';
+      title.textContent = card.text;
+
+      const meta = document.createElement('span');
+      meta.className = 'topic-card-meta';
+
+      const countBadge = document.createElement('span');
+      countBadge.className = 'topic-card-count';
+      countBadge.textContent = String(card.count || 0);
+      meta.appendChild(countBadge);
+
+      if (card.pinned) {
+        const pinBadge = document.createElement('span');
+        pinBadge.className = 'topic-card-pin-badge';
+        pinBadge.setAttribute('aria-label', 'Pinned');
+        pinBadge.textContent = '★';
+        meta.appendChild(pinBadge);
+      }
+
+      btn.append(iconWrap, title, meta);
+      btn.addEventListener('click', () => {
+        activeTab = card.topicId;
+        resetToFirstPage();
+        renderAll();
+      });
+      elGrid.appendChild(btn);
+    }
+    return;
+  }
 
   if (isPaging) {
     const paged = paginateItems(allItems, currentPage, getPageSize());
@@ -1541,7 +1654,27 @@ function handleAddPersonFromInput(inputId) {
   commitPeopleList(addPerson(current, name), `Added "${name}"`);
 }
 
+function renderPinnedTopicsSettings() {
+  const ui = getUiStrings(prefs.lang);
+  const pinnedSet = new Set(getPinnedTopics());
+  const countEl = document.getElementById('pinned-topics-count');
+  if (countEl) {
+    countEl.textContent = `${pinnedSet.size} pinned`;
+  }
+  for (const topicId of TOPIC_BOARD_IDS) {
+    const checkbox = document.getElementById(`pin-topic-${topicId}`);
+    if (checkbox) {
+      checkbox.checked = pinnedSet.has(topicId);
+    }
+    const labelEl = document.querySelector(`[data-topic-label="${topicId}"]`);
+    if (labelEl) {
+      labelEl.textContent = ui.tabs[topicId] || topicId;
+    }
+  }
+}
+
 function renderCaregiverLists() {
+  renderPinnedTopicsSettings();
   // 1. Custom Board Words (per-device local only)
   const boardWordsEl = document.getElementById('custom-board-words-list');
   boardWordsEl.innerHTML = '';
@@ -1947,6 +2080,23 @@ document.getElementById('new-person-input').addEventListener('keydown', (e) => {
 
 if (elBtnQuickEditPeople) {
   elBtnQuickEditPeople.addEventListener('click', openQuickPeopleModal);
+}
+
+if (elBtnBackTopics) {
+  elBtnBackTopics.addEventListener('click', () => {
+    activeTab = 'topics';
+    resetToFirstPage();
+    renderAll();
+  });
+}
+
+for (const topicId of TOPIC_BOARD_IDS) {
+  const pinCheckbox = document.getElementById(`pin-topic-${topicId}`);
+  if (pinCheckbox) {
+    pinCheckbox.addEventListener('change', (e) => {
+      togglePinnedTopic(topicId, Boolean(e.target.checked));
+    });
+  }
 }
 
 document.getElementById('btn-settings-quick-people').addEventListener('click', openQuickPeopleModal);

@@ -645,6 +645,189 @@ html:-webkit-full-screen .app-shell {
   -webkit-overflow-scrolling: touch;
 }
 
+/* ── Topics Hub (6 High-Contrast Category Cards) ─────── */
+.tile-grid.is-topics-hub,
+.tile-grid.cols-5.is-topics-hub,
+.tile-grid.is-paging.is-topics-hub,
+.tile-grid.cols-5.is-paging.is-topics-hub {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  overflow-y: hidden;
+  padding-bottom: 6px;
+}
+
+.topic-card {
+  --card-accent: var(--accent-topic);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+  padding: 18px 14px;
+  border-radius: 18px;
+  border: 2px solid var(--tile-border);
+  border-top-width: 8px;
+  border-top-color: transparent;
+  background: linear-gradient(var(--card-accent) 0 8px, transparent 8px) border-box no-repeat, var(--tile-bg);
+  color: var(--tile-text);
+  box-shadow: 0 5px 0 var(--tile-edge), 0 8px 16px rgba(0, 0, 0, .24);
+  cursor: pointer;
+  text-align: center;
+  transition: transform 0.07s ease, background-color 0.08s ease;
+  overflow: hidden;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+  hyphens: none;
+}
+
+.topic-card:active {
+  transform: translateY(3px);
+  background-color: var(--tile-bg-press);
+  box-shadow: 0 2px 0 var(--tile-edge), 0 0 0 3px var(--focus);
+}
+
+.topic-card[data-topic="sports"]        { --card-accent: var(--accent-starter); }
+.topic-card[data-topic="food"]          { --card-accent: var(--accent-polite); }
+.topic-card[data-topic="comfort"]       { --card-accent: var(--accent-urgent); }
+.topic-card[data-topic="entertainment"] { --card-accent: var(--accent-question); }
+.topic-card[data-topic="feelings"]      { --card-accent: var(--accent-person); }
+.topic-card[data-topic="places"]        { --card-accent: var(--accent-action); }
+
+.topic-card-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  background: var(--card-accent);
+  color: #FAF4EA;
+  flex-shrink: 0;
+}
+
+.topic-card-icon svg {
+  width: 30px;
+  height: 30px;
+}
+
+body.theme-night .topic-card-icon {
+  color: #14100D;
+}
+
+.topic-card-title {
+  font-size: clamp(21px, 2.5vw, 29px);
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+  max-width: 100%;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
+.topic-card-meta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.topic-card-count {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1.5px solid var(--border);
+  font-size: 13px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.topic-card-pin-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--select-bg);
+  color: var(--select-text);
+  border: 1.5px solid var(--select-border);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.topic-card-pin-badge[hidden] {
+  display: none;
+}
+
+/* ── Caregiver Pin Favorite Topics (Settings Modal) ──── */
+.pinned-topics-group {
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.pinned-topics-group label:first-child {
+  color: var(--text);
+}
+
+.pinned-topics-hint {
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--text-muted);
+}
+
+.pinned-topics-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.pin-topic-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1.5px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.08s ease, background-color 0.08s ease;
+}
+
+.pin-topic-option:has(input:checked) {
+  border-color: var(--select-border);
+  background: var(--surface);
+}
+
+.pin-topic-option input[type="checkbox"] {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  accent-color: var(--select-bg);
+  cursor: pointer;
+}
+
+.pin-topic-label {
+  min-width: 0;
+  line-height: 1.2;
+  color: var(--text);
+}
+
 /* ── Dexterity-Safe Pagination Bar (>= 56px tall) ─────── */
 .pagination-bar {
   display: flex;
@@ -1505,7 +1688,8 @@ html:-webkit-full-screen .app-shell {
     font-size: 14px;
   }
 
-  #btn-quick-edit-people {
+  #btn-quick-edit-people,
+  #btn-back-topics {
     width: 100%;
   }
 
@@ -1586,6 +1770,42 @@ html:-webkit-full-screen .app-shell {
     grid-template-rows: repeat(6, minmax(0, 1fr));
     grid-auto-rows: minmax(0, 1fr);
     padding-bottom: 6px;
+  }
+
+  .tile-grid.is-topics-hub,
+  .tile-grid.cols-5.is-topics-hub,
+  .tile-grid.is-paging.is-topics-hub,
+  .tile-grid.cols-5.is-paging.is-topics-hub {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .topic-card {
+    padding: 12px 10px;
+    gap: 7px;
+    border-radius: 15px;
+    border-top-width: 6px;
+    background: linear-gradient(var(--card-accent) 0 6px, transparent 6px) border-box no-repeat, var(--tile-bg);
+  }
+
+  .topic-card-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+  }
+
+  .topic-card-icon svg {
+    width: 24px;
+    height: 24px;
+  }
+
+  .topic-card-title {
+    font-size: clamp(17px, 4.4vw, 21px);
+  }
+
+  .pinned-topics-grid {
+    grid-template-columns: 1fr;
   }
 
   .pagination-bar {
@@ -1746,6 +1966,51 @@ html:-webkit-full-screen .app-shell {
     padding-bottom: 5px;
   }
 
+  .tile-grid.is-topics-hub,
+  .tile-grid.cols-5.is-topics-hub,
+  .tile-grid.is-paging.is-topics-hub,
+  .tile-grid.cols-5.is-paging.is-topics-hub {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    padding-bottom: 5px;
+  }
+
+  .topic-card {
+    padding: 8px 8px;
+    gap: 5px;
+    border-radius: 13px;
+    border-top-width: 5px;
+    background: linear-gradient(var(--card-accent) 0 5px, transparent 5px) border-box no-repeat, var(--tile-bg);
+    box-shadow: 0 3px 0 var(--tile-edge), 0 5px 8px rgba(0, 0, 0, .20);
+  }
+
+  .topic-card-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+  }
+
+  .topic-card-icon svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .topic-card-title {
+    font-size: clamp(16px, 4.2vw, 19px);
+    line-height: 1.1;
+  }
+
+  .topic-card-count {
+    font-size: 11px;
+    padding: 2px 8px;
+  }
+
+  .topic-card-pin-badge {
+    font-size: 11px;
+    padding: 2px 7px;
+  }
+
   .word-tile {
     min-height: 0;
     padding: 4px 8px;
@@ -1854,6 +2119,7 @@ html[dir="rtl"] .qp-name {
   text-align: right;
 }
 
-html[dir="rtl"] .page-arrow {
+html[dir="rtl"] .page-arrow,
+html[dir="rtl"] .back-topics-arrow {
   transform: scaleX(-1);
 }

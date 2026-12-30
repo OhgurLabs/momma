@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import {
   SUPPORTED_LANGUAGES,
+  TOPIC_BOARD_IDS,
   formatLocalizedSentence,
   getLanguageMeta,
   getLocalizedBoards,
@@ -444,6 +445,7 @@ describe('app.js Recent sentences replay & Translation Mode (behavioral)', () =>
       lastTapAt: 0,
       Date: { now: () => now },
       SUPPORTED_LANGUAGES,
+      TOPIC_BOARD_IDS,
       formatLocalizedSentence,
       getLanguageMeta,
       getUiStrings,
