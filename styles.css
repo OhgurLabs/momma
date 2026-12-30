@@ -626,3 +626,15 @@ input[type="range"],
   accent-color: #22c55e;
   cursor: pointer;
 }
+
+/* ── RTL Support (Arabic etc.) ────────────────────────── */
+html[dir="rtl"] .sentence-display {
+  text-align: right;
+}
+
+html[dir="rtl"] .brand-group,
+html[dir="rtl"] .top-actions,
+html[dir="rtl"] .sentence-actions,
+html[dir="rtl"] .tab-row {
+  direction: rtl;
+}

@@ -89,3 +89,61 @@ describe('Momma Voice Large-Button Predictive Engine', () => {
     }
   });
 });
+
+import {
+  SUPPORTED_LANGUAGES,
+  getLanguageMeta,
+  getUiStrings,
+  getLocalizedBoards,
+  getLocalizedPredictions,
+  formatLocalizedSentence,
+} from '../predictions.js';
+
+describe('Top 10 World Languages & Per-Device Custom Words', () => {
+  it('exposes all 10 world languages with complete boards, UI strings, and native predictions', () => {
+    assert.equal(SUPPORTED_LANGUAGES.length, 10);
+    const codes = SUPPORTED_LANGUAGES.map(l => l.code);
+    for (const c of ['en', 'es', 'zh', 'hi', 'ar', 'fr', 'pt', 'de', 'ja', 'ko']) {
+      assert.ok(codes.includes(c), `Missing language: ${c}`);
+      const meta = getLanguageMeta(c);
+      assert.ok(meta.bcp47.includes('-'), `Expected BCP-47 locale for ${c}`);
+      const ui = getUiStrings(c);
+      assert.ok(ui.speak && ui.undo && ui.clear && ui.testPhrase);
+      const boards = getLocalizedBoards(c);
+      for (const bid of ['starters', 'urgent', 'people', 'momma', 'tv', 'replies']) {
+        assert.ok(boards[bid].items.length >= 12, `${c}.${bid} must have >=12 items`);
+      }
+      // First non-urgent starter expands cleanly to 12 unique predictions
+      const starterWord = boards.starters.items[4].text;
+      const next = getLocalizedPredictions([starterWord], { lang: c });
+      assert.equal(next.length, 12, `Expected 12 predictions in ${c} after ${starterWord}`);
+      const norms = next.map(n => n.text.toLowerCase());
+      assert.equal(new Set(norms).size, norms.length, `Duplicate prediction in ${c}`);
+    }
+    assert.equal(getLanguageMeta('ar').dir, 'rtl');
+    assert.equal(getLanguageMeta('en').dir, 'ltr');
+  });
+
+  it('formats CJK sentences without spaces and Spanish/Arabic sentences cleanly', () => {
+    assert.equal(formatLocalizedSentence(['我', '想要', '喝水'], 'zh'), '我想要喝水');
+    assert.equal(formatLocalizedSentence(['私は', 'お水が欲しい'], 'ja'), '私はお水が欲しい');
+    assert.equal(formatLocalizedSentence(['yo', 'necesito', 'agua'], 'es'), 'Yo necesito agua');
+    assert.equal(formatLocalizedSentence(['أنا', 'أحتاج', 'ماء'], 'ar'), 'أنا أحتاج ماء');
+  });
+
+  it('merges per-device custom board words at the front without duplicates', () => {
+    const boards = getLocalizedBoards('en', {
+      customBoardWords: {
+        starters: [
+          { text: 'Ice cream', speakText: 'I would like some ice cream', instantSpeak: true },
+          { text: 'Water', speakText: 'Cold water please', instantSpeak: true },
+        ],
+      },
+    });
+    assert.equal(boards.starters.items[0].text, 'Ice cream');
+    assert.equal(boards.starters.items[0].instantSpeak, true);
+    assert.equal(boards.starters.items[1].text, 'Water');
+    const waterCount = boards.starters.items.filter(i => i.text.toLowerCase() === 'water').length;
+    assert.equal(waterCount, 1, 'Custom word should override without duplicating built-in tile');
+  });
+});

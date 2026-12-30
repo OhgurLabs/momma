@@ -1,3 +1,6 @@
+import { SUPPORTED_LANGUAGES, LANGUAGE_PACKS, getLanguageMeta } from './langs.js';
+export { SUPPORTED_LANGUAGES, LANGUAGE_PACKS, getLanguageMeta };
+
 // Momma Voice — Button-Driven Predictive AAC Engine (Large-Target Dexterity Edition)
 // Pure ES module (works identically in browser and Node tests, 100% offline).
 
@@ -568,4 +571,170 @@ export function recordLearnedSentence(learnedTransitions, tokens) {
     next[key] = bucket;
   }
   return next;
+}
+
+export const EN_UI = {
+  placeholder: 'Tap any button below…',
+  speak: 'Speak', undo: 'Undo', clear: 'Clear',
+  recent: 'Recent', type: 'Type', night: 'Night', edit: 'Edit',
+  nextWords: 'Next Words', afterPrefix: 'After',
+  testPhrase: 'Hello Momma, this voice is ready.',
+  tabs: {
+    starters: 'Home',
+    urgent: 'Urgent',
+    people: 'People',
+    momma: 'Momma',
+    tv: 'TV & Fun',
+    replies: 'Replies',
+  },
+};
+
+export function getUiStrings(langCode = 'en') {
+  if (!langCode || langCode === 'en' || !LANGUAGE_PACKS[langCode]) return EN_UI;
+  return {
+    ...EN_UI,
+    ...LANGUAGE_PACKS[langCode].ui,
+    tabs: { ...EN_UI.tabs, ...(LANGUAGE_PACKS[langCode].ui?.tabs || {}) },
+  };
+}
+
+/**
+ * Return localized category boards merged with per-device custom words & custom people.
+ */
+export function getLocalizedBoards(langCode = 'en', { customBoardWords = {}, customPeople = [] } = {}) {
+  const ui = getUiStrings(langCode);
+  const pack = langCode !== 'en' ? LANGUAGE_PACKS[langCode] : null;
+
+  const baseBoards = {
+    starters: { label: ui.tabs.starters, items: pack ? pack.starters : CATEGORY_BOARDS.starters.items },
+    urgent:   { label: ui.tabs.urgent,   items: pack ? pack.urgent   : CATEGORY_BOARDS.urgent.items },
+    people:   { label: ui.tabs.people,   items: CATEGORY_BOARDS.people.items },
+    momma:    { label: ui.tabs.momma,    items: CATEGORY_BOARDS.momma.items },
+    tv:       { label: ui.tabs.tv,       items: pack ? pack.tv       : CATEGORY_BOARDS.tv.items },
+    replies:  { label: ui.tabs.replies,  items: pack ? pack.replies  : CATEGORY_BOARDS.replies.items },
+  };
+
+  const merged = {};
+  for (const [boardId, board] of Object.entries(baseBoards)) {
+    const out = [];
+    const seen = new Set();
+    const pushUnique = (item) => {
+      if (!item || !item.text) return;
+      const k = normalizeKey(item.text);
+      if (seen.has(k)) return;
+      seen.add(k);
+      out.push(item);
+    };
+
+    // Custom words added by user for this board appear first (per-device localStorage only)
+    const boardCustoms = Array.isArray(customBoardWords?.[boardId]) ? customBoardWords[boardId] : [];
+    for (const cw of boardCustoms) {
+      pushUnique({
+        text: String(cw.text || '').trim(),
+        speakText: cw.speakText ? String(cw.speakText).trim() : undefined,
+        instantSpeak: Boolean(cw.instantSpeak),
+        role: cw.role || 'custom',
+        isCustom: true,
+      });
+    }
+
+    // Custom people also surface at top of People board
+    if (boardId === 'people' && Array.isArray(customPeople)) {
+      for (const name of customPeople) {
+        pushUnique({ text: String(name || '').trim(), role: 'custom', isCustom: true });
+      }
+    }
+
+    for (const item of board.items) pushUnique(item);
+    merged[boardId] = { label: board.label, items: out };
+  }
+  return merged;
+}
+
+/**
+ * Language-aware predictions wrapper: uses English PREDICTION_RULES for 'en',
+ * and localized pack rules + endings for all other supported languages.
+ */
+export function getLocalizedPredictions(tokens, options = {}) {
+  const langCode = options.lang || 'en';
+  if (!langCode || langCode === 'en' || !LANGUAGE_PACKS[langCode]) {
+    const limit = Number.isInteger(options.limit) && options.limit > 0 ? options.limit : 12;
+    const cleanTokens = (Array.isArray(tokens) ? tokens : []).map(t => String(t || '').trim()).filter(Boolean);
+    if (cleanTokens.length === 0) {
+      const boards = getLocalizedBoards('en', options);
+      return boards.starters.items.slice(0, limit);
+    }
+    return getPredictions(tokens, options);
+  }
+
+  const pack = LANGUAGE_PACKS[langCode];
+  const limit = Number.isInteger(options.limit) && options.limit > 0 ? options.limit : 12;
+  const customRules = options.customRules || {};
+  const learnedTransitions = options.learnedTransitions || {};
+  const customPeople = Array.isArray(options.customPeople) ? options.customPeople : [];
+
+  const cleanTokens = (Array.isArray(tokens) ? tokens : []).map(t => String(t || '').trim()).filter(Boolean);
+  if (cleanTokens.length === 0) {
+    const boards = getLocalizedBoards(langCode, options);
+    return boards.starters.items.slice(0, limit);
+  }
+
+  const words = cleanTokens.join(' ').split(/\s+/).filter(Boolean);
+  const suffixKeys = [];
+  for (let n = Math.min(5, words.length); n >= 1; n--) {
+    suffixKeys.push(normalizeKey(words.slice(-n).join(' ')));
+  }
+  const lastTileKey = normalizeKey(cleanTokens[cleanTokens.length - 1]);
+  if (!suffixKeys.includes(lastTileKey)) suffixKeys.unshift(lastTileKey);
+
+  const seen = new Set();
+  const results = [];
+  const pushItem = (text, roleOverride = null, source = 'rule') => {
+    const cleaned = String(text || '').trim();
+    if (!cleaned) return;
+    const norm = normalizeKey(cleaned);
+    if (seen.has(norm) || norm === lastTileKey) return;
+    seen.add(norm);
+    results.push({ text: cleaned, role: roleOverride || classifyRole(cleaned), source });
+  };
+
+  for (const key of suffixKeys) {
+    if (Array.isArray(customRules[key])) {
+      for (const item of customRules[key]) pushItem(item, 'custom', 'custom');
+    }
+  }
+  if (customPeople.length > 0 && ['llamar', 'revisar', '打电话', '看看', 'फ़ोन करें', 'اتصل بـ', 'اطمئن على', 'appeler', 'vérifier', 'ligar', 'anrufen', '電話', '전화'].includes(lastTileKey)) {
+    for (const name of customPeople) pushItem(name, 'person', 'custom');
+  }
+  for (const key of suffixKeys.slice(0, 2)) {
+    const bucket = learnedTransitions[key];
+    if (bucket && typeof bucket === 'object') {
+      const sorted = Object.entries(bucket).filter(([, c]) => Number(c) > 0).sort((a, b) => b[1] - a[1]);
+      for (const [nextPhrase] of sorted.slice(0, 4)) pushItem(nextPhrase, null, 'learned');
+    }
+  }
+  for (const key of suffixKeys) {
+    const list = pack.rules?.[key];
+    if (Array.isArray(list)) {
+      for (const item of list) pushItem(item, null, 'rule');
+    }
+  }
+  for (const ending of (pack.endings || [])) {
+    if (results.length >= limit) break;
+    pushItem(ending, null, 'fallback');
+  }
+  return results.slice(0, limit);
+}
+
+export function formatLocalizedSentence(tokens, langCode = 'en') {
+  const meta = getLanguageMeta(langCode);
+  if (!langCode || langCode === 'en') return formatSentence(tokens);
+  const clean = (Array.isArray(tokens) ? tokens : []).map(t => String(t || '').trim()).filter(Boolean);
+  if (clean.length === 0) return '';
+  if (meta.noSpaces) {
+    return clean.join('');
+  }
+  const joined = clean.join(' ').replace(/\s+([?.!,؟])/g, '$1').trim();
+  if (!joined) return '';
+  return joined.charAt(0).toUpperCase() + joined.slice(1);
 }

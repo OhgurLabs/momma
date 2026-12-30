@@ -1,7 +1,10 @@
 import {
-  CATEGORY_BOARDS,
-  getPredictions,
-  formatSentence,
+  SUPPORTED_LANGUAGES,
+  getLanguageMeta,
+  getUiStrings,
+  getLocalizedBoards,
+  getLocalizedPredictions,
+  formatLocalizedSentence,
   recordLearnedSentence,
   normalizeKey,
 } from './predictions.js';
@@ -9,13 +12,15 @@ import {
 const STORAGE_KEY = 'momma-voice-state-v2';
 
 const defaultPrefs = {
+  lang: 'en',
   speakOnTap: true,
   rate: 0.92,
   volume: 1.0,
   voiceName: '',
   theme: 'classic',
-  cols: 4, // Extra-large buttons by default for dexterity
+  cols: 4,
   customPeople: [],
+  customBoardWords: {}, // { [boardId]: [{ text, speakText?, instantSpeak?, role? }] } — strictly local to this device
   customRules: {},
   learnedTransitions: {},
   history: [],
@@ -29,7 +34,9 @@ function loadPrefs() {
     return {
       ...defaultPrefs,
       ...parsed,
+      lang: SUPPORTED_LANGUAGES.some(l => l.code === parsed.lang) ? parsed.lang : 'en',
       customPeople: Array.isArray(parsed.customPeople) ? parsed.customPeople : [],
+      customBoardWords: parsed.customBoardWords && typeof parsed.customBoardWords === 'object' ? parsed.customBoardWords : {},
       customRules: parsed.customRules && typeof parsed.customRules === 'object' ? parsed.customRules : {},
       learnedTransitions: parsed.learnedTransitions && typeof parsed.learnedTransitions === 'object' ? parsed.learnedTransitions : {},
       history: Array.isArray(parsed.history) ? parsed.history : [],
@@ -42,12 +49,20 @@ function loadPrefs() {
 let prefs = loadPrefs();
 let tokens = [];
 let activeTab = 'starters';
-let availableVoices = [];
+let allVoices = [];
 let lastTapKey = '';
 let lastTapAt = 0;
+let activeUtterance = null;
+let speakPulseTimeout = null;
 
 function savePrefs() {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs)); } catch {}
+}
+
+function clampVolume(v) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return 1.0;
+  return Math.max(0, Math.min(1, Math.round(n * 100) / 100));
 }
 
 const elGrid = document.getElementById('tile-grid');
@@ -67,47 +82,52 @@ function showToast(msg) {
   elToast.textContent = msg;
   elToast.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { elToast.hidden = true; }, 2200);
+  toastTimer = setTimeout(() => { elToast.hidden = true; }, 2400);
 }
 
+// ── Voices & Language-Aware Speech Synthesis ───────────
 function loadVoices() {
   if (!('speechSynthesis' in window)) return;
   const list = window.speechSynthesis.getVoices() || [];
   if (list.length > 0) {
-    availableVoices = list.filter(v => /^en/i.test(v.lang));
-    if (availableVoices.length === 0) availableVoices = list;
+    allVoices = list;
     renderVoiceSelect();
   }
 }
 
-// Keep active utterance referenced so Chrome/iOS GC never kills speech mid-sentence
-let activeUtterance = null;
-let speakPulseTimeout = null;
+function getVoicesForCurrentLang() {
+  const meta = getLanguageMeta(prefs.lang);
+  const langPrefix = meta.code.toLowerCase();
+  const matched = allVoices.filter(v => (v.lang || '').toLowerCase().startsWith(langPrefix));
+  return matched.length > 0 ? matched : allVoices;
+}
 
 function pickBestLocalVoice() {
-  if (!availableVoices.length) loadVoices();
+  if (!allVoices.length) loadVoices();
+  const meta = getLanguageMeta(prefs.lang);
+  const prefix = meta.code.toLowerCase();
   if (prefs.voiceName) {
-    const exact = availableVoices.find(v => v.name === prefs.voiceName);
-    if (exact) return exact;
+    const exact = allVoices.find(v => v.name === prefs.voiceName);
+    if (exact && (exact.lang || '').toLowerCase().startsWith(prefix)) return exact;
   }
-  // Prefer on-device (localService) English voices so offline/5G never goes silent!
-  const localEn = availableVoices.filter(v => v.localService && /^en/i.test(v.lang));
-  if (localEn.length > 0) {
-    return localEn.find(v => /en[-_]US/i.test(v.lang) && /samantha|female|natural|google|samsung/i.test(v.name))
-      || localEn.find(v => /en[-_]US/i.test(v.lang))
-      || localEn[0];
+  const localLang = allVoices.filter(v => v.localService && (v.lang || '').toLowerCase().startsWith(prefix));
+  if (localLang.length > 0) {
+    const exactLocale = localLang.find(v => (v.lang || '').toLowerCase().replace('_', '-') === meta.bcp47.toLowerCase());
+    return exactLocale || localLang[0];
   }
-  // Return null to let the OS default English TTS voice speak reliably
+  const anyLang = allVoices.filter(v => (v.lang || '').toLowerCase().startsWith(prefix));
+  if (anyLang.length > 0) return anyLang[0];
   return null;
 }
 
 function speakText(text, { isFullSentence = false } = {}) {
   const clean = String(text || '').trim();
   if (!clean) return;
+  const meta = getLanguageMeta(prefs.lang);
 
   if (window.MommaNativeTTS && typeof window.MommaNativeTTS.speak === 'function') {
     if (isFullSentence) pulseSpeakButton(true);
-    window.MommaNativeTTS.speak(clean, Number(prefs.rate) || 0.92, clampVolume(prefs.volume));
+    window.MommaNativeTTS.speak(clean, Number(prefs.rate) || 0.92, clampVolume(prefs.volume), meta.bcp47);
     if (isFullSentence) setTimeout(() => pulseSpeakButton(false), 1200);
     return;
   }
@@ -119,13 +139,12 @@ function speakText(text, { isFullSentence = false } = {}) {
 
   try {
     const synth = window.speechSynthesis;
-    // Unstick paused synth (common Chrome Android & iOS Safari quirk)
     if (synth.paused) {
       try { synth.resume(); } catch {}
     }
 
     const utter = new SpeechSynthesisUtterance(clean);
-    utter.lang = 'en-US';
+    utter.lang = meta.bcp47;
     utter.rate = Number(prefs.rate) || 0.92;
     utter.pitch = 1.0;
     utter.volume = clampVolume(prefs.volume);
@@ -137,7 +156,6 @@ function speakText(text, { isFullSentence = false } = {}) {
 
     if (isFullSentence) {
       pulseSpeakButton(true);
-      // Safety timeout in case Android/iOS doesn't fire onend
       speakPulseTimeout = setTimeout(() => pulseSpeakButton(false), Math.max(1500, clean.length * 110));
     }
 
@@ -153,12 +171,8 @@ function speakText(text, { isFullSentence = false } = {}) {
       }
     };
 
-    // CRITICAL Chrome Android / iOS Safari fix:
-    // Calling cancel() unconditionally right before speak() silently drops audio on many phones!
-    // Only cancel if something is actively speaking/pending.
     if (synth.speaking || synth.pending) {
       synth.cancel();
-      // Keep direct speak on iOS; short queue settle only if still speaking
       setTimeout(() => {
         try {
           if (synth.paused) synth.resume();
@@ -180,19 +194,36 @@ function pulseSpeakButton(active) {
   elBtnSpeak.classList.toggle('is-speaking', Boolean(active));
 }
 
-function applyThemeAndGrid() {
+// ── Rendering ──────────────────────────────────────────
+function applyLanguageAndTheme() {
+  const meta = getLanguageMeta(prefs.lang);
+  const ui = getUiStrings(prefs.lang);
+  document.documentElement.lang = meta.bcp47;
+  document.documentElement.dir = meta.dir;
+
+  const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+  setTxt('lbl-recent', ui.recent);
+  setTxt('lbl-type', ui.type);
+  setTxt('lbl-night', ui.night);
+  setTxt('lbl-edit', ui.edit);
+  setTxt('lbl-speak', ui.speak);
+  setTxt('lbl-undo', ui.undo);
+  setTxt('lbl-clear', ui.clear);
+
   const isNight = prefs.theme === 'night';
   document.body.classList.toggle('theme-night', isNight);
   elThemeIcon.innerHTML = isNight
     ? '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>'
     : '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+
   const useCols = activeTab === 'momma' ? 5 : (prefs.cols === 5 ? 5 : 4);
   document.documentElement.style.setProperty('--cols', String(useCols));
   elGrid.classList.toggle('cols-5', useCols === 5);
 }
 
 function renderSentenceBar() {
-  const formatted = formatSentence(tokens);
+  const ui = getUiStrings(prefs.lang);
+  const formatted = formatLocalizedSentence(tokens, prefs.lang);
   const hasText = formatted.length > 0;
   elSentenceDisplay.classList.toggle('is-empty', !hasText);
   if (hasText) {
@@ -200,7 +231,7 @@ function renderSentenceBar() {
     elSentenceContent.textContent = formatted;
   } else {
     elSentenceContent.className = 'sentence-placeholder';
-    elSentenceContent.textContent = 'Tap any button below…';
+    elSentenceContent.textContent = ui.placeholder;
   }
   elBtnSpeak.disabled = !hasText;
   elBtnUndo.disabled = !hasText;
@@ -208,11 +239,17 @@ function renderSentenceBar() {
 }
 
 function renderTabs() {
+  const ui = getUiStrings(prefs.lang);
+  const boards = getLocalizedBoards(prefs.lang, {
+    customBoardWords: prefs.customBoardWords,
+    customPeople: prefs.customPeople,
+  });
+
   const tabs = [];
   if (tokens.length > 0) {
-    tabs.push({ id: 'next', label: 'Next Words' });
+    tabs.push({ id: 'next', label: ui.nextWords });
   }
-  for (const [id, board] of Object.entries(CATEGORY_BOARDS)) {
+  for (const [id, board] of Object.entries(boards)) {
     tabs.push({ id, label: board.label });
   }
 
@@ -235,38 +272,39 @@ function renderTabs() {
 }
 
 function getCurrentTiles() {
-  const limit = activeTab === 'momma' ? 15 : (prefs.cols === 5 ? 15 : 12);
+  const boards = getLocalizedBoards(prefs.lang, {
+    customBoardWords: prefs.customBoardWords,
+    customPeople: prefs.customPeople,
+  });
+  const baseLimit = activeTab === 'momma' ? 15 : (prefs.cols === 5 ? 15 : 12);
   if (activeTab === 'next' && tokens.length > 0) {
-    return getPredictions(tokens, {
-      limit,
+    return getLocalizedPredictions(tokens, {
+      lang: prefs.lang,
+      limit: baseLimit,
       customRules: prefs.customRules,
       learnedTransitions: prefs.learnedTransitions,
       customPeople: prefs.customPeople,
+      customBoardWords: prefs.customBoardWords,
     });
   }
-
-  if (activeTab === 'people' && prefs.customPeople.length > 0) {
-    const base = CATEGORY_BOARDS.people.items;
-    const customItems = prefs.customPeople.map(name => ({ text: name, role: 'custom' }));
-    const seen = new Set(customItems.map(i => normalizeKey(i.text)));
-    const merged = [...customItems];
-    for (const item of base) {
-      if (!seen.has(normalizeKey(item.text))) merged.push(item);
-    }
-    return merged.slice(0, limit);
-  }
-
-  const board = CATEGORY_BOARDS[activeTab] || CATEGORY_BOARDS.starters;
-  return board.items.slice(0, limit);
+  const board = boards[activeTab] || boards.starters;
+  // Always show all user-added custom words on a board even if it exceeds 12!
+  const customCount = (prefs.customBoardWords?.[activeTab] || []).length;
+  return board.items.slice(0, Math.max(baseLimit, baseLimit + customCount));
 }
 
 function renderTiles() {
+  const ui = getUiStrings(prefs.lang);
+  const boards = getLocalizedBoards(prefs.lang, {
+    customBoardWords: prefs.customBoardWords,
+    customPeople: prefs.customPeople,
+  });
   const items = getCurrentTiles();
   const lastWord = tokens.length > 0 ? tokens[tokens.length - 1] : '';
   if (activeTab === 'next' && lastWord) {
-    elModeBadge.textContent = `After "${lastWord}"`;
+    elModeBadge.textContent = `${ui.afterPrefix} "${lastWord}"`;
   } else {
-    elModeBadge.textContent = CATEGORY_BOARDS[activeTab]?.label || 'Home';
+    elModeBadge.textContent = boards[activeTab]?.label || ui.tabs.starters;
   }
 
   elGrid.innerHTML = '';
@@ -293,24 +331,23 @@ function renderTiles() {
 }
 
 function renderAll() {
-  applyThemeAndGrid();
+  applyLanguageAndTheme();
   renderSentenceBar();
   renderTabs();
   renderTiles();
 }
 
+// ── Core Interactions ──────────────────────────────────
 function handleTileTap(item) {
   const displayOrSpoken = String(item.speakText || item.text || '').trim();
   if (!displayOrSpoken) return;
 
-  // Dexterity guard: ignore accidental tremor double-tap on the same tile within 280ms
   const now = Date.now();
   const tapKey = normalizeKey(displayOrSpoken);
   if (tapKey === lastTapKey && (now - lastTapAt) < 280) return;
   lastTapKey = tapKey;
   lastTapAt = now;
 
-  // If urgent/quick-reply tile is tapped when sentence is empty, speak the full clear phrase immediately!
   if (item.instantSpeak && tokens.length === 0) {
     tokens = [displayOrSpoken];
     activeTab = 'next';
@@ -328,7 +365,7 @@ function handleTileTap(item) {
 }
 
 function handleSpeakSentence() {
-  const formatted = formatSentence(tokens);
+  const formatted = formatLocalizedSentence(tokens, prefs.lang);
   if (!formatted) return;
   speakText(formatted, { isFullSentence: true });
 
@@ -354,10 +391,47 @@ function handleClear() {
   renderAll();
 }
 
+// ── Modals & Caregiver Controls ────────────────────────
 function openModal(id) { document.getElementById(id).hidden = false; }
 function closeModal(id) { document.getElementById(id).hidden = true; }
 
+function updateVolumeUI(vol) {
+  const v = clampVolume(vol);
+  const slider = document.getElementById('volume-slider');
+  const label = document.getElementById('volume-value');
+  if (slider) slider.value = String(v);
+  if (label) label.textContent = `${Math.round(v * 100)}%`;
+}
+
+function renderLanguageSelect() {
+  const sel = document.getElementById('language-select');
+  if (!sel) return;
+  sel.innerHTML = '';
+  for (const lang of SUPPORTED_LANGUAGES) {
+    const opt = document.createElement('option');
+    opt.value = lang.code;
+    opt.textContent = lang.name === lang.nativeName ? lang.name : `${lang.name} — ${lang.nativeName}`;
+    if (lang.code === prefs.lang) opt.selected = true;
+    sel.appendChild(opt);
+  }
+}
+
+function renderVoiceSelect() {
+  const sel = document.getElementById('voice-select');
+  if (!sel) return;
+  const meta = getLanguageMeta(prefs.lang);
+  sel.innerHTML = `<option value="">Automatic (${meta.name} On-Device Voice)</option>`;
+  for (const v of getVoicesForCurrentLang()) {
+    const opt = document.createElement('option');
+    opt.value = v.name;
+    opt.textContent = `${v.name} (${v.lang})${v.localService ? '' : ' • Online'}`;
+    if (v.name === prefs.voiceName) opt.selected = true;
+    sel.appendChild(opt);
+  }
+}
+
 function renderHistoryModal() {
+  const ui = getUiStrings(prefs.lang);
   const list = document.getElementById('history-list');
   list.innerHTML = '';
   if (prefs.history.length === 0) {
@@ -375,27 +449,42 @@ function renderHistoryModal() {
     btn.className = 'action-btn btn-speak';
     btn.style.minHeight = '54px';
     btn.style.minWidth = '112px';
-    btn.textContent = 'Speak';
+    btn.textContent = ui.speak;
     btn.addEventListener('click', () => speakText(sentence, { isFullSentence: true }));
     row.append(txt, btn);
     list.appendChild(row);
   }
 }
 
-function renderVoiceSelect() {
-  const sel = document.getElementById('voice-select');
-  if (!sel) return;
-  sel.innerHTML = '<option value="">Automatic (Best English Voice)</option>';
-  for (const v of availableVoices) {
-    const opt = document.createElement('option');
-    opt.value = v.name;
-    opt.textContent = `${v.name} (${v.lang})`;
-    if (v.name === prefs.voiceName) opt.selected = true;
-    sel.appendChild(opt);
-  }
-}
-
 function renderCaregiverLists() {
+  // 1. Custom Board Words (per-device local only)
+  const boardWordsEl = document.getElementById('custom-board-words-list');
+  boardWordsEl.innerHTML = '';
+  const ui = getUiStrings(prefs.lang);
+  for (const [boardId, items] of Object.entries(prefs.customBoardWords || {})) {
+    if (!Array.isArray(items)) continue;
+    const boardLabel = ui.tabs[boardId] || boardId;
+    for (const item of items) {
+      const chip = document.createElement('span');
+      chip.className = 'removable-chip';
+      chip.textContent = `[${boardLabel}] ${item.text}${item.instantSpeak ? ' ⚡' : ''}`;
+      const rm = document.createElement('button');
+      rm.type = 'button';
+      rm.textContent = '×';
+      rm.setAttribute('aria-label', `Remove ${item.text}`);
+      rm.addEventListener('click', () => {
+        prefs.customBoardWords[boardId] = (prefs.customBoardWords[boardId] || []).filter(w => normalizeKey(w.text) !== normalizeKey(item.text));
+        if (prefs.customBoardWords[boardId].length === 0) delete prefs.customBoardWords[boardId];
+        savePrefs();
+        renderCaregiverLists();
+        renderAll();
+      });
+      chip.appendChild(rm);
+      boardWordsEl.appendChild(chip);
+    }
+  }
+
+  // 2. Extra Family & Friends Names
   const peopleEl = document.getElementById('custom-people-list');
   peopleEl.innerHTML = '';
   for (const name of prefs.customPeople) {
@@ -416,6 +505,7 @@ function renderCaregiverLists() {
     peopleEl.appendChild(chip);
   }
 
+  // 3. Custom Follow-Up Rules
   const rulesEl = document.getElementById('custom-rules-list');
   rulesEl.innerHTML = '';
   for (const [trigger, list] of Object.entries(prefs.customRules)) {
@@ -436,21 +526,8 @@ function renderCaregiverLists() {
   }
 }
 
-function clampVolume(v) {
-  const n = Number(v);
-  if (!Number.isFinite(n)) return 1.0;
-  return Math.max(0, Math.min(1, Math.round(n * 100) / 100));
-}
-
-function updateVolumeUI(vol) {
-  const v = clampVolume(vol);
-  const slider = document.getElementById('volume-slider');
-  const label = document.getElementById('volume-value');
-  if (slider) slider.value = String(v);
-  if (label) label.textContent = `${Math.round(v * 100)}%`;
-}
-
 function openSettingsModal() {
+  renderLanguageSelect();
   document.getElementById('rate-slider').value = String(prefs.rate);
   document.getElementById('rate-value').textContent = `${Number(prefs.rate).toFixed(2)}×`;
   updateVolumeUI(prefs.volume);
@@ -461,6 +538,7 @@ function openSettingsModal() {
   openModal('modal-settings');
 }
 
+// ── Event Wiring ───────────────────────────────────────
 elBtnSpeak.addEventListener('click', handleSpeakSentence);
 elSentenceDisplay.addEventListener('click', handleSpeakSentence);
 elBtnUndo.addEventListener('click', handleUndo);
@@ -469,7 +547,7 @@ elBtnClear.addEventListener('click', handleClear);
 elBtnTheme.addEventListener('click', () => {
   prefs.theme = prefs.theme === 'night' ? 'classic' : 'night';
   savePrefs();
-  applyThemeAndGrid();
+  applyLanguageAndTheme();
 });
 
 document.getElementById('btn-history').addEventListener('click', () => {
@@ -502,6 +580,49 @@ document.getElementById('kbd-add-speak').addEventListener('click', () => {
 });
 
 document.getElementById('btn-settings').addEventListener('click', openSettingsModal);
+
+document.getElementById('language-select').addEventListener('change', (e) => {
+  const code = e.target.value;
+  if (!SUPPORTED_LANGUAGES.some(l => l.code === code)) return;
+  prefs.lang = code;
+  prefs.voiceName = ''; // auto-pick matching voice for new language
+  tokens = [];
+  activeTab = 'starters';
+  savePrefs();
+  renderVoiceSelect();
+  renderCaregiverLists();
+  renderAll();
+  const meta = getLanguageMeta(code);
+  showToast(`Language: ${meta.nativeName}`);
+});
+
+document.getElementById('btn-add-board-word').addEventListener('click', () => {
+  const boardId = document.getElementById('custom-word-board').value || 'starters';
+  const textInput = document.getElementById('custom-word-text');
+  const speakInput = document.getElementById('custom-word-speak');
+  const instantCheck = document.getElementById('custom-word-instant');
+  const text = textInput.value.trim();
+  const speakTextVal = speakInput.value.trim();
+  if (!text) return;
+
+  const list = Array.isArray(prefs.customBoardWords[boardId]) ? prefs.customBoardWords[boardId] : [];
+  const filtered = list.filter(w => normalizeKey(w.text) !== normalizeKey(text));
+  filtered.unshift({
+    text,
+    ...(speakTextVal ? { speakText: speakTextVal } : {}),
+    instantSpeak: Boolean(instantCheck.checked),
+    role: boardId === 'urgent' ? 'urgent' : 'custom',
+  });
+  prefs.customBoardWords[boardId] = filtered;
+  savePrefs();
+  renderCaregiverLists();
+  renderAll();
+  textInput.value = '';
+  speakInput.value = '';
+  instantCheck.checked = false;
+  showToast(`Added "${text}" to this device`);
+});
+
 document.getElementById('voice-select').addEventListener('change', (e) => { prefs.voiceName = e.target.value; savePrefs(); });
 document.getElementById('rate-slider').addEventListener('input', (e) => {
   prefs.rate = Number(e.target.value) || 0.92;
@@ -544,7 +665,8 @@ document.getElementById('btn-add-rule').addEventListener('click', () => {
 });
 
 document.getElementById('btn-test-speech').addEventListener('click', () => {
-  speakText('Hello Momma, this voice is ready.', { isFullSentence: true });
+  const ui = getUiStrings(prefs.lang);
+  speakText(ui.testPhrase, { isFullSentence: true });
 });
 
 document.getElementById('volume-slider').addEventListener('input', (e) => {
@@ -569,7 +691,7 @@ document.getElementById('btn-export-json').addEventListener('click', () => {
   const blob = new Blob([JSON.stringify(prefs, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = 'momma-voice-backup.json';
+  a.download = 'mommas-voice-backup.json';
   a.click();
   URL.revokeObjectURL(a.href);
   showToast('Backup downloaded');
@@ -582,6 +704,8 @@ document.getElementById('import-json-input').addEventListener('change', async (e
     const parsed = JSON.parse(await file.text());
     prefs = { ...defaultPrefs, ...parsed };
     savePrefs();
+    renderLanguageSelect();
+    renderVoiceSelect();
     renderCaregiverLists();
     renderAll();
     showToast('Backup restored');
