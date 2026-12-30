@@ -376,11 +376,13 @@ export const PREDICTION_RULES = {
     'Dad', 'Cindy', 'Brett', 'Michael',
     'Mason', 'Ellie', 'Logan', 'Caydence',
     'Friend', 'Mom', 'the nurse', 'the doctor',
+    'you', 'him', 'her', 'them', 'me',
   ],
   'to call': [
     'Dad', 'Cindy', 'Brett', 'Michael',
     'Mason', 'Ellie', 'Logan', 'Caydence',
     'Friend', 'Mom', 'the nurse', 'the doctor',
+    'you', 'him', 'her', 'them', 'me',
   ],
   'check on': [
     'Dad', 'Cindy', 'Brett', 'Michael',
@@ -396,11 +398,13 @@ export const PREDICTION_RULES = {
     'Dad', 'Cindy', 'Brett', 'Michael',
     'Mason', 'Ellie', 'Logan', 'Caydence',
     'Friend', 'Mom', 'the nurse', 'the doctor',
+    'you', 'him', 'her', 'them', 'us', 'me', 'everyone',
   ],
   'ask': [
     'Dad', 'Cindy', 'Brett', 'Michael',
     'Mason', 'Ellie', 'Logan', 'Caydence',
     'Friend', 'the doctor', 'the nurse', 'about',
+    'you', 'him', 'her', 'them', 'us', 'me', 'everyone',
   ],
   'pay': [
     'the bill', 'the bills', 'it', 'online',
@@ -2333,6 +2337,11 @@ export const PREDICTION_RULES = {
     'tonight', 'the truth', 'more', 'please',
     'what happened', 'when', 'about', 'soon',
   ],
+  'tell everyone': [
+    'hi', 'I love them', 'thank you', 'now',
+    'right now', 'later', 'today', 'tonight',
+    'please', 'the news', 'to call me', 'I am okay',
+  ],
   'ask him': [
     'about', 'to call me', 'please', 'now',
     'right now', 'later', 'today', 'tonight',
@@ -2352,6 +2361,11 @@ export const PREDICTION_RULES = {
     'later', 'now', 'right now', 'about',
     'again', 'tomorrow', 'today', 'please',
     'anything', 'when ready', 'tonight', 'thank you',
+  ],
+  'ask everyone': [
+    'about', 'please', 'now', 'right now',
+    'later', 'today', 'tonight', 'for help',
+    'to call me', 'when ready', 'if they can', 'thank you',
   ],
   'call him': [
     'please', 'now', 'right now', 'later',

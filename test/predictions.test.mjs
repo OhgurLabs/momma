@@ -1931,4 +1931,36 @@ describe('Deterministic 7-Board Chain Audit Gate & Adult 4-to-5 Word Target Chai
     assert.equal(formatSentence(['Did', 'you', 'check on']), 'Did you check on');
     assert.equal(formatSentence(['Did', 'the', 'doctor', 'come by']), 'Did the doctor come by?');
   });
+
+  it('includes object pronouns after tell, ask, and call while keeping active people first', () => {
+    const afterTell = getPredictions(['I', 'want', 'to', 'tell']).map(p => p.text);
+    assert.equal(afterTell[0], 'Dad');
+    for (const p of ['you', 'him', 'her', 'them', 'us', 'me', 'everyone']) {
+      assert.ok(afterTell.includes(p), `Missing "${p}" after I -> want -> to -> tell`);
+    }
+    const exactYou = getPredictions(['I', 'want', 'to', 'tell']).find(p => p.text === 'you');
+    assert.equal(exactYou?.source, 'rule');
+    assert.equal(getPredictionContextLabel(['I', 'want', 'to', 'tell', 'you']), 'tell you');
+    assert.equal(formatSentence(['I', 'want', 'to', 'tell', 'you', 'something']), 'I want to tell you something');
+
+    const afterTellEveryone = getPredictions(['I', 'want', 'to', 'tell', 'everyone']);
+    assert.ok(afterTellEveryone.slice(0, 12).every(p => p.source === 'rule'));
+
+    const afterAsk = getPredictions(['Please', 'ask']).map(p => p.text);
+    assert.equal(afterAsk[0], 'Dad');
+    for (const p of ['you', 'him', 'her', 'them', 'us', 'me', 'everyone']) {
+      assert.ok(afterAsk.includes(p), `Missing "${p}" after Please -> ask`);
+    }
+
+    const afterAskEveryone = getPredictions(['Please', 'ask', 'everyone']);
+    assert.ok(afterAskEveryone.slice(0, 12).every(p => p.source === 'rule'));
+
+    for (const tokens of [['Call'], ['I', 'want', 'to', 'call']]) {
+      const afterCall = getPredictions(tokens).map(p => p.text);
+      assert.equal(afterCall[0], 'Dad');
+      for (const p of ['you', 'him', 'her', 'them', 'me']) {
+        assert.ok(afterCall.includes(p), `Missing "${p}" after ${JSON.stringify(tokens)}`);
+      }
+    }
+  });
 });

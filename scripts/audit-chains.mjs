@@ -166,6 +166,7 @@ export const TARGET_ADULT_CHAINS = [
   { steps: ['Check on', 'Dad', 'tonight', 'please'], expected: 'Check on Dad tonight please', board: 'momma' },
   { steps: ['What', 'did', 'the', 'doctor', 'say'], expected: 'What did the doctor say?', board: 'questions' },
   { steps: ['She', 'is', 'coming', 'back', 'soon'], expected: 'She is coming back soon', board: 'statements' },
+  { steps: ['I', 'want', 'to', 'tell', 'you', 'something'], expected: 'I want to tell you something', board: 'statements' },
 ];
 
 const AUX_WORDS = new Set([
