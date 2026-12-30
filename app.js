@@ -43,7 +43,7 @@ const defaultPrefs = {
     piper: [],
   },
   theme: 'classic',
-  cols: 4,
+  cols: 'auto',
   navigationMode: 'paging',
   peopleList: resolvePeopleList({}),
   customPeople: [],
@@ -293,19 +293,87 @@ function isPhoneViewport() {
   return phoneMediaQuery ? phoneMediaQuery.matches : window.innerWidth <= 720;
 }
 
+function normalizeColsPref(value) {
+  if (value === 'auto' || value === '' || value == null) return 'auto';
+  const n = Math.round(Number(value));
+  if (!Number.isFinite(n) || n < 1 || n > 10) return 'auto';
+  return n;
+}
+
+function getViewportWidth() {
+  return typeof window !== 'undefined' && Number.isFinite(window.innerWidth) ? window.innerWidth : 1024;
+}
+
+function getViewportHeight() {
+  return typeof window !== 'undefined' && Number.isFinite(window.innerHeight) ? window.innerHeight : 768;
+}
+
+function getViewportMaxCols(width = getViewportWidth()) {
+  if (width <= 430) return 4;   // Compact phone / Fold cover screen
+  if (width <= 620) return 5;   // Large phone / phablet
+  if (width <= 820) return 8;   // Unfolded Fold / iPad Mini portrait
+  return 10;                    // Fold landscape / iPad / iPad Pro / Desktop
+}
+
+function getAutoCols(width = getViewportWidth(), tab = activeTab) {
+  if (width <= 600) return 2;
+  return tab === 'momma' ? 5 : 4;
+}
+
 function getActiveCols() {
-  return activeTab === 'momma' ? 5 : (prefs.cols === 5 ? 5 : 4);
+  const w = getViewportWidth();
+  const maxSafe = getViewportMaxCols(w);
+  const pref = normalizeColsPref(prefs.cols);
+  const requested = pref === 'auto' ? getAutoCols(w, activeTab) : pref;
+  let cols = Math.max(1, Math.min(requested, maxSafe));
+  if (typeof searchOpen !== 'undefined' && searchOpen) {
+    const searchCap = w <= 600 ? 2 : w <= 900 ? 4 : 6;
+    cols = Math.min(cols, searchCap);
+  }
+  return cols;
+}
+
+function getGridRows(cols = getActiveCols(), width = getViewportWidth(), height = getViewportHeight()) {
+  if (width <= 600) {
+    return height <= 620 ? 5 : 6;
+  }
+  if (cols <= 2) return height >= 850 ? 4 : 3;
+  if (width >= 620 && height >= 900) return 4;
+  return 3;
+}
+
+function getColsTier(cols) {
+  if (cols <= 2) return 'xl';
+  if (cols <= 5) return 'lg';
+  if (cols <= 7) return 'md';
+  return 'dense';
+}
+
+function updateGridColsNote() {
+  const note = document.getElementById('grid-cols-note');
+  if (!note) return;
+  const w = getViewportWidth();
+  const maxSafe = getViewportMaxCols(w);
+  const pref = normalizeColsPref(prefs.cols);
+  const effective = pref === 'auto' ? getAutoCols(w, activeTab) : Math.min(pref, maxSafe);
+  if (pref === 'auto') {
+    note.textContent = `Auto mode: showing ${effective} columns on this screen (max ${maxSafe} here, up to 10 on wide tablets)`;
+  } else if (pref > maxSafe) {
+    note.textContent = `Showing ${effective} columns on this screen (up to ${pref} when unfolded or on iPad/tablet)`;
+  } else {
+    note.textContent = `Showing ${effective} columns on this screen (${effective <= 2 ? 'extra large' : effective >= 8 ? 'high density' : 'balanced'} buttons)`;
+  }
 }
 
 function getPageSize() {
   const hasPreview = typeof selectedPreviewItem !== 'undefined' && Boolean(selectedPreviewItem);
+  const cols = getActiveCols();
   if (typeof searchOpen !== 'undefined' && searchOpen) {
-    if (isPhoneViewport()) return hasPreview ? 4 : 6;
-    return 8;
+    if (isPhoneViewport()) return hasPreview ? Math.max(4, cols * 2) : Math.max(6, cols * 3);
+    return Math.max(8, cols * 2);
   }
-  if (hasPreview && isPhoneViewport()) return 6;
-  if (isPhoneViewport()) return 12;
-  return getActiveCols() === 5 ? 15 : 12;
+  if (hasPreview && isPhoneViewport()) return Math.max(4, cols * 3);
+  return Math.max(cols, cols * getGridRows(cols));
 }
 
 function resetToFirstPage() {
@@ -653,8 +721,12 @@ function applyLanguageAndTheme() {
     : '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
 
   const useCols = getActiveCols();
+  const useRows = getGridRows(useCols);
   document.documentElement.style.setProperty('--cols', String(useCols));
+  document.documentElement.style.setProperty('--grid-rows', String(useRows));
+  elGrid.dataset.colsTier = getColsTier(useCols);
   elGrid.classList.toggle('cols-5', useCols === 5);
+  updateGridColsNote();
 
   const isPaging = prefs.navigationMode !== 'scrolling';
   elGrid.classList.toggle('is-paging', isPaging);
@@ -779,7 +851,7 @@ function getCurrentTiles() {
     customBoardWords: prefs.customBoardWords,
     peopleList: prefs.peopleList,
   });
-  const TOTAL_LIMIT = 24;
+  const TOTAL_LIMIT = Math.max(24, getPageSize());
   const tokens = getTokenTexts();
   if (searchOpen) {
     elModeBadge.textContent = searchQuery.trim() ? `Find: "${searchQuery.trim()}"` : 'Find Word or Name';
@@ -819,6 +891,10 @@ function renderPagination(paged, isPaging, ui) {
 
 function renderTiles() {
   const ui = getUiStrings(prefs.lang);
+  const activeCols = getActiveCols();
+  document.documentElement.style.setProperty('--cols', String(activeCols));
+  document.documentElement.style.setProperty('--grid-rows', String(getGridRows(activeCols)));
+  elGrid.dataset.colsTier = getColsTier(activeCols);
   const boards = getLocalizedBoards(prefs.lang, {
     customBoardWords: prefs.customBoardWords,
     peopleList: prefs.peopleList,
@@ -1566,7 +1642,8 @@ function openSettingsModal() {
   updateVolumeUI(prefs.volume);
   document.getElementById('toggle-speak-tap').checked = Boolean(prefs.speakOnTap);
   document.getElementById('nav-mode-select').value = prefs.navigationMode === 'scrolling' ? 'scrolling' : 'paging';
-  document.getElementById('grid-cols-select').value = String(prefs.cols === 5 ? 5 : 4);
+  document.getElementById('grid-cols-select').value = String(normalizeColsPref(prefs.cols));
+  updateGridColsNote();
   renderVoiceSelect();
   renderNeuralVoiceUI();
   renderCaregiverLists();
@@ -1601,11 +1678,18 @@ if (elBtnNextPage) {
   });
 }
 
-if (phoneMediaQuery) {
-  const onViewportChange = () => {
+let viewportResizeTimer = null;
+const onViewportChange = () => {
+  clearTimeout(viewportResizeTimer);
+  viewportResizeTimer = setTimeout(() => {
     resetToFirstPage();
     renderAll();
-  };
+  }, 90);
+};
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('resize', onViewportChange);
+}
+if (phoneMediaQuery) {
   if (typeof phoneMediaQuery.addEventListener === 'function') {
     phoneMediaQuery.addEventListener('change', onViewportChange);
   } else if (typeof phoneMediaQuery.addListener === 'function') {
@@ -2086,10 +2170,11 @@ document.getElementById('nav-mode-select').addEventListener('change', (e) => {
   renderAll();
 });
 document.getElementById('grid-cols-select').addEventListener('change', (e) => {
-  prefs.cols = Number(e.target.value) === 5 ? 5 : 4;
+  prefs.cols = normalizeColsPref(e.target.value);
   resetToFirstPage();
   savePrefs();
   renderAll();
+  updateGridColsNote();
 });
 
 document.getElementById('btn-add-person').addEventListener('click', () => {

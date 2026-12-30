@@ -614,13 +614,9 @@ html, body {
   padding-bottom: 4px;
 }
 
-.tile-grid.cols-5 {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-}
-
 .tile-grid.is-paging {
   overflow-y: hidden;
-  grid-template-rows: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(var(--grid-rows, 3), minmax(0, 1fr));
   grid-auto-rows: minmax(0, 1fr);
   padding-bottom: 6px;
 }
@@ -1550,17 +1546,17 @@ html, body {
     flex: 1 1 0;
   }
 
-  /* 2 WIDE, HUGE columns on phone so dexterity is effortless! */
+  /* Driven dynamically by --cols & --grid-rows (default Auto = 2 cols on phones) */
   .tile-grid,
   .tile-grid.cols-5 {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-auto-rows: minmax(76px, 1fr);
+    grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr));
+    grid-auto-rows: minmax(72px, 1fr);
     gap: 10px;
   }
 
   .tile-grid.is-paging,
   .tile-grid.cols-5.is-paging {
-    grid-template-rows: repeat(6, minmax(0, 1fr));
+    grid-template-rows: repeat(var(--grid-rows, 6), minmax(0, 1fr));
     grid-auto-rows: minmax(0, 1fr);
     padding-bottom: 6px;
   }
@@ -1718,7 +1714,7 @@ html, body {
 
   .tile-grid.is-paging,
   .tile-grid.cols-5.is-paging {
-    grid-template-rows: repeat(6, minmax(0, 1fr));
+    grid-template-rows: repeat(var(--grid-rows, 6), minmax(0, 1fr));
     grid-auto-rows: minmax(0, 1fr);
     padding-bottom: 5px;
   }
@@ -2311,5 +2307,90 @@ body.has-word-preview .tile-grid {
   }
   body.is-searching.has-word-preview .word-preview-sub {
     display: none;
+  }
+}
+
+/* ── Multi-Density Column Scaling (1–10 cols: Phone, Fold & iPad/Tablet) (v1.1.4) ── */
+.tile-grid[data-cols-tier="xl"] {
+  gap: 12px;
+}
+.tile-grid[data-cols-tier="xl"] .word-tile {
+  padding: 10px 16px;
+}
+.tile-grid[data-cols-tier="xl"] .word-tile-label {
+  font-size: clamp(22px, 4.2vw, 34px);
+}
+
+.tile-grid[data-cols-tier="md"] {
+  gap: 8px;
+}
+.tile-grid[data-cols-tier="md"] .word-tile {
+  padding: 6px 5px;
+  border-radius: 13px;
+}
+.tile-grid[data-cols-tier="md"] .word-tile-label {
+  font-size: clamp(14px, 1.9vw, 22px);
+  line-height: 1.14;
+}
+.tile-grid[data-cols-tier="md"] .word-tile.is-long .word-tile-label {
+  font-size: clamp(12.5px, 1.65vw, 18px);
+}
+.tile-grid[data-cols-tier="md"] .word-tile.is-xlong .word-tile-label {
+  font-size: clamp(11.5px, 1.45vw, 16px);
+}
+
+.tile-grid[data-cols-tier="dense"] {
+  gap: 6px;
+}
+.tile-grid[data-cols-tier="dense"] .word-tile {
+  padding: 5px 4px;
+  border-radius: 11px;
+  border-top-width: 5px;
+}
+.tile-grid[data-cols-tier="dense"] .word-tile-label {
+  font-size: clamp(12px, 1.55vw, 18px);
+  line-height: 1.12;
+  overflow-wrap: break-word;
+}
+.tile-grid[data-cols-tier="dense"] .word-tile.is-long .word-tile-label {
+  font-size: clamp(11px, 1.35vw, 15.5px);
+}
+.tile-grid[data-cols-tier="dense"] .word-tile.is-xlong .word-tile-label {
+  font-size: clamp(10px, 1.2vw, 14px);
+}
+
+/* Fold 768px Header & Dense-Tile Fit */
+@media (max-width: 860px) and (min-width: 601px) {
+  .app-title {
+    font-size: 19px;
+  }
+  .top-bar .icon-btn {
+    padding: 0 10px;
+    min-width: 44px;
+    font-size: 14px;
+    gap: 5px;
+  }
+  .tile-grid[data-cols-tier="dense"] .word-tile-label {
+    font-size: clamp(11.5px, 1.85vw, 14.5px);
+  }
+}
+
+/* Narrow phone 3–4 user-selected columns */
+@media (max-width: 600px) {
+  .tile-grid[data-cols-tier="lg"] {
+    gap: 6px;
+  }
+  .tile-grid[data-cols-tier="lg"] .word-tile {
+    padding: 4px 4px;
+  }
+  .tile-grid[data-cols-tier="lg"] .word-tile-label {
+    font-size: clamp(12.5px, 3.6vw, 17px);
+    line-height: 1.14;
+  }
+  .tile-grid[data-cols-tier="lg"] .word-tile.is-long .word-tile-label {
+    font-size: clamp(11.5px, 3.1vw, 15px);
+  }
+  .tile-grid[data-cols-tier="lg"] .word-tile.is-xlong .word-tile-label {
+    font-size: clamp(10.5px, 2.7vw, 13.5px);
   }
 }

@@ -1,5 +1,14 @@
 # Release Notes — Momma’s Voice
 
+## v1.1.4 (2026-12-30)
+
+### What’s New
+- **Adjustable Button Columns (Auto + 1 to 10 Columns):** Expanded **Settings → Button columns** from 4/5 to **Auto** plus every option from **1 col (Giant)** up to **10 cols (Max Density)** so users with any dexterity level can pick their ideal button size.
+- **Phone, Foldable & iPad/Tablet Optimization:** Automatically adapts column safety limits and row density across compact phones / Fold cover screens (up to 4 cols), large phones (up to 5 cols), unfolded Foldables like Galaxy Z Fold / Pixel Fold (up to 8 cols), and iPads/tablets (up to 10 cols), updating live when you unfold or rotate your device.
+- **Smart Density Typography & Live Readout:** Automatically scales font size, padding, and spacing across XL (1–2), Large (3–5), Medium (6–7), and Dense (8–10) column layouts, with a clear Settings readout showing active columns on the current screen.
+
+---
+
 ## v1.1.3 (2026-12-30)
 
 ### What’s New

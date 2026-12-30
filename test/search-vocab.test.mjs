@@ -84,3 +84,28 @@ describe('Momma Voice v1.1.3 Iris Icon, Large Letter Scroller & Word Preview Wir
     assert.ok(app.includes("if (item.role === 'urgent') return false;"));
   });
 });
+
+describe('Momma Voice v1.1.4 Responsive 1-to-10 Columns (Phone, Fold & Tablet)', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+
+  it('exposes Auto and 1 through 10 column options in #grid-cols-select', () => {
+    assert.match(html, /id="grid-cols-select"/);
+    assert.match(html, /<option value="auto">/);
+    for (let c = 1; c <= 10; c++) {
+      assert.match(html, new RegExp(`<option value="${c}">`));
+    }
+    assert.match(html, /id="grid-cols-note"/);
+  });
+
+  it('implements viewport-aware clamping for phone, Fold, and tablet plus density CSS tiers', () => {
+    assert.ok(app.includes('function normalizeColsPref'));
+    assert.ok(app.includes('function getViewportMaxCols'));
+    assert.ok(app.includes('function getColsTier'));
+    assert.ok(app.includes("window.addEventListener('resize'"));
+    assert.ok(css.includes('data-cols-tier="xl"'));
+    assert.ok(css.includes('data-cols-tier="md"'));
+    assert.ok(css.includes('data-cols-tier="dense"'));
+  });
+});
