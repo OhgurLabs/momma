@@ -508,4 +508,55 @@ describe('updateScrollingGridMetrics behavioral matrix across viewports', () => 
       /body\[data-support-level="(?:standard|full)"\]\s+(?:\.inline-filter-wrap|#inline-letter-input|#btn-inline-filter-clear)/
     );
   });
+
+  it('keeps #btn-fullscreen aligned with sibling .top-bar .icon-btn across desktop, Fold, phone, and landscape', () => {
+    assert.match(stylesCss, /\.top-bar #btn-fullscreen\s*\{[^}]*min-width:\s*56px;[^}]*min-height:\s*52px;/);
+    const foldSection = extractSection(stylesCss, '@media (max-width: 860px) and (min-width: 601px)', '@media (max-width: 600px)');
+    assert.match(foldSection, /\.top-bar #btn-fullscreen\s*\{[^}]*min-width:\s*44px;[^}]*min-height:\s*52px;/);
+    const narrowPhone = extractSection(stylesCss, '@media (max-width: 440px)', '/* ── Ergonomic Non-Squish Overrides');
+    assert.match(narrowPhone, /\.top-bar #btn-fullscreen\s*\{[^}]*min-width:\s*34px;[^}]*min-height:\s*38px;/);
+    const landscapeSection = extractSection(stylesCss, '@media (max-height: 520px) and (orientation: landscape)', null);
+    assert.match(landscapeSection, /\.top-bar \.icon-btn,\s*\.top-bar #btn-fullscreen,/);
+  });
+
+  it('handles inline filter, Word Preview, and Standard vs Full scrolling interactions cleanly', () => {
+    const h = loadScrollingHarness({ width: 1366, height: 768, clientHeight: 524, activeTab: 'urgent', childCount: 12 });
+    const stretched = h.updateScrollingGridMetrics(12);
+    assert.equal(stretched.fit, 'stretch');
+
+    // Inline sentence-bar filter (searchOpen=false, searchQuery='e') enters scroll mode with >=110px rows
+    h.sandbox.searchQuery = 'e';
+    h.setState({ childCount: 72 });
+    const filtered = h.updateScrollingGridMetrics(72);
+    assert.equal(filtered.fit, 'scroll');
+    assert.ok(filtered.rowHeight >= 110, `Expected >=110px during inline filter, got ${filtered.rowHeight}`);
+
+    // Clearing inline filter restores stretch fit on 12-tile Urgent board
+    h.sandbox.searchQuery = '';
+    h.setState({ childCount: 12 });
+    const restored = h.updateScrollingGridMetrics(12);
+    assert.equal(restored.fit, 'stretch');
+
+    // Word Preview open reduces available height and switches to scroll mode with >=110px rows
+    h.setState({ activeTab: 'starters', selectedPreviewItem: { text: 'I' }, clientHeight: 352, childCount: 24 });
+    const preview = h.updateScrollingGridMetrics(24);
+    assert.equal(preview.fit, 'scroll');
+    assert.ok(preview.rowHeight >= 110, `Expected >=110px with Word Preview open, got ${preview.rowHeight}`);
+
+    // ClientHeight=0 fallback subtracts Word Preview chrome cleanly
+    h.setState({ clientHeight: 0 });
+    const previewFallback = h.updateScrollingGridMetrics(24);
+    assert.equal(previewFallback.availableHeight, 414);
+    assert.equal(previewFallback.fit, 'scroll');
+
+    // CSS specificity: [data-scroll-fit="scroll"] beats body.is-searching/is-filtering/has-word-preview and essential rules
+    assert.match(
+      stylesCss,
+      /\.tile-grid\.is-scrolling:not\(\.is-topics-hub\)\[data-scroll-fit="scroll"\]\s*\{[^}]*grid-auto-rows:\s*minmax\(var\(--scroll-row-height,\s*120px\),\s*auto\);/
+    );
+    assert.match(
+      stylesCss,
+      /body\.is-searching \.tile-grid:not\(\.is-topics-hub\),\s*body\.is-filtering \.tile-grid:not\(\.is-topics-hub\),\s*body\.has-word-preview \.tile-grid:not\(\.is-topics-hub\)\s*\{/
+    );
+  });
 });

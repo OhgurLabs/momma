@@ -293,6 +293,11 @@ html, body {
   min-height: 44px;
 }
 
+.top-bar #btn-fullscreen {
+  min-width: 56px;
+  min-height: 52px;
+}
+
 html:fullscreen .app-shell,
 html:-webkit-full-screen .app-shell {
   height: 100%;
@@ -1858,6 +1863,11 @@ body.theme-night .topic-card-icon {
     padding: 0 9px;
   }
 
+  .top-bar #btn-fullscreen {
+    min-height: 46px;
+    min-width: 44px;
+  }
+
   .top-actions {
     gap: 5px;
   }
@@ -2151,6 +2161,11 @@ body.theme-night .topic-card-icon {
     min-height: 44px;
     min-width: 44px;
     padding: 0 8px;
+  }
+
+  .top-bar #btn-fullscreen {
+    min-height: 44px;
+    min-width: 44px;
   }
 
   .flip-lang-btn {
@@ -2859,6 +2874,11 @@ body.theme-night .word-tile.is-selected {
     min-height: 38px;
     padding: 0 4px;
   }
+  .top-bar #btn-fullscreen {
+    min-width: 34px;
+    min-height: 38px;
+    padding: 0 4px;
+  }
 }
 
 /* ── Ergonomic Non-Squish Overrides for Search & Preview (v1.1.3) ── */
@@ -2994,6 +3014,10 @@ body.has-word-preview .tile-grid:not(.is-topics-hub) {
     min-width: 44px;
     font-size: 13px;
     gap: 4px;
+  }
+  .top-bar #btn-fullscreen {
+    min-width: 44px;
+    min-height: 52px;
   }
   .top-bar .icon-btn .btn-label {
     font-size: 13px;
@@ -3345,6 +3369,7 @@ body[data-support-level="essential"] .word-tile.is-xlong .word-tile-label {
   }
 
   .top-bar .icon-btn,
+  .top-bar #btn-fullscreen,
   body.is-translating .top-actions .icon-btn {
     flex: 0 0 auto;
     min-height: 36px;
