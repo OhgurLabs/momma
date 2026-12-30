@@ -670,7 +670,7 @@ describe('app.js Recent sentences replay & Translation Mode (behavioral)', () =>
 });
 
 describe('sw.js cache version', () => {
-  it('bumps CACHE_NAME to momma-voice-v16', () => {
-    assert.match(swJs, /const CACHE_NAME = 'momma-voice-v16';/);
+  it('bumps CACHE_NAME to momma-voice-v17', () => {
+    assert.match(swJs, /const CACHE_NAME = 'momma-voice-v17';/);
   });
 });

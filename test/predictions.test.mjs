@@ -2108,6 +2108,35 @@ describe('Deterministic 7-Board Chain Audit Gate & Adult 4-to-5 Word Target Chai
     }
   });
 
+  it('tracks explicit possessive/family/aux regression targets in TARGET_ADULT_CHAINS', () => {
+    const requiredTargets = [
+      { steps: ['How', 'is', 'your', 'dad', 'doing'], expected: 'How is your dad doing?' },
+      { steps: ['How', 'are', 'you', 'doing', 'today'], expected: 'How are you doing today?' },
+      { steps: ['Are', 'my', 'glasses', 'here'], expected: 'Are my glasses here?' },
+      { steps: ['Are', 'you', 'coming', 'back', 'tomorrow'], expected: 'Are you coming back tomorrow?' },
+      { steps: ['Is', 'your', 'family', 'okay'], expected: 'Is your family okay?' },
+      { steps: ['Do', 'you', 'know', 'when', 'the doctor'], expected: 'Do you know when the doctor' },
+    ];
+
+    for (const req of requiredTargets) {
+      const entry = TARGET_ADULT_CHAINS.find(
+        t => JSON.stringify(t.steps) === JSON.stringify(req.steps),
+      );
+      assert.ok(entry, `Missing TARGET_ADULT_CHAINS entry for ${req.steps.join(' -> ')}`);
+      assert.equal(entry.expected, req.expected);
+
+      const built = [req.steps[0]];
+      for (let i = 1; i < req.steps.length; i++) {
+        const preds = getPredictions(built);
+        const hit = preds.find(p => p.text.toLowerCase() === req.steps[i].toLowerCase());
+        assert.ok(hit, `Broken step "${req.steps[i]}" after ${JSON.stringify(built)}`);
+        assert.notEqual(hit.source, 'fallback', `Step "${req.steps[i]}" after ${JSON.stringify(built)} fell back to NATURAL_ENDINGS`);
+        built.push(hit.text);
+      }
+      assert.equal(formatSentence(built), req.expected);
+    }
+  });
+
   it('disambiguates WH+be+pronoun/demonstrative questions and verb+person object follow-ups', () => {
     assert.equal(getPredictionContextLabel(['What', 'are', 'you']), 'What are you');
     assert.ok(getPredictions(['What', 'are', 'you']).map(p => p.text).includes('doing'));
