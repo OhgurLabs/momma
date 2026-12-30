@@ -336,6 +336,159 @@ describe('Momma Voice Large-Button Predictive Engine', () => {
     assert.ok(!canHe.includes('was'), `Did not expect "was" after "Can he": ${JSON.stringify(canHe)}`);
   });
 
+  it('passes exhaustive 1-step and 2-step graph-completeness audit across all 7 English boards', () => {
+    const incompleteEndings = new Set([
+      'will', 'can', 'could', 'would', 'should', 'must', 'may', 'might',
+      'do', 'did', 'does', 'is', 'are', 'was', 'were', 'am', 'have', 'has',
+      'the', 'a', 'an', 'my', 'your', 'our', 'his', 'her', 'their',
+      'to', 'for', 'with', 'in', 'on', 'about', 'at', 'from',
+    ]);
+    const objectHerTriggers = new Set([
+      'call', 'check', 'tell', 'ask', 'love', 'miss', 'see', 'help', 'thank', 'text',
+      'told', 'called', 'helped', 'saw', 'with', 'for', 'to', 'about', 'on', 'from',
+    ]);
+    const norm = s => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+
+    const boards = {
+      Home: DEFAULT_STARTERS,
+      Statements: STATEMENTS_BOARD,
+      Questions: QUESTIONS_BOARD,
+      Momma: MOMMA_BOARD,
+      Urgent: URGENT_BOARD,
+      People: CATEGORY_BOARDS.people.items,
+      'TV & Fun': CATEGORY_BOARDS.tv.items,
+    };
+
+    const seenStep1 = new Set();
+    const seenStep2 = new Set();
+    let step2Count = 0;
+
+    for (const [boardName, items] of Object.entries(boards)) {
+      for (const item of items) {
+        const starter = item.text;
+        const starterKey = norm(starter);
+        if (seenStep1.has(starterKey)) continue;
+        seenStep1.add(starterKey);
+
+        const p1 = getPredictions([starter]);
+        assert.equal(p1.length, 24, `[${boardName}] Expected 24 predictions after "${starter}"`);
+        const p1Norms = p1.map(p => norm(p.text));
+        assert.equal(new Set(p1Norms).size, 24, `[${boardName}] Duplicate predictions after "${starter}"`);
+        assert.ok(!p1Norms.includes(starterKey), `[${boardName}] Should not echo "${starter}"`);
+        assert.notEqual(
+          p1[0].source,
+          'fallback',
+          `[${boardName}] Starter "${starter}" fell through immediately to NATURAL_ENDINGS`,
+        );
+
+        const s1Words = starterKey.split(/\s+/).filter(Boolean);
+        const s1Last = s1Words[s1Words.length - 1];
+        if (incompleteEndings.has(s1Last)) {
+          assert.ok(
+            p1.slice(0, 12).every(p => p.source !== 'fallback'),
+            `[${boardName}] Incomplete starter "${starter}" returned fallback in top 12`,
+          );
+          assert.ok(
+            p1.every(p => p.source !== 'fallback'),
+            `[${boardName}] Incomplete starter "${starter}" returned fallback in top 24`,
+          );
+        }
+
+        for (const next of p1) {
+          const nextKey = norm(next.text);
+          const pairKey = `${starterKey}|||${nextKey}`;
+          if (seenStep2.has(pairKey)) continue;
+          seenStep2.add(pairKey);
+          step2Count++;
+
+          const p2 = getPredictions([starter, next.text]);
+          assert.equal(p2.length, 24, `[${boardName}] Expected 24 predictions for "${starter}" -> "${next.text}"`);
+          const p2Norms = p2.map(p => norm(p.text));
+          assert.equal(new Set(p2Norms).size, 24, `[${boardName}] Duplicate predictions for "${starter}" -> "${next.text}"`);
+          assert.ok(!p2Norms.includes(nextKey), `[${boardName}] Should not echo "${next.text}" after "${starter}"`);
+
+          const words = `${starterKey} ${nextKey}`.split(/\s+/).filter(Boolean);
+          const lastWord = words[words.length - 1];
+          const prevWord = words.length >= 2 ? words[words.length - 2] : '';
+          if (incompleteEndings.has(lastWord)) {
+            assert.ok(
+              p2.slice(0, 12).every(p => p.source !== 'fallback'),
+              `[${boardName}] Incomplete combo "${starter}" -> "${next.text}" returned fallback in top 12: ${JSON.stringify(p2.slice(0, 12))}`,
+            );
+            const isObjectHer = lastWord === 'her' && prevWord && objectHerTriggers.has(prevWord);
+            if (!isObjectHer) {
+              assert.ok(
+                p2.every(p => p.source !== 'fallback'),
+                `[${boardName}] Incomplete combo "${starter}" -> "${next.text}" returned fallback in top 24: ${JSON.stringify(p2.filter(p => p.source === 'fallback'))}`,
+              );
+            }
+          }
+        }
+      }
+    }
+
+    assert.ok(seenStep1.size >= 90, `Expected >= 90 unique starters across 7 boards, got ${seenStep1.size}`);
+    assert.ok(step2Count >= 2000, `Expected >= 2000 unique 2-step combos across 7 boards, got ${step2Count}`);
+
+    // Key multi-step 3-word chains & natural adult continuations
+    const keyChains = [
+      { tokens: ['When', 'will', 'I'], mustInclude: ['go home', 'eat', 'drink', 'know', 'get', 'see'] },
+      { tokens: ['When', 'will', 'the'], mustInclude: ['doctor', 'nurse', 'medicine', 'game'] },
+      { tokens: ['What', 'did', 'the'], mustInclude: ['doctor say', 'nurse say', 'test show'] },
+      { tokens: ['Where', 'did', 'you'], mustInclude: ['go', 'put it', 'put my phone', 'find it'] },
+      { tokens: ['Can', 'you', 'please'], mustInclude: ['help me', 'get the nurse', 'bring water', 'call'] },
+      { tokens: ['I', 'want', 'to'], mustInclude: ['watch', 'call', 'go', 'eat', 'drink'] },
+      { tokens: ['I', 'need', 'to'], mustInclude: ['use restroom', 'go', 'sit up', 'rest', 'call'] },
+      { tokens: ['you', 'need', 'to'], mustInclude: ['rest', 'eat', 'call', 'check on'] },
+      { tokens: ['we', 'need', 'to'], mustInclude: ['go', 'go home', 'call', 'ask the nurse'] },
+      { tokens: ['When', 'is', 'the doctor'], mustInclude: ['coming', 'here', 'back', 'calling'] },
+      { tokens: ['When', 'is', 'the nurse'], mustInclude: ['coming', 'here', 'back', 'bringing medicine'] },
+      { tokens: ['What', 'is', 'on'], mustInclude: ['TV', 'the menu', 'the schedule'] },
+      { tokens: ['Have you', 'checked on'], mustInclude: ['Dad', 'Mom', 'Cindy'] },
+      { tokens: ['you', 'should'], mustInclude: ['call', 'check on', 'rest', 'ask the nurse'] },
+      { tokens: ['it', 'was'], mustInclude: ['good', 'bad', 'cold', 'hot'] },
+      { tokens: ['can', 'he'], mustInclude: ['come', 'help', 'call', 'go home'] },
+      { tokens: ['do you', 'have'], mustInclude: ['my phone', 'my glasses', 'water', 'time'] },
+      { tokens: ['Call doctor', 'tell her'], mustInclude: ['hi', 'to call me', 'I am in pain'] },
+    ];
+
+    for (const { tokens, mustInclude } of keyChains) {
+      const preds = getPredictions(tokens);
+      assert.equal(preds.length, 24, `Expected 24 predictions for ${JSON.stringify(tokens)}`);
+      assert.ok(
+        preds.slice(0, 12).every(p => p.source === 'rule' || p.source === 'people'),
+        `Expected top 12 for ${JSON.stringify(tokens)} to be rule/people predictions, got ${JSON.stringify(preds.slice(0, 12))}`,
+      );
+      const texts = preds.map(p => p.text);
+      for (const expected of mustInclude) {
+        assert.ok(texts.includes(expected), `Missing "${expected}" in ${JSON.stringify(tokens)} -> ${JSON.stringify(texts)}`);
+      }
+    }
+
+    // Object pronoun "her" vs possessive determiner "her"
+    const callHer = getPredictions(['Girl', 'call her']);
+    assert.ok(callHer.slice(0, 6).every(p => p.source === 'rule'));
+    assert.ok(!callHer.slice(0, 6).some(p => ['doctor', 'nurse', 'restroom'].includes(p.text)));
+
+    // Subject-verb agreement in grammar fallback tails
+    const afterDoes = getPredictions(['does']).map(p => p.text);
+    for (const bad of ['I', 'you', 'we', 'they']) {
+      assert.ok(!afterDoes.includes(bad), `Did not expect "${bad}" after "does": ${JSON.stringify(afterDoes)}`);
+    }
+    const afterAre = getPredictions(['are']).map(p => p.text);
+    for (const bad of ['I', 'he', 'she', 'it']) {
+      assert.ok(!afterAre.includes(bad), `Did not expect "${bad}" after "are": ${JSON.stringify(afterAre)}`);
+    }
+    const afterIs = getPredictions(['is']).map(p => p.text);
+    for (const bad of ['I', 'you', 'we', 'they']) {
+      assert.ok(!afterIs.includes(bad), `Did not expect "${bad}" after "is": ${JSON.stringify(afterIs)}`);
+    }
+    const afterHaveYou = getPredictions(['have you']).map(p => p.text);
+    for (const bad of ['can', 'did', 'are', 'should']) {
+      assert.ok(!afterHaveYou.includes(bad), `Did not expect "${bad}" after "have you": ${JSON.stringify(afterHaveYou)}`);
+    }
+  });
+
   it('paginates 24-item lists cleanly and clamps out-of-range pages', () => {
     const p1 = paginateItems(DEFAULT_STARTERS, 1, 12);
     assert.equal(p1.items.length, 12);

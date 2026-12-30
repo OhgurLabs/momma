@@ -1052,11 +1052,389 @@ export const PREDICTION_RULES = {
     'time is left', 'pain', 'is left', 'did it cost',
     'more', 'is the bill', 'time', 'do I owe',
   ],
+  'how much more': [
+    'time', 'medicine', 'water', 'pain',
+    'wait', 'longer', 'therapy', 'money',
+    'sleep', 'is left', 'do I need', 'please',
+  ],
   'would you': [
     'help me', 'get the nurse', 'bring water', 'call',
     'check on', 'turn on TV', 'turn off the light', 'adjust my pillow',
     'stay with me', 'repeat that', 'hand me my phone', 'hand me my glasses',
     'close the door', 'open the door', 'speak slower', 'wait a minute',
+  ],
+
+  // === Additional board starters & multi-step gap fills ===
+  'nurse': [
+    'please', 'right now', 'is coming', 'called',
+    'can you', 'help me', 'I am in pain', 'restroom',
+    'medicine', 'water', 'when coming', 'thank you',
+  ],
+  'the nurse': [
+    'is coming', 'please', 'right now', 'called',
+    'is here', 'is late', 'left', 'said',
+    'helped me', 'brought medicine', 'when coming', 'thank you',
+  ],
+  'doctor': [
+    'please', 'is coming', 'called', 'said',
+    'when coming', 'what did he say', 'any news', 'can I go home',
+    'I am in pain', 'medicine', 'ask', 'thank you',
+  ],
+  'the doctor': [
+    'is coming', 'called', 'said', 'is here',
+    'is late', 'left', 'when coming', 'what did he say',
+    'any news', 'can I go home', 'checked my chart', 'thank you',
+  ],
+  'the game': [
+    'is on', 'basketball', 'tonight', 'now',
+    'what channel', 'who is winning', 'score', 'turn it on',
+    'watch', 'with you', 'please', 'later',
+  ],
+  'music': [
+    'please', 'turn it on', 'turn it off', 'volume up',
+    'volume down', 'listen', 'now', 'later',
+    'too loud', 'quiet', 'with you', 'sounds good',
+  ],
+  'i need medicine': [
+    'right now', 'please', 'for pain', 'get the nurse',
+    'soon', 'now', 'my headache', 'my back',
+    'my leg', 'my stomach', 'with water', 'thank you',
+  ],
+  'too cold': [
+    'please', 'blanket', 'turn up heat', 'turn off AC',
+    'turn off fan', 'close the door', 'get the nurse', 'now',
+    'right now', 'in here', 'my feet', 'thank you',
+  ],
+  'too hot': [
+    'please', 'turn on fan', 'turn on AC', 'turn down heat',
+    'take blanket off', 'cold water', 'ice chips', 'now',
+    'right now', 'in here', 'get the nurse', 'thank you',
+  ],
+  'sit me up': [
+    'please', 'slowly', 'higher', 'a little',
+    'right now', 'get the nurse', 'to eat', 'to drink',
+    'to watch TV', 'fix my pillow', 'now', 'thank you',
+  ],
+  'lie me down': [
+    'please', 'slowly', 'flat', 'a little',
+    'right now', 'get the nurse', 'to sleep', 'to rest',
+    'fix my pillow', 'blanket', 'now', 'thank you',
+  ],
+  'fix pillow': [
+    'please', 'higher', 'lower', 'behind my head',
+    'behind my back', 'under my leg', 'softer', 'get the nurse',
+    'right now', 'now', 'better', 'thank you',
+  ],
+  'call doctor': [
+    'please', 'right now', 'about pain', 'about medicine',
+    'about going home', 'get the nurse', 'urgent', 'now',
+    'today', 'tell him', 'tell her', 'thank you',
+  ],
+  'volume up': [
+    'please', 'a little more', 'TV', 'music',
+    'basketball', 'the game', 'now', 'right now',
+    'can not hear', 'good', 'stop', 'thank you',
+  ],
+  'volume down': [
+    'please', 'a little more', 'TV', 'music',
+    'too loud', 'quiet please', 'now', 'right now',
+    'mute it', 'good', 'stop', 'thank you',
+  ],
+  'change channel': [
+    'please', 'basketball', 'the game', 'the news',
+    'a movie', 'next channel', 'go back', 'turn it off',
+    'volume up', 'volume down', 'now', 'thank you',
+  ],
+  'when is the doctor': [
+    'coming', 'here', 'back', 'calling',
+    'rounding', 'free', 'leaving', 'checking on me',
+    'coming by', 'telling us', 'ready', 'done',
+  ],
+  'when is the nurse': [
+    'coming', 'here', 'back', 'bringing medicine',
+    'changing shift', 'free', 'checking on me', 'coming by',
+    'calling', 'ready', 'leaving', 'done',
+  ],
+  'what is the': [
+    'time', 'plan', 'score', 'date',
+    'problem', 'news', 'channel', 'number',
+    'address', 'password', 'test', 'medicine',
+    'doctor saying', 'nurse saying', 'wait time', 'bill',
+  ],
+  'what is on': [
+    'TV', 'the menu', 'the schedule', 'my chart',
+    'the list', 'the screen', 'the channel', 'the radio',
+    'tonight', 'now', 'later', 'today',
+  ],
+  'is on': [
+    'TV', 'now', 'tonight', 'what channel',
+    'turn it on', 'please', 'right now', 'later',
+    'yet', 'too loud', 'mute it', 'watch',
+  ],
+  'the game on': [
+    'TV', 'now', 'tonight', 'what channel',
+    'yet', 'please', 'right now', 'turn it on',
+    'later', 'who is playing', 'who is winning', 'score',
+  ],
+  'basketball on': [
+    'TV', 'now', 'tonight', 'what channel',
+    'yet', 'please', 'right now', 'turn it on',
+    'later', 'who is playing', 'who is winning', 'score',
+  ],
+  'the alarm on': [
+    'please', 'turn it off', 'get the nurse', 'stop it',
+    'right now', 'now', 'too loud', 'why',
+    'help me', 'my IV', 'the bed', 'thank you',
+  ],
+  'turn it on': [
+    'please', 'now', 'right now', 'TV',
+    'basketball', 'the game', 'music', 'the light',
+    'volume up', 'later', 'tonight', 'thank you',
+  ],
+  'tv on': [
+    'please', 'now', 'right now', 'basketball',
+    'the game', 'the news', 'a movie', 'volume up',
+    'volume down', 'change channel', 'too loud', 'thank you',
+  ],
+  'checked on': [
+    'Dad', 'Cindy', 'Brett', 'Michael',
+    'Mason', 'Ellie', 'Logan', 'Caydence',
+    'Friend', 'Mom', 'the house', 'the bills',
+  ],
+  'have you checked on': [
+    'Dad', 'Cindy', 'Brett', 'Michael',
+    'Mason', 'Ellie', 'Logan', 'Caydence',
+    'Friend', 'Mom', 'the house', 'the bills',
+  ],
+  'you should': [
+    'call', 'check on', 'rest', 'sit down',
+    'eat', 'drink water', 'go home', 'ask the nurse',
+    'ask the doctor', 'wait', 'sleep', 'watch',
+  ],
+  'we should': [
+    'go', 'go home', 'call', 'check on',
+    'ask the nurse', 'ask the doctor', 'eat', 'rest',
+    'watch the game', 'wait', 'leave', 'pay',
+  ],
+  'it was': [
+    'good', 'bad', 'cold', 'hot',
+    'nice', 'scary', 'okay', 'too loud',
+    'painful', 'better', 'fast', 'long',
+  ],
+  'that was': [
+    'good', 'nice', 'funny', 'scary',
+    'loud', 'fast', 'helpful', 'bad',
+    'cold', 'hot', 'better', 'thank you',
+  ],
+  'he was': [
+    'here', 'late', 'nice', 'tired',
+    'sick', 'sleeping', 'calling', 'leaving',
+    'just here', 'at home', 'at work', 'busy',
+  ],
+  'she was': [
+    'here', 'late', 'nice', 'tired',
+    'sick', 'sleeping', 'calling', 'leaving',
+    'just here', 'at home', 'at work', 'busy',
+  ],
+  'they were': [
+    'here', 'late', 'nice', 'tired',
+    'waiting', 'leaving', 'calling', 'helping',
+    'just here', 'at home', 'busy', 'okay',
+  ],
+  'he has': [
+    'it', 'to go', 'to call', 'a question',
+    'been here', 'news', 'my phone', 'left',
+    'called', 'the bill', 'the car', 'time',
+  ],
+  'she has': [
+    'it', 'to go', 'to call', 'a question',
+    'been here', 'news', 'my phone', 'left',
+    'called', 'the bill', 'the car', 'time',
+  ],
+  'they have': [
+    'it', 'to go', 'to call', 'news',
+    'food', 'my things', 'called', 'left',
+    'the results', 'time', 'been here', 'medicine',
+  ],
+  'we have': [
+    'to go', 'to call', 'to wait', 'time',
+    'food', 'water', 'news', 'a question',
+    'to leave', 'to pay', 'medicine', 'company',
+  ],
+  'you have': [
+    'my phone', 'my glasses', 'time', 'news',
+    'to go', 'to call', 'to rest', 'been great',
+    'to eat', 'water', 'to wait', 'a minute',
+  ],
+  'do you have': [
+    'my phone', 'my glasses', 'water', 'time',
+    'news', 'a minute', 'medicine', 'a blanket',
+    'a pillow', 'the remote', 'ice', 'food',
+  ],
+  'do we have': [
+    'water', 'food', 'time', 'news',
+    'medicine', 'to go', 'to wait', 'to leave',
+    'visitors', 'the bill', 'therapy today', 'a ride',
+  ],
+  'can i have': [
+    'water', 'ice', 'a blanket', 'a pillow',
+    'my phone', 'my glasses', 'medicine', 'food',
+    'the remote', 'juice', 'coffee', 'tissues',
+  ],
+  'could i have': [
+    'water', 'ice', 'a blanket', 'a pillow',
+    'my phone', 'my glasses', 'medicine', 'food',
+    'the remote', 'juice', 'coffee', 'tissues',
+  ],
+  'call her': [
+    'please', 'now', 'right now', 'later',
+    'today', 'tonight', 'check on her', 'tell her hi',
+    'ask her', 'I love her', 'and ask', 'thank you',
+  ],
+  'check on her': [
+    'please', 'now', 'right now', 'later',
+    'today', 'tonight', 'is she okay', 'call her',
+    'tell her hi', 'I love her', 'and tell me', 'thank you',
+  ],
+  'i love her': [
+    'so much', 'too', 'tell her hi', 'call her',
+    'check on her', 'miss her', 'please', 'now',
+    'today', 'tonight', 'always', 'thank you',
+  ],
+  'tell her': [
+    'hi', 'I love her', 'to call me', 'I am in pain',
+    'thank you', 'to come by', 'please', 'now',
+    'today', 'tonight', 'I miss her', 'to bring water',
+  ],
+  'tell him': [
+    'hi', 'I love him', 'to call me', 'I am in pain',
+    'thank you', 'to come by', 'please', 'now',
+    'today', 'tonight', 'I miss him', 'to bring water',
+  ],
+  'ask about': [
+    'medicine', 'therapy', 'my results', 'discharge',
+    'the bill', 'going home', 'pain', 'the test',
+    'the plan', 'food', 'water', 'visiting hours',
+  ],
+  'and': [
+    'Dad', 'Mom', 'Cindy', 'the nurse',
+    'the doctor', 'water', 'medicine', 'TV',
+    'I', 'you', 'we', 'please',
+  ],
+  'not': [
+    'now', 'yet', 'ready', 'feeling good',
+    'hungry', 'tired', 'okay', 'that',
+    'today', 'tonight', 'sure', 'fair',
+  ],
+  'when can i': [
+    'go home', 'eat', 'drink', 'get up',
+    'use restroom', 'have water', 'take medicine', 'watch TV',
+    'sleep', 'see the doctor', 'call', 'leave',
+  ],
+  'when do i': [
+    'eat', 'take medicine', 'go home', 'start therapy',
+    'get up', 'leave', 'sleep', 'see the doctor',
+    'have tests', 'call', 'drink', 'get ready',
+  ],
+  'when did you': [
+    'get here', 'eat', 'call', 'check on',
+    'talk to', 'leave', 'sleep', 'hear that',
+    'see the doctor', 'see the nurse', 'pay', 'come back',
+  ],
+  'when does the': [
+    'doctor come', 'nurse come', 'game start', 'therapy start',
+    'dinner come', 'lunch come', 'test start', 'medicine start',
+    'shift change', 'visiting start', 'pain stop', 'bus come',
+  ],
+  'can he': [
+    'come', 'help', 'call', 'stay',
+    'drive me', 'go home', 'check on', 'bring it',
+    'eat', 'visit', 'talk to me', 'wait',
+  ],
+  'can she': [
+    'come', 'help', 'call', 'stay',
+    'drive me', 'go home', 'check on', 'bring it',
+    'eat', 'visit', 'talk to me', 'wait',
+  ],
+  'can it': [
+    'wait', 'be fixed', 'stop', 'work',
+    'turn off', 'turn on', 'go down', 'go up',
+    'be moved', 'be better', 'cool down', 'warm up',
+  ],
+  'will it': [
+    'hurt', 'take long', 'stop', 'work',
+    'get better', 'be okay', 'cost much', 'help',
+    'be soon', 'rain', 'go away', 'be ready',
+  ],
+  'could we': [
+    'go', 'go home', 'call', 'check on',
+    'ask the nurse', 'ask the doctor', 'watch', 'listen',
+    'eat', 'rest', 'wait', 'talk',
+  ],
+  'could he': [
+    'come', 'help', 'call', 'stay',
+    'drive me', 'check on', 'bring it', 'talk to me',
+    'wait', 'fix it', 'visit', 'go home',
+  ],
+  'could she': [
+    'come', 'help', 'call', 'stay',
+    'drive me', 'check on', 'bring it', 'talk to me',
+    'wait', 'fix it', 'visit', 'go home',
+  ],
+  'could they': [
+    'come', 'help', 'call', 'stay',
+    'check on', 'bring it', 'visit', 'fix it',
+    'wait', 'turn it down', 'move my bed', 'tell us',
+  ],
+  'do we': [
+    'have to', 'need', 'go', 'leave',
+    'wait', 'know', 'eat', 'call',
+    'check on', 'pay', 'watch', 'stay',
+  ],
+  'do they': [
+    'know', 'have', 'want', 'need',
+    'come', 'call', 'visit', 'work',
+    'leave', 'stay', 'help', 'understand',
+  ],
+  'did we': [
+    'pay', 'call', 'check on', 'miss it',
+    'get news', 'ask', 'eat', 'leave',
+    'get results', 'tell them', 'order food', 'win',
+  ],
+  'did they': [
+    'call', 'come', 'leave', 'say anything',
+    'check on', 'pay', 'bring it', 'fix it',
+    'get results', 'help', 'tell you', 'eat',
+  ],
+  'did he': [
+    'call', 'come', 'leave', 'say anything',
+    'check on', 'pay', 'bring it', 'eat',
+    'ask', 'see it', 'sleep', 'talk to you',
+  ],
+  'did she': [
+    'call', 'come', 'leave', 'say anything',
+    'check on', 'pay', 'bring it', 'eat',
+    'ask', 'see it', 'sleep', 'talk to you',
+  ],
+  'did i': [
+    'take medicine', 'miss it', 'call', 'sleep',
+    'eat', 'do okay', 'pay', 'tell you',
+    'get a call', 'ask', 'forget', 'do it',
+  ],
+  'does it': [
+    'hurt', 'help', 'work', 'matter',
+    'cost much', 'take long', 'stop', 'feel better',
+    'look okay', 'make sense', 'go here', 'need water',
+  ],
+  'does he': [
+    'know', 'want', 'need', 'have it',
+    'work', 'come', 'call', 'remember',
+    'understand', 'feel okay', 'like it', 'help',
+  ],
+  'does she': [
+    'know', 'want', 'need', 'have it',
+    'work', 'come', 'call', 'remember',
+    'understand', 'feel okay', 'like it', 'help',
   ],
 };
 
@@ -1115,12 +1493,49 @@ const GRAMMAR_SUBJECTS = [
   'someone', 'anyone', 'this', 'that',
 ];
 
+const GRAMMAR_SUBJECTS_3SG = [
+  'it', 'he', 'she', 'the', 'that', 'this', 'the doctor', 'the nurse',
+  'therapy', 'Dad', 'Mom', 'Cindy', 'Brett', 'Michael', 'dinner', 'lunch',
+  'my medicine', 'everyone', 'someone', 'anyone', 'the game', 'the bill', 'the test', 'the food',
+];
+
+const GRAMMAR_SUBJECTS_PL = [
+  'you', 'we', 'they', 'the', 'the kids', 'the doctors', 'the nurses', 'the results',
+  'my glasses', 'my shoes', 'my things', 'visitors', 'Dad and Mom', 'everyone',
+  'my vitals', 'my meds', 'those', 'these', 'the plans', 'the options',
+  'we ready', 'you okay', 'they coming', 'they ready',
+];
+
+const GRAMMAR_SUBJECTS_1SG = [
+  'I', 'I going home', 'I staying', 'I okay', 'I ready', 'I next',
+  'I supposed to', 'I doing okay', 'I allowed to', 'I finished', 'I waiting', 'I leaving',
+];
+
 const GRAMMAR_ACTION_VERBS = [
   'go home', 'eat', 'drink', 'know', 'get', 'see',
   'have', 'feel better', 'talk', 'start', 'come back', 'be ready',
   'call', 'check on', 'help', 'rest', 'sleep', 'sit up',
   'lie down', 'watch', 'listen', 'wait', 'leave', 'pay',
 ];
+
+const GRAMMAR_HAVE_PARTICIPLES = [
+  'seen', 'called', 'checked on', 'eaten', 'had water', 'taken medicine',
+  'heard', 'talked to', 'been waiting', 'asked', 'told them', 'paid',
+  'slept', 'found it', 'finished', 'tried', 'gone', 'read',
+  'seen the nurse', 'seen the doctor', 'spoken to', 'left', 'ready', 'done',
+];
+
+const GRAMMAR_BE_PREDICATES = [
+  'coming', 'here', 'okay', 'ready', 'better', 'tired',
+  'hungry', 'thirsty', 'waiting', 'calling', 'leaving', 'late',
+  'busy', 'fine', 'good', 'sick', 'home', 'sleeping',
+  'awake', 'outside', 'at home', 'at work', 'done', 'safe',
+];
+
+const GRAMMAR_OBJECT_PRONOUN_TRIGGERS = new Set([
+  'call', 'check', 'tell', 'ask', 'love', 'miss', 'see', 'help', 'thank', 'text',
+  'told', 'called', 'helped', 'saw', 'with', 'for', 'to', 'about', 'on', 'from',
+]);
 
 const GRAMMAR_NOUNS = [
   'doctor', 'nurse', 'restroom', 'medicine', 'game', 'TV',
@@ -1143,6 +1558,14 @@ const GRAMMAR_PREPOSITION_OBJECTS = [
   'the house', 'the bill', 'therapy', 'a blanket', 'my head', 'my back',
 ];
 
+const GRAMMAR_3SG_AUXILIARIES = new Set([
+  'is', 'was', 'has', 'does', "isn't", "wasn't", "hasn't", "doesn't",
+]);
+
+const GRAMMAR_PL_AUXILIARIES = new Set([
+  'are', 'were', "aren't", "weren't",
+]);
+
 function getGrammarFallback(words) {
   if (!Array.isArray(words) || words.length === 0) return null;
   const lastWord = words[words.length - 1].toLowerCase();
@@ -1151,8 +1574,26 @@ function getGrammarFallback(words) {
   if (prevWord && GRAMMAR_DO_MODAL_AUXILIARIES.has(prevWord) && GRAMMAR_SUBJECT_PRONOUNS.has(lastWord)) {
     return GRAMMAR_ACTION_VERBS;
   }
+  if (prevWord && GRAMMAR_HAVE_AUXILIARIES.has(prevWord) && GRAMMAR_SUBJECT_PRONOUNS.has(lastWord)) {
+    return GRAMMAR_HAVE_PARTICIPLES;
+  }
+  if (prevWord && GRAMMAR_BE_AUXILIARIES.has(prevWord) && GRAMMAR_SUBJECT_PRONOUNS.has(lastWord)) {
+    return GRAMMAR_BE_PREDICATES;
+  }
+  if (lastWord === 'am') {
+    return GRAMMAR_SUBJECTS_1SG;
+  }
+  if (GRAMMAR_3SG_AUXILIARIES.has(lastWord)) {
+    return GRAMMAR_SUBJECTS_3SG;
+  }
+  if (GRAMMAR_PL_AUXILIARIES.has(lastWord)) {
+    return GRAMMAR_SUBJECTS_PL;
+  }
   if (GRAMMAR_AUXILIARIES.has(lastWord)) {
     return GRAMMAR_SUBJECTS;
+  }
+  if (lastWord === 'her' && prevWord && GRAMMAR_OBJECT_PRONOUN_TRIGGERS.has(prevWord)) {
+    return null;
   }
   if (GRAMMAR_ARTICLES_POSSESSIVES.has(lastWord)) {
     return GRAMMAR_NOUNS;
@@ -1203,7 +1644,7 @@ const KEEP_UPPER_WORDS = new Set(['i', "i'm", "i'll", "i've", "i'd", 'tv', 'ac',
 const PROPER_NOUNS = new Map(DEFAULT_PEOPLE.filter(n => n !== 'Friend').map(n => [n.toLowerCase(), n]));
 const DEFAULT_PEOPLE_KEYS = new Set(DEFAULT_PEOPLE.map(n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ')));
 const EN_PERSON_TRIGGERS = new Set([
-  'call', 'to call', 'check on', 'to check on', 'tell', 'ask', 'text', 'see',
+  'call', 'to call', 'check on', 'to check on', 'checked on', 'tell', 'ask', 'text', 'see',
 ]);
 
 export function normalizeKey(str) {
@@ -1459,7 +1900,9 @@ export function getPredictions(tokens, options = {}) {
   const prevWord = words.length >= 2 ? words[words.length - 2].toLowerCase() : '';
   const skipBarePronounRule =
     Boolean(prevWord) &&
-    GRAMMAR_DO_MODAL_AUXILIARIES.has(prevWord) &&
+    (GRAMMAR_DO_MODAL_AUXILIARIES.has(prevWord) ||
+      GRAMMAR_HAVE_AUXILIARIES.has(prevWord) ||
+      GRAMMAR_BE_AUXILIARIES.has(prevWord)) &&
     GRAMMAR_SUBJECT_PRONOUNS.has(lastWord);
 
   for (const key of suffixKeys) {
