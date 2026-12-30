@@ -1910,12 +1910,18 @@ body.theme-night .topic-card-icon {
   }
 
   .inline-filter-wrap {
-    flex: 0 0 clamp(132px, 36vw, 152px);
+    flex: 0 0 64px;
+    min-width: 64px;
     min-height: 44px;
     max-height: 68px;
     align-self: center;
     padding: 2px 4px 2px 8px;
     border-radius: 14px;
+  }
+
+  .inline-filter-wrap:focus-within,
+  body.is-filtering .inline-filter-wrap {
+    flex: 0 0 clamp(132px, 36vw, 152px);
   }
 
   .inline-letter-input {
@@ -1933,6 +1939,13 @@ body.theme-night .topic-card-icon {
   .sentence-display {
     min-height: 62px;
     padding: 10px 14px;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  .sentence-text {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .sentence-actions {

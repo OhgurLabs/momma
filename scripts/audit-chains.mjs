@@ -2914,11 +2914,18 @@ async function inspectInlineFilterDom(cdp) {
     const findInput = document.getElementById('word-search-input');
     const sentenceBtn = document.getElementById('sentence-display');
     const sentence = (document.getElementById('sentence-content')?.textContent || '').trim();
+    const sentenceContent = document.getElementById('sentence-content');
+    const sentenceContentStyle = sentenceContent ? getComputedStyle(sentenceContent) : null;
+    const sentenceContentRect = sentenceContent ? sentenceContent.getBoundingClientRect() : null;
     const inlineRect = inline ? inline.getBoundingClientRect() : null;
+    const inlineWrap = document.querySelector('.inline-filter-wrap');
+    const inlineWrapRect = inlineWrap ? inlineWrap.getBoundingClientRect() : null;
     return {
       inlineValue: inline ? inline.value : null,
       inlineShown: shown(inline),
       inlineHeight: inlineRect ? Number(inlineRect.height.toFixed(2)) : 0,
+      inlineWidth: inlineRect ? Number(inlineRect.width.toFixed(2)) : 0,
+      inlineWrapWidth: inlineWrapRect ? Number(inlineWrapRect.width.toFixed(2)) : 0,
       wordSearchValue: findInput ? findInput.value : null,
       filtering: document.body.classList.contains('is-filtering'),
       searching: document.body.classList.contains('is-searching'),
@@ -2931,6 +2938,14 @@ async function inspectInlineFilterDom(cdp) {
       activeTab: document.querySelector('#category-tabs .tab-btn.is-active')?.dataset.tabId || '',
       sentence,
       sentenceIsButton: sentenceBtn?.tagName === 'BUTTON',
+      sentenceDisplayWidth: sentenceBtn ? Number(sentenceBtn.getBoundingClientRect().width.toFixed(2)) : 0,
+      sentenceDisplayHeight: sentenceBtn ? Number(sentenceBtn.getBoundingClientRect().height.toFixed(2)) : 0,
+      sentenceScrollWidth: sentenceBtn ? sentenceBtn.scrollWidth : 0,
+      sentenceClientWidth: sentenceBtn ? sentenceBtn.clientWidth : 0,
+      sentenceScrollHeight: sentenceBtn ? sentenceBtn.scrollHeight : 0,
+      sentenceClientHeight: sentenceBtn ? sentenceBtn.clientHeight : 0,
+      sentenceContentHeight: sentenceContentRect ? Number(sentenceContentRect.height.toFixed(2)) : 0,
+      sentenceLineHeight: sentenceContentStyle ? Number.parseFloat(sentenceContentStyle.lineHeight) || 0 : 0,
       previewVisible: shown(preview),
       searchBarVisible: shown(searchBar),
       searchBarHidden: Boolean(!searchBar || searchBar.hidden),
@@ -3080,6 +3095,58 @@ export async function runInlineLetterFilterAudit({
       await captureScreenshot(cdp, path.join(SCREENSHOTS_DIR, `inline_filter__${vp.name}__added.png`));
     }
 
+    // Long answer-starter sentence: the idle compact inline filter must leave the sentence readable.
+    await clearSentence(cdp);
+    const longSentenceSteps = ['What', 'are', 'our', 'options'];
+    const longSentenceBuildError = [];
+    for (let si = 0; si < longSentenceSteps.length; si++) {
+      const stepLabel = longSentenceSteps[si];
+      const hit = await clickTileAcrossApp(cdp, stepLabel, 'questions', si, 'en');
+      if (!hit) {
+        longSentenceBuildError.push(`Missing tile "${stepLabel}" on long-sentence step ${si + 1}`);
+        break;
+      }
+      await settleLayout(cdp);
+    }
+    await evalJson(cdp, `(() => {
+      const inp = document.getElementById('inline-letter-input');
+      if (inp) inp.blur();
+      return true;
+    })()`);
+    await settleLayout(cdp);
+    const longDom = await inspectInlineFilterDom(cdp);
+    const expectedLongSentence = formatLocalizedSentence(longSentenceSteps, 'en');
+    const longErrors = [...longSentenceBuildError];
+    if (longDom?.sentence !== expectedLongSentence) {
+      longErrors.push(`Long sentence expected "${expectedLongSentence}", got ${JSON.stringify(longDom?.sentence)}`);
+    }
+    if (longDom?.sentenceIsButton !== true) longErrors.push('#sentence-display is not a button for the long sentence');
+    if (longDom?.inlineValue !== '') longErrors.push(`Inline filter not empty in idle state: ${JSON.stringify(longDom?.inlineValue)}`);
+    if (longDom?.filtering) longErrors.push('body.is-filtering stayed on in idle long-sentence state');
+    if ((longDom?.inlineHeight || 0) < 44) {
+      longErrors.push(`Idle #inline-letter-input is not >= 44px tall: ${longDom?.inlineHeight}px`);
+    }
+    if ((longDom?.inlineWidth || 0) < 44) {
+      longErrors.push(`Idle #inline-letter-input is not >= 44px wide: ${longDom?.inlineWidth}px`);
+    }
+    if ((longDom?.inlineWrapWidth || 0) < 44) {
+      longErrors.push(`Idle .inline-filter-wrap is not >= 44px wide: ${longDom?.inlineWrapWidth}px`);
+    }
+    const sentenceHorizontalOk = (longDom?.sentenceScrollWidth || 0) <= (longDom?.sentenceClientWidth || 0) + 1;
+    const sentenceVerticalOk = (longDom?.sentenceScrollHeight || 0) <= (longDom?.sentenceClientHeight || 0) + 1;
+    if (!sentenceHorizontalOk || !sentenceVerticalOk) {
+      longErrors.push(
+        `#sentence-display clipped the long sentence (scrollWidth=${longDom?.sentenceScrollWidth}, clientWidth=${longDom?.sentenceClientWidth}, scrollHeight=${longDom?.sentenceScrollHeight}, clientHeight=${longDom?.sentenceClientHeight}, contentHeight=${longDom?.sentenceContentHeight}, lineHeight=${longDom?.sentenceLineHeight})`
+      );
+    }
+    if (longDom && longDom.docScrollWidth > longDom.innerWidth + 1) {
+      longErrors.push(`Horizontal overflow in long-sentence state: scrollWidth=${longDom.docScrollWidth} > innerWidth=${longDom.innerWidth}`);
+    }
+    if (captureScreenshots) {
+      await captureScreenshot(cdp, path.join(SCREENSHOTS_DIR, `inline_filter__${vp.name}__long-sentence.png`));
+    }
+    errors.push(...longErrors);
+
     checks.push({
       id: `inline_filter:${vp.name}`,
       theme: 'classic',
@@ -3113,6 +3180,25 @@ export async function runInlineLetterFilterAudit({
           sample: afterLabels.slice(0, 8),
           searchBarVisible: after.searchBarVisible,
           previewVisible: after.previewVisible,
+        } : null,
+        longSentence: longDom ? {
+          sentence: longDom.sentence,
+          sentenceIsButton: longDom.sentenceIsButton,
+          displayWidth: longDom.sentenceDisplayWidth,
+          displayHeight: longDom.sentenceDisplayHeight,
+          scrollWidth: longDom.sentenceScrollWidth,
+          clientWidth: longDom.sentenceClientWidth,
+          scrollHeight: longDom.sentenceScrollHeight,
+          clientHeight: longDom.sentenceClientHeight,
+          contentHeight: longDom.sentenceContentHeight,
+          lineHeight: longDom.sentenceLineHeight,
+          inlineValue: longDom.inlineValue,
+          inlineHeight: longDom.inlineHeight,
+          inlineWidth: longDom.inlineWidth,
+          inlineWrapWidth: longDom.inlineWrapWidth,
+          filtering: longDom.filtering,
+          docScrollWidth: longDom.docScrollWidth,
+          innerWidth: longDom.innerWidth,
         } : null,
       },
     });

@@ -390,6 +390,34 @@ describe('styles.css inline letter filter rules (Classic, Night, RTL, compact ro
     assert.match(stylesCss, /html\[dir="rtl"\] \.inline-letter-input/);
     assert.match(stylesCss, /body\.is-filtering \.tile-grid:not\(\.is-topics-hub\)/);
   });
+
+  it('keeps the idle phone inline filter compact (>= 44px) and expands only on focus/filtering while the sentence wraps', () => {
+    const phoneSection = extractSection(stylesCss, '@media (max-width: 720px) {', '/* ── Short Phone Viewport');
+
+    const idleBlock = extractSection(phoneSection, '.inline-filter-wrap {', '}');
+    const idleFlex = idleBlock.match(/flex:\s*0\s+0\s+(\d+)px/);
+    assert.ok(idleFlex, 'Expected an idle fixed flex basis for .inline-filter-wrap on phones');
+    const idleWidth = Number(idleFlex[1]);
+    assert.ok(idleWidth >= 44 && idleWidth <= 80, `Idle inline filter should be compact and >=44px, got ${idleWidth}px`);
+    const idleMinWidth = idleBlock.match(/min-width:\s*(\d+)px/);
+    assert.ok(idleMinWidth && Number(idleMinWidth[1]) >= 44, 'Idle .inline-filter-wrap must keep a >=44px touch target');
+    assert.match(idleBlock, /min-height:\s*44px/);
+
+    const expandedBlock = extractSection(phoneSection, '.inline-filter-wrap:focus-within,', '}');
+    assert.match(expandedBlock, /body\.is-filtering \.inline-filter-wrap/);
+    assert.match(expandedBlock, /flex:\s*0\s+0\s+clamp\(132px,\s*36vw,\s*152px\)/);
+
+    const phoneInputBlock = extractSection(phoneSection, '.inline-letter-input {', '}');
+    assert.match(phoneInputBlock, /min-height:\s*44px/);
+
+    const phoneSentenceBlock = extractSection(phoneSection, '.sentence-display {', '}');
+    assert.match(phoneSentenceBlock, /overflow-x:\s*hidden/);
+    assert.match(phoneSentenceBlock, /overflow-y:\s*auto/);
+
+    const phoneSentenceTextBlock = extractSection(phoneSection, '\n  .sentence-text {', '}');
+    assert.match(phoneSentenceTextBlock, /white-space:\s*normal/);
+    assert.match(phoneSentenceTextBlock, /overflow-wrap:\s*anywhere/);
+  });
 });
 
 describe('app.js inline letter filter behavioral tests', () => {
