@@ -884,7 +884,7 @@ describe('World Languages (12) & Per-Device Custom Words', () => {
       ar: [['كيف'], ['كيف حال'], ['كيف حالكم'], ['هل'], ['هل هم'], ['هل هذا'], ['نحن'], ['أعطِ'], ['أحضر'], ['ساعد'], ['آسف']],
       fr: [['Comment'], ['Comment va'], ['Comment vont'], ['Est-ce'], ['Est-ce que'], ['Est-ce que tu'], ['Sont-ils'], ['Nous'], ['Donner'], ['Apporter'], ['Aider'], ['Désolé']],
       pt: [['Como'], ['Como está'], ['Como está', 'seu'], ['Como estão'], ['Estão'], ['Estão', 'meus'], ['Está'], ['Nós'], ['Você faz'], ['Dar'], ['Trazer'], ['Ajudar'], ['Desculpa']],
-      de: [['Wie'], ['Wie geht es'], ['Wie geht es euch'], ['Sind'], ['Sind', 'meine'], ['Ist'], ['Ist', 'dein'], ['Wir'], ['Tun Sie'], ['Gib'], ['Bring'], ['Hilfe'], ['Tut mir leid']],
+      de: [['Wie'], ['Wie geht es'], ['Wie geht es euch'], ['Sind'], ['Sind', 'meine'], ['Ist'], ['Ist', 'meine'], ['Ist', 'dein'], ['Ist', 'deine'], ['Dein'], ['Deine'], ['Wir'], ['Tun Sie'], ['Gib'], ['Bring'], ['Hilfe'], ['Tut mir leid']],
       ja: [['どう'], ['調子はどう'], ['お元気ですか'], ['いますか'], ['ですか'], ['しますか'], ['私たち'], ['あなたは'], ['ください'], ['持ってきて'], ['手伝う'], ['ごめんなさい']],
       ko: [['어떻게'], ['어때요'], ['어떠세요'], ['있나요'], ['인가요'], ['하나요'], ['우리'], ['당신은'], ['주다'], ['가져오다'], ['도와'], ['미안해요']],
       hmn: [['Li cas'], ['Zoo li cas'], ['Nyob li cas'], ['Puas nyob'], ['Puas yog'], ['Puas ua'], ['Peb'], ['Koj puas'], ['Muab'], ['Nqa'], ['Pab'], ['Thov txim']],
@@ -906,8 +906,41 @@ describe('World Languages (12) & Per-Device Custom Words', () => {
     assert.ok(getLocalizedPredictions(['Cómo', 'está'], { lang: 'es' }).some(p => p.text === 'tu'));
     assert.ok(getLocalizedPredictions(['Cómo', 'está', 'tu'], { lang: 'es' }).some(p => p.text === 'papá'));
     assert.ok(getLocalizedPredictions(['Están', 'mis'], { lang: 'es' }).some(p => p.text === 'lentes'));
-    // Check explicit German family chain: Sind -> meine -> Brille
-    assert.ok(getLocalizedPredictions(['Sind', 'meine'], { lang: 'de' }).some(p => p.text === 'Brille'));
+    // Check explicit German grammatical number/gender agreement chains:
+    // Plural 'Sind meine' excludes singular nouns ('Brille', 'Familie') and includes plural ('Schuhe')
+    const deSindMeine = getLocalizedPredictions(['Sind', 'meine'], { lang: 'de' }).map(p => p.text);
+    assert.ok(deSindMeine.includes('Schuhe'), 'Expected "Sind meine Schuhe"');
+    assert.ok(!deSindMeine.includes('Brille'), 'Did not expect singular "Brille" after plural "Sind meine"');
+    assert.ok(!deSindMeine.includes('Familie'), 'Did not expect singular "Familie" after plural "Sind meine"');
+    // Singular feminine 'Ist meine' includes 'Brille' and 'Familie'
+    const deIst = getLocalizedPredictions(['Ist'], { lang: 'de' }).map(p => p.text);
+    assert.ok(deIst.includes('meine'), 'Expected "meine" after "Ist"');
+    assert.ok(deIst.includes('deine'), 'Expected "deine" after "Ist"');
+    const deIstMeine = getLocalizedPredictions(['Ist', 'meine'], { lang: 'de' }).map(p => p.text);
+    assert.ok(deIstMeine.includes('Brille'), 'Expected "Ist meine Brille"');
+    assert.ok(deIstMeine.includes('Familie'), 'Expected "Ist meine Familie"');
+    // Masculine/neuter 'Ist dein' includes 'Vater'/'Handy' and excludes feminine nouns
+    const deIstDein = getLocalizedPredictions(['Ist', 'dein'], { lang: 'de' }).map(p => p.text);
+    assert.ok(deIstDein.includes('Vater'), 'Expected "Ist dein Vater"');
+    assert.ok(deIstDein.includes('Handy'), 'Expected "Ist dein Handy"');
+    for (const fem of ['Mutter', 'Familie', 'Arbeit', 'Schwester', 'Tochter']) {
+      assert.ok(!deIstDein.includes(fem), `Did not expect feminine "${fem}" after masculine/neuter "Ist dein"`);
+    }
+    // Feminine 'Ist deine' includes 'Mutter', 'Familie', 'Arbeit', 'Schwester', 'Tochter'
+    const deIstDeine = getLocalizedPredictions(['Ist', 'deine'], { lang: 'de' }).map(p => p.text);
+    for (const fem of ['Mutter', 'Familie', 'Arbeit', 'Schwester', 'Tochter']) {
+      assert.ok(deIstDeine.includes(fem), `Expected feminine "${fem}" after "Ist deine"`);
+    }
+    // Standalone possessive 'Dein' vs 'Deine' agreement
+    const deDein = getLocalizedPredictions(['Dein'], { lang: 'de' }).map(p => p.text);
+    assert.ok(deDein.includes('Vater') && deDein.includes('Handy'));
+    for (const fem of ['Mutter', 'Familie', 'Arbeit', 'Schwester', 'Tochter']) {
+      assert.ok(!deDein.includes(fem), `Did not expect feminine "${fem}" after masculine/neuter "Dein"`);
+    }
+    const deDeine = getLocalizedPredictions(['Deine'], { lang: 'de' }).map(p => p.text);
+    for (const fem of ['Mutter', 'Familie', 'Arbeit', 'Schwester', 'Tochter']) {
+      assert.ok(deDeine.includes(fem), `Expected feminine "${fem}" after "Deine"`);
+    }
     // Check explicit Portuguese family chain: Como -> está -> seu -> pai
     assert.ok(getLocalizedPredictions(['Como', 'está', 'seu'], { lang: 'pt' }).some(p => p.text === 'pai'));
   });
