@@ -8,6 +8,12 @@ import {
   recordLearnedSentence,
   normalizeKey,
   paginateItems,
+  resolvePeopleList,
+  addPerson,
+  renamePerson,
+  movePerson,
+  removePerson,
+  resetPeopleList,
 } from './predictions.js';
 import {
   DEFAULT_VOICE_ENGINE,
@@ -35,6 +41,7 @@ const defaultPrefs = {
   theme: 'classic',
   cols: 4,
   navigationMode: 'paging',
+  peopleList: resolvePeopleList({}),
   customPeople: [],
   customBoardWords: {}, // { [boardId]: [{ text, speakText?, instantSpeak?, role? }] } — strictly local to this device
   customRules: {},
@@ -59,8 +66,14 @@ function normalizePrefs(parsed) {
     return {
       ...defaultPrefs,
       cachedNeuralVoices: { kokoro: [], piper: [] },
+      peopleList: resolvePeopleList({}),
     };
   }
+  const legacyCustomPeople = Array.isArray(parsed.customPeople) ? parsed.customPeople : [];
+  const peopleList = resolvePeopleList({
+    peopleList: Array.isArray(parsed.peopleList) ? parsed.peopleList : undefined,
+    customPeople: legacyCustomPeople,
+  });
   return {
     ...defaultPrefs,
     ...parsed,
@@ -74,7 +87,8 @@ function normalizePrefs(parsed) {
       : defaultPrefs.piperVoiceId,
     cachedNeuralVoices: normalizeCachedNeuralVoices(parsed.cachedNeuralVoices),
     navigationMode: parsed.navigationMode === 'scrolling' ? 'scrolling' : 'paging',
-    customPeople: Array.isArray(parsed.customPeople) ? parsed.customPeople : [],
+    peopleList,
+    customPeople: Array.isArray(parsed.peopleList) ? [] : legacyCustomPeople,
     customBoardWords: parsed.customBoardWords && typeof parsed.customBoardWords === 'object' ? parsed.customBoardWords : {},
     customRules: parsed.customRules && typeof parsed.customRules === 'object' ? parsed.customRules : {},
     learnedTransitions: parsed.learnedTransitions && typeof parsed.learnedTransitions === 'object' ? parsed.learnedTransitions : {},
@@ -103,6 +117,8 @@ let activeUtterance = null;
 let speakPulseTimeout = null;
 let isDownloadingVoice = false;
 let lastDownloadError = '';
+let editingPersonIndex = -1;
+let confirmingResetPeople = false;
 
 function savePrefs() {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs)); } catch {}
@@ -130,6 +146,7 @@ const elBtnNextPage = document.getElementById('btn-next-page');
 const elLblPrevPage = document.getElementById('lbl-prev-page');
 const elLblNextPage = document.getElementById('lbl-next-page');
 const elPageIndicator = document.getElementById('page-indicator');
+const elBtnQuickEditPeople = document.getElementById('btn-quick-edit-people');
 const elToast = document.getElementById('toast');
 
 const phoneMediaQuery = typeof window.matchMedia === 'function'
@@ -384,6 +401,11 @@ function applyLanguageAndTheme() {
   setTxt('lbl-speak', ui.speak);
   setTxt('lbl-undo', ui.undo);
   setTxt('lbl-clear', ui.clear);
+  setTxt('lbl-quick-edit-people', ui.quickEditPeople || 'Quick Edit People');
+  setTxt('lbl-settings-quick-people', ui.quickEditPeople || 'Quick Edit People');
+  if (elBtnQuickEditPeople) {
+    elBtnQuickEditPeople.setAttribute('aria-label', ui.quickEditPeople || 'Quick Edit People');
+  }
 
   const isNight = prefs.theme === 'night';
   document.body.classList.toggle('theme-night', isNight);
@@ -402,7 +424,7 @@ function applyLanguageAndTheme() {
 
 function renderSentenceBar() {
   const ui = getUiStrings(prefs.lang);
-  const formatted = formatLocalizedSentence(tokens, prefs.lang);
+  const formatted = formatLocalizedSentence(tokens, prefs.lang, { peopleList: prefs.peopleList });
   const hasText = formatted.length > 0;
   elSentenceDisplay.classList.toggle('is-empty', !hasText);
   if (hasText) {
@@ -421,8 +443,12 @@ function renderTabs() {
   const ui = getUiStrings(prefs.lang);
   const boards = getLocalizedBoards(prefs.lang, {
     customBoardWords: prefs.customBoardWords,
-    customPeople: prefs.customPeople,
+    peopleList: prefs.peopleList,
   });
+
+  if (elBtnQuickEditPeople) {
+    elBtnQuickEditPeople.hidden = activeTab !== 'people';
+  }
 
   const tabs = [];
   if (tokens.length > 0) {
@@ -454,7 +480,7 @@ function renderTabs() {
 function getCurrentTiles() {
   const boards = getLocalizedBoards(prefs.lang, {
     customBoardWords: prefs.customBoardWords,
-    customPeople: prefs.customPeople,
+    peopleList: prefs.peopleList,
   });
   const TOTAL_LIMIT = 24;
   if (activeTab === 'next' && tokens.length > 0) {
@@ -463,7 +489,7 @@ function getCurrentTiles() {
       limit: TOTAL_LIMIT,
       customRules: prefs.customRules,
       learnedTransitions: prefs.learnedTransitions,
-      customPeople: prefs.customPeople,
+      peopleList: prefs.peopleList,
       customBoardWords: prefs.customBoardWords,
     });
   }
@@ -495,7 +521,7 @@ function renderTiles() {
   const ui = getUiStrings(prefs.lang);
   const boards = getLocalizedBoards(prefs.lang, {
     customBoardWords: prefs.customBoardWords,
-    customPeople: prefs.customPeople,
+    peopleList: prefs.peopleList,
   });
   const allItems = getCurrentTiles();
   const isPaging = prefs.navigationMode !== 'scrolling';
@@ -577,7 +603,7 @@ function handleTileTap(item) {
 }
 
 function handleSpeakSentence() {
-  const formatted = formatLocalizedSentence(tokens, prefs.lang);
+  const formatted = formatLocalizedSentence(tokens, prefs.lang, { peopleList: prefs.peopleList });
   if (!formatted) return;
   speakText(formatted, { isFullSentence: true });
 
@@ -609,7 +635,13 @@ function handleClear() {
 
 // ── Modals & Caregiver Controls ────────────────────────
 function openModal(id) { document.getElementById(id).hidden = false; }
-function closeModal(id) { document.getElementById(id).hidden = true; }
+function closeModal(id) {
+  document.getElementById(id).hidden = true;
+  if (id === 'modal-quick-people') {
+    editingPersonIndex = -1;
+    confirmingResetPeople = false;
+  }
+}
 
 function updateVolumeUI(vol) {
   const v = clampVolume(vol);
@@ -779,6 +811,210 @@ function renderHistoryModal() {
   }
 }
 
+function commitPeopleList(nextList, toastMsg = '') {
+  prefs.peopleList = resolvePeopleList({ peopleList: nextList });
+  prefs.customPeople = [];
+  savePrefs();
+  renderQuickPeopleModal();
+  renderCaregiverLists();
+  renderAll();
+  if (toastMsg) showToast(toastMsg);
+}
+
+function renderQuickPeopleModal() {
+  const ui = getUiStrings(prefs.lang);
+  const titleEl = document.getElementById('quick-people-title');
+  const addInput = document.getElementById('qp-add-input');
+  const addBtn = document.getElementById('qp-add-btn');
+  const listEl = document.getElementById('qp-list');
+  const resetBtn = document.getElementById('qp-reset-btn');
+  const confirmRow = document.getElementById('qp-reset-confirm-row');
+  const confirmBtn = document.getElementById('qp-reset-confirm');
+  const cancelResetBtn = document.getElementById('qp-reset-cancel');
+  if (!listEl) return;
+
+  if (titleEl) titleEl.textContent = ui.quickEditPeople || 'Quick Edit People';
+  if (addInput) addInput.placeholder = ui.addPersonPlaceholder || 'Add person name…';
+  if (addBtn) addBtn.textContent = `+ ${ui.addPerson || 'Add'}`;
+  if (resetBtn) {
+    resetBtn.textContent = ui.resetPeople || 'Reset to Defaults';
+    resetBtn.hidden = confirmingResetPeople;
+  }
+  if (confirmRow) confirmRow.hidden = !confirmingResetPeople;
+  if (confirmBtn) confirmBtn.textContent = ui.resetPeopleConfirm || 'Confirm Reset';
+  if (cancelResetBtn) cancelResetBtn.textContent = ui.cancel || 'Cancel';
+
+  const people = Array.isArray(prefs.peopleList) ? prefs.peopleList : resolvePeopleList({});
+  listEl.innerHTML = '';
+
+  if (people.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'qp-empty';
+    empty.textContent = ui.emptyPeopleHint || 'No people saved yet. Add a name above.';
+    listEl.appendChild(empty);
+    return;
+  }
+
+  let inputToFocus = null;
+  people.forEach((name, idx) => {
+    const row = document.createElement('div');
+    row.className = 'qp-row';
+    row.dataset.personIndex = String(idx);
+
+    if (editingPersonIndex === idx) {
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'text-input qp-rename-input';
+      input.value = name;
+      input.setAttribute('aria-label', `${ui.renamePerson || 'Rename'} ${name}`);
+      input.autocomplete = 'off';
+
+      const saveBtn = document.createElement('button');
+      saveBtn.type = 'button';
+      saveBtn.className = 'qp-btn qp-btn-save';
+      saveBtn.textContent = ui.save || 'Save';
+
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'qp-btn qp-btn-cancel';
+      cancelBtn.textContent = ui.cancel || 'Cancel';
+
+      const commitRename = () => {
+        const nextName = input.value.trim();
+        if (!nextName) {
+          showToast('Enter a name');
+          input.focus();
+          return;
+        }
+        const normCurrent = normalizeKey(name);
+        const normNext = normalizeKey(nextName);
+        if (normNext !== normCurrent && people.some((p, i) => i !== idx && normalizeKey(p) === normNext)) {
+          showToast(`"${nextName}" is already in the list`);
+          input.focus();
+          return;
+        }
+        editingPersonIndex = -1;
+        if (nextName === name) {
+          renderQuickPeopleModal();
+          return;
+        }
+        const updated = renamePerson(people, idx, nextName);
+        commitPeopleList(updated, `Renamed "${name}" to "${nextName}"`);
+      };
+
+      saveBtn.addEventListener('click', commitRename);
+      cancelBtn.addEventListener('click', () => {
+        editingPersonIndex = -1;
+        renderQuickPeopleModal();
+      });
+      input.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter') {
+          ev.preventDefault();
+          commitRename();
+        } else if (ev.key === 'Escape') {
+          ev.preventDefault();
+          editingPersonIndex = -1;
+          renderQuickPeopleModal();
+        }
+      });
+
+      row.append(input, saveBtn, cancelBtn);
+      inputToFocus = input;
+    } else {
+      const label = document.createElement('span');
+      label.className = 'qp-name';
+      label.textContent = name;
+
+      const actions = document.createElement('div');
+      actions.className = 'qp-actions';
+
+      const upBtn = document.createElement('button');
+      upBtn.type = 'button';
+      upBtn.className = 'qp-btn qp-btn-move';
+      upBtn.textContent = '↑';
+      upBtn.disabled = idx === 0;
+      upBtn.setAttribute('aria-label', `${ui.moveUp || 'Move up'} ${name}`);
+      upBtn.addEventListener('click', () => {
+        editingPersonIndex = -1;
+        confirmingResetPeople = false;
+        commitPeopleList(movePerson(people, idx, 'up'));
+      });
+
+      const downBtn = document.createElement('button');
+      downBtn.type = 'button';
+      downBtn.className = 'qp-btn qp-btn-move';
+      downBtn.textContent = '↓';
+      downBtn.disabled = idx === people.length - 1;
+      downBtn.setAttribute('aria-label', `${ui.moveDown || 'Move down'} ${name}`);
+      downBtn.addEventListener('click', () => {
+        editingPersonIndex = -1;
+        confirmingResetPeople = false;
+        commitPeopleList(movePerson(people, idx, 'down'));
+      });
+
+      const renameBtn = document.createElement('button');
+      renameBtn.type = 'button';
+      renameBtn.className = 'qp-btn qp-btn-rename';
+      renameBtn.textContent = ui.renamePerson || 'Rename';
+      renameBtn.setAttribute('aria-label', `${ui.renamePerson || 'Rename'} ${name}`);
+      renameBtn.addEventListener('click', () => {
+        editingPersonIndex = idx;
+        confirmingResetPeople = false;
+        renderQuickPeopleModal();
+      });
+
+      const rmBtn = document.createElement('button');
+      rmBtn.type = 'button';
+      rmBtn.className = 'qp-btn qp-btn-remove';
+      rmBtn.textContent = '×';
+      rmBtn.setAttribute('aria-label', `${ui.removePerson || 'Remove'} ${name}`);
+      rmBtn.addEventListener('click', () => {
+        editingPersonIndex = -1;
+        confirmingResetPeople = false;
+        commitPeopleList(removePerson(people, idx), `Removed "${name}"`);
+      });
+
+      actions.append(upBtn, downBtn, renameBtn, rmBtn);
+      row.append(label, actions);
+    }
+
+    listEl.appendChild(row);
+  });
+
+  if (inputToFocus) {
+    setTimeout(() => {
+      inputToFocus.focus();
+      inputToFocus.select?.();
+    }, 30);
+  }
+}
+
+function openQuickPeopleModal() {
+  editingPersonIndex = -1;
+  confirmingResetPeople = false;
+  const addInput = document.getElementById('qp-add-input');
+  if (addInput) addInput.value = '';
+  renderQuickPeopleModal();
+  openModal('modal-quick-people');
+}
+
+function handleAddPersonFromInput(inputId) {
+  const input = document.getElementById(inputId);
+  if (!input) return;
+  const name = input.value.trim();
+  if (!name) return;
+  const current = Array.isArray(prefs.peopleList) ? prefs.peopleList : resolvePeopleList({});
+  if (current.some(n => normalizeKey(n) === normalizeKey(name))) {
+    showToast(`"${name}" is already in the list`);
+    input.value = '';
+    return;
+  }
+  editingPersonIndex = -1;
+  confirmingResetPeople = false;
+  input.value = '';
+  commitPeopleList(addPerson(current, name), `Added "${name}"`);
+}
+
 function renderCaregiverLists() {
   // 1. Custom Board Words (per-device local only)
   const boardWordsEl = document.getElementById('custom-board-words-list');
@@ -807,22 +1043,24 @@ function renderCaregiverLists() {
     }
   }
 
-  // 2. Extra Family & Friends Names
+  // 2. Editable Per-Device People List
   const peopleEl = document.getElementById('custom-people-list');
+  const peopleCountEl = document.getElementById('settings-people-count');
+  const activePeople = Array.isArray(prefs.peopleList) ? prefs.peopleList : resolvePeopleList({});
+  if (peopleCountEl) {
+    peopleCountEl.textContent = `${activePeople.length} saved`;
+  }
   peopleEl.innerHTML = '';
-  for (const name of prefs.customPeople) {
+  for (const name of activePeople) {
     const chip = document.createElement('span');
     chip.className = 'removable-chip';
     chip.textContent = name;
     const rm = document.createElement('button');
     rm.type = 'button';
     rm.textContent = '×';
-    rm.setAttribute('aria-label', `Remove ${name}`);
+    rm.setAttribute('aria-label', `${ui.removePerson || 'Remove'} ${name}`);
     rm.addEventListener('click', () => {
-      prefs.customPeople = prefs.customPeople.filter(n => n !== name);
-      savePrefs();
-      renderCaregiverLists();
-      renderAll();
+      commitPeopleList(removePerson(activePeople, name), `Removed "${name}"`);
     });
     chip.appendChild(rm);
     peopleEl.appendChild(chip);
@@ -954,6 +1192,7 @@ document.getElementById('language-select').addEventListener('change', (e) => {
   renderVoiceSelect();
   renderNeuralVoiceUI();
   renderCaregiverLists();
+  renderQuickPeopleModal();
   renderAll();
   maybePrecacheUrgentPhrases();
   const meta = getLanguageMeta(code);
@@ -1099,17 +1338,48 @@ document.getElementById('grid-cols-select').addEventListener('change', (e) => {
 });
 
 document.getElementById('btn-add-person').addEventListener('click', () => {
-  const input = document.getElementById('new-person-input');
-  const name = input.value.trim();
-  if (!name) return;
-  if (!prefs.customPeople.some(n => normalizeKey(n) === normalizeKey(name))) {
-    prefs.customPeople.unshift(name);
-    savePrefs();
-    renderCaregiverLists();
-    renderAll();
-    showToast(`Added "${name}"`);
+  handleAddPersonFromInput('new-person-input');
+});
+
+document.getElementById('new-person-input').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    handleAddPersonFromInput('new-person-input');
   }
-  input.value = '';
+});
+
+if (elBtnQuickEditPeople) {
+  elBtnQuickEditPeople.addEventListener('click', openQuickPeopleModal);
+}
+
+document.getElementById('btn-settings-quick-people').addEventListener('click', openQuickPeopleModal);
+
+document.getElementById('qp-add-btn').addEventListener('click', () => {
+  handleAddPersonFromInput('qp-add-input');
+});
+
+document.getElementById('qp-add-input').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    handleAddPersonFromInput('qp-add-input');
+  }
+});
+
+document.getElementById('qp-reset-btn').addEventListener('click', () => {
+  editingPersonIndex = -1;
+  confirmingResetPeople = true;
+  renderQuickPeopleModal();
+});
+
+document.getElementById('qp-reset-cancel').addEventListener('click', () => {
+  confirmingResetPeople = false;
+  renderQuickPeopleModal();
+});
+
+document.getElementById('qp-reset-confirm').addEventListener('click', () => {
+  editingPersonIndex = -1;
+  confirmingResetPeople = false;
+  commitPeopleList(resetPeopleList(), 'People reset to defaults');
 });
 
 document.getElementById('btn-add-rule').addEventListener('click', () => {
@@ -1175,6 +1445,7 @@ document.getElementById('import-json-input').addEventListener('change', async (e
     renderVoiceSelect();
     renderNeuralVoiceUI();
     renderCaregiverLists();
+    renderQuickPeopleModal();
     renderAll();
     maybePrecacheUrgentPhrases();
     showToast('Backup restored');
@@ -1189,7 +1460,7 @@ document.querySelectorAll('[data-close-modal]').forEach(btn => {
 
 document.querySelectorAll('.modal-backdrop').forEach(backdrop => {
   backdrop.addEventListener('click', (e) => {
-    if (e.target === backdrop) backdrop.hidden = true;
+    if (e.target === backdrop) closeModal(backdrop.id);
   });
 });
 

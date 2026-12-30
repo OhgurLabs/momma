@@ -349,12 +349,18 @@ html, body {
   align-items: center;
   gap: 8px;
   flex: 0 0 auto;
-  overflow-x: auto;
-  scrollbar-width: none;
   padding: 2px 0;
+  min-width: 0;
 }
 
-.nav-strip::-webkit-scrollbar {
+.tab-scroll {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tab-scroll::-webkit-scrollbar {
   display: none;
 }
 
@@ -363,6 +369,71 @@ html, body {
   align-items: center;
   gap: 8px;
   flex: 0 0 auto;
+  width: max-content;
+}
+
+/* ── Quick Edit People Toolbar Button (calm, AAA, >= 48px) ── */
+.quick-edit-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  flex: 0 0 auto;
+  min-height: 48px;
+  min-width: 48px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 2px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.15;
+  cursor: pointer;
+  white-space: nowrap;
+  word-break: keep-all;
+  transition: transform 0.08s ease, background-color 0.08s ease, border-color 0.08s ease;
+}
+
+.quick-edit-btn[hidden] {
+  display: none;
+}
+
+.quick-edit-btn svg {
+  flex-shrink: 0;
+}
+
+.quick-edit-btn:hover {
+  border-color: var(--focus);
+}
+
+.quick-edit-btn:active {
+  transform: scale(0.97);
+  background: var(--surface);
+}
+
+.quick-edit-btn-settings {
+  align-self: flex-start;
+  min-height: 48px;
+  background: var(--surface-2);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.settings-people-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.settings-people-count {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .tab-btn {
@@ -855,6 +926,215 @@ html, body {
   opacity: .8;
 }
 
+/* ── Quick Edit People Modal (AAA, >= 48px Controls) ─── */
+.qp-modal-card {
+  width: min(680px, 100%);
+}
+
+.qp-add-bar {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  padding: 12px 18px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+  flex: 0 0 auto;
+}
+
+.qp-add-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 50px;
+  border-width: 2px;
+  font-weight: 600;
+}
+
+.qp-add-btn {
+  flex: 0 0 auto;
+  min-height: 50px;
+  min-width: 96px;
+  padding: 0 18px;
+  font-size: 17px;
+  border-radius: 12px;
+  box-shadow: none;
+}
+
+.qp-body {
+  gap: 10px;
+  padding: 14px 18px;
+}
+
+.qp-empty {
+  padding: 20px 12px;
+  text-align: center;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.qp-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  border: 1.5px solid var(--border);
+  min-width: 0;
+}
+
+.qp-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 19px;
+  font-weight: 800;
+  color: var(--text);
+  line-height: 1.25;
+  padding: 0 4px;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
+.qp-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.qp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  min-width: 48px;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 2px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.1;
+  cursor: pointer;
+  white-space: nowrap;
+  word-break: keep-all;
+  transition: transform 0.08s ease, background-color 0.08s ease;
+}
+
+.qp-btn:active:not(:disabled) {
+  transform: scale(0.96);
+  background: var(--bg);
+}
+
+.qp-btn:disabled {
+  opacity: 1;
+  background: var(--bg);
+  color: var(--text-disabled);
+  border-color: var(--border);
+  cursor: not-allowed;
+}
+
+.qp-btn-move {
+  font-size: 20px;
+  padding: 0;
+}
+
+.qp-btn-rename {
+  font-size: 15px;
+  padding: 0 14px;
+}
+
+.qp-btn-remove {
+  font-size: 22px;
+  padding: 0;
+  background: var(--clear-bg);
+  color: var(--clear-text);
+  border-color: var(--clear-border);
+}
+
+.qp-rename-input {
+  flex: 1 1 140px;
+  min-width: 0;
+  min-height: 48px;
+  border: 2px solid var(--focus);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.qp-btn-save {
+  background: var(--speak-bg);
+  color: var(--speak-text);
+  border-color: var(--speak-border);
+  font-size: 15px;
+  padding: 0 14px;
+}
+
+.qp-btn-cancel {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--border);
+  font-size: 15px;
+  padding: 0 14px;
+}
+
+.qp-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+}
+
+.qp-reset-btn {
+  background: var(--surface-2);
+  color: var(--text);
+  border-color: var(--border);
+  font-size: 15px;
+  padding: 0 16px;
+}
+
+.qp-reset-confirm-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  flex-wrap: wrap;
+}
+
+.qp-reset-confirm-row[hidden] {
+  display: none;
+}
+
+.qp-reset-prompt {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--danger);
+}
+
+.qp-reset-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.qp-btn-danger-solid {
+  background: var(--clear-bg);
+  color: var(--clear-text);
+  border-color: var(--clear-border);
+  font-size: 15px;
+  padding: 0 16px;
+}
+
 .toast {
   position: fixed;
   bottom: 84px;
@@ -930,6 +1210,89 @@ html, body {
     min-height: 50px;
     padding: 0 16px;
     font-size: 17px;
+  }
+
+  .nav-strip {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+
+  .tab-scroll {
+    flex: 1 1 100%;
+  }
+
+  .quick-edit-btn {
+    min-height: 48px;
+    padding: 0 14px;
+    font-size: 14px;
+  }
+
+  #btn-quick-edit-people {
+    width: 100%;
+  }
+
+  .qp-add-bar {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .qp-add-btn {
+    flex: 0 0 auto;
+    min-width: 96px;
+    min-height: 50px;
+    padding: 0 16px;
+    font-size: 16px;
+  }
+
+  #qp-close-btn {
+    min-height: 48px;
+    min-width: 48px;
+    padding: 0 12px;
+  }
+
+  .qp-body {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .qp-row {
+    flex-wrap: wrap;
+    padding: 10px;
+    gap: 8px;
+  }
+
+  .qp-name {
+    flex: 1 1 100%;
+    font-size: 18px;
+  }
+
+  .qp-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .qp-btn-rename {
+    flex: 1 1 auto;
+  }
+
+  .qp-rename-input {
+    flex: 1 1 100%;
+  }
+
+  .qp-footer {
+    padding: 10px 12px;
+  }
+
+  .qp-reset-btn {
+    width: 100%;
+  }
+
+  .qp-reset-actions {
+    width: 100%;
+  }
+
+  .qp-reset-actions .qp-btn {
+    flex: 1 1 0;
   }
 
   /* 2 WIDE, HUGE columns on phone so dexterity is effortless! */
@@ -1026,8 +1389,18 @@ html[dir="rtl"] .brand-group,
 html[dir="rtl"] .top-actions,
 html[dir="rtl"] .sentence-actions,
 html[dir="rtl"] .tab-row,
-html[dir="rtl"] .pagination-bar {
+html[dir="rtl"] .pagination-bar,
+html[dir="rtl"] .qp-add-bar,
+html[dir="rtl"] .qp-row,
+html[dir="rtl"] .qp-actions,
+html[dir="rtl"] .qp-footer,
+html[dir="rtl"] .qp-reset-confirm-row,
+html[dir="rtl"] .qp-reset-actions {
   direction: rtl;
+}
+
+html[dir="rtl"] .qp-name {
+  text-align: right;
 }
 
 html[dir="rtl"] .page-arrow {
