@@ -10,6 +10,8 @@ import {
   MOMMA_BOARD,
   REPLIES_BOARD,
   CATEGORY_BOARDS,
+  DEFAULT_TAB_IDS,
+  TOPIC_BOARD_IDS,
   EN_UI,
   resolvePeopleList,
   addPerson,
@@ -1403,7 +1405,7 @@ describe('Editable Per-Device peopleList & 12-Language Propagation', () => {
 });
 
 describe('Canonical Concept-ID Parity Across All 12 Languages', () => {
-  const BOARD_ORDER = ['urgent', 'tv', 'replies', 'statements', 'questions', 'starters', 'people'];
+  const BOARD_ORDER = ['urgent', 'tv', 'replies', 'statements', 'questions', 'starters', 'people', ...TOPIC_BOARD_IDS];
 
   function buildConceptMap(langCode) {
     const boards = getLocalizedBoards(langCode);
@@ -1435,7 +1437,7 @@ describe('Canonical Concept-ID Parity Across All 12 Languages', () => {
     const defaultPeopleSet = new Set(DEFAULT_PEOPLE.map(n => n.toLowerCase()));
     for (const { code } of SUPPORTED_LANGUAGES) {
       const boards = getLocalizedBoards(code);
-      for (const bid of ['starters', 'statements', 'questions', 'urgent', 'tv', 'replies', 'momma']) {
+      for (const bid of ['starters', 'statements', 'questions', 'urgent', 'tv', 'replies', 'momma', ...TOPIC_BOARD_IDS]) {
         for (const item of boards[bid].items) {
           assert.ok(
             typeof item.conceptId === 'string' && item.conceptId.trim().length > 0,
@@ -1523,7 +1525,7 @@ describe('Canonical Concept-ID Parity Across All 12 Languages', () => {
   });
 
   it('guarantees unique, non-empty native text for every required conceptId across all 12 languages', () => {
-    assert.ok(REQUIRED_CONCEPT_IDS.length >= 99);
+    assert.ok(REQUIRED_CONCEPT_IDS.length >= 247);
     assert.equal(new Set(REQUIRED_CONCEPT_IDS).size, REQUIRED_CONCEPT_IDS.length, 'REQUIRED_CONCEPT_IDS must have no duplicates');
     assert.equal(Object.keys(PAIN_LOCATION_CONCEPTS).length, 12);
 
@@ -1531,6 +1533,7 @@ describe('Canonical Concept-ID Parity Across All 12 Languages', () => {
       const map = buildConceptMap(code);
       const seenBoardTexts = new Map();
       const seenPainTexts = new Map();
+      const seenTopicTextsByBoard = new Map();
 
       for (const cid of REQUIRED_CONCEPT_IDS) {
         const entry = map.get(cid);
@@ -1541,13 +1544,66 @@ describe('Canonical Concept-ID Parity Across All 12 Languages', () => {
         assert.ok(speakText.length > 0, `Empty speakText for ${code}:${cid}`);
 
         const isPain = cid.startsWith('pain.');
+        const isTopic = cid.startsWith('topic.');
         const keyVal = (cid.startsWith('urgent.') ? speakText : text).toLowerCase();
-        const targetSeen = isPain ? seenPainTexts : seenBoardTexts;
+        let targetSeen = seenBoardTexts;
+        if (isPain) {
+          targetSeen = seenPainTexts;
+        } else if (isTopic) {
+          const topicBoardId = cid.split('.')[1];
+          if (!seenTopicTextsByBoard.has(topicBoardId)) {
+            seenTopicTextsByBoard.set(topicBoardId, new Map());
+          }
+          targetSeen = seenTopicTextsByBoard.get(topicBoardId);
+        }
         assert.ok(
           !targetSeen.has(keyVal),
           `Duplicate native text "${keyVal}" in ${code} for ${targetSeen.get(keyVal)} and ${cid}`,
         );
         targetSeen.set(keyVal, cid);
+      }
+    }
+  });
+
+  it('localizes Topics tab label and all six 24-tile topic boards across all 12 languages without adding them to DEFAULT_TAB_IDS or Home', () => {
+    assert.deepEqual(TOPIC_BOARD_IDS, ['sports', 'food', 'comfort', 'entertainment', 'feelings', 'places']);
+    for (const topicId of TOPIC_BOARD_IDS) {
+      assert.ok(!DEFAULT_TAB_IDS.includes(topicId), `Topic board "${topicId}" must not appear in DEFAULT_TAB_IDS`);
+    }
+    assert.equal(EN_UI.tabs.topics, 'Topics');
+
+    const enBoards = getLocalizedBoards('en');
+    const enConceptIdsByTopic = Object.fromEntries(
+      TOPIC_BOARD_IDS.map(id => [id, enBoards[id].items.map(item => item.conceptId)]),
+    );
+
+    for (const { code } of SUPPORTED_LANGUAGES) {
+      const ui = getUiStrings(code);
+      assert.ok(typeof ui.tabs.topics === 'string' && ui.tabs.topics.trim().length > 0, `Missing topics tab label for ${code}`);
+      if (code !== 'en') {
+        assert.ok(LANGUAGE_PACKS[code].ui?.tabs?.topics, `${code} must define pack.ui.tabs.topics explicitly`);
+      }
+
+      const boards = getLocalizedBoards(code);
+      assert.equal(boards.starters.items.length, 24, `${code} Home board must stay 24 tiles`);
+      for (const topicId of TOPIC_BOARD_IDS) {
+        assert.ok(typeof ui.tabs[topicId] === 'string' && ui.tabs[topicId].trim().length > 0, `Missing ${topicId} tab label for ${code}`);
+        const board = boards[topicId];
+        assert.ok(board, `Missing localized topic board ${code}.${topicId}`);
+        assert.equal(board.label, ui.tabs[topicId], `Label mismatch for ${code}.${topicId}`);
+        assert.equal(board.items.length, 24, `Expected 24 tiles in ${code}.${topicId}, got ${board.items.length}`);
+        if (code !== 'en') {
+          assert.ok(LANGUAGE_PACKS[code].ui?.tabs?.[topicId], `${code} must define pack.ui.tabs.${topicId} explicitly`);
+          assert.deepEqual(board.items, LANGUAGE_PACKS[code][topicId], `${code}.${topicId} should come from pack.${topicId}`);
+        }
+
+        const norms = board.items.map(item => item.text.trim().toLowerCase());
+        assert.equal(new Set(norms).size, 24, `Duplicate tile text in ${code}.${topicId}`);
+
+        const cids = board.items.map(item => item.conceptId);
+        assert.ok(cids.every(cid => typeof cid === 'string' && cid.trim().length > 0), `Empty conceptId in ${code}.${topicId}`);
+        assert.equal(new Set(cids).size, 24, `Duplicate conceptId in ${code}.${topicId}`);
+        assert.deepEqual(cids, enConceptIdsByTopic[topicId], `conceptId mismatch in ${code}.${topicId}`);
       }
     }
   });
