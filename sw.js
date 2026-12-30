@@ -1,9 +1,10 @@
-const CACHE_NAME = 'momma-voice-v19';
+const CACHE_NAME = 'momma-voice-v20';
 const ASSETS = [
   './',
   './index.html',
   './styles.css',
   './langs.js',
+  './matrix.js',
   './predictions.js',
   './tts-neural.js',
   './app.js',

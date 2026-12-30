@@ -18,8 +18,12 @@ const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
 const langs = fs.readFileSync(path.join(root, 'langs.js'), 'utf8')
   .replace(/^export\s+/gm, '');
+const matrix = stripExports(
+  fs.readFileSync(path.join(root, 'matrix.js'), 'utf8')
+);
 const preds = fs.readFileSync(path.join(root, 'predictions.js'), 'utf8')
   .replace(stripLocalImport('\\.\\/langs\\.js'), '')
+  .replace(stripLocalImport('\\.\\/matrix\\.js'), '')
   .replace(/^export\s*\{[\s\S]*?\};?\s*/m, '')
   .replace(/^export\s+/gm, '');
 const ttsNeuralPath = path.join(root, 'tts-neural.js');
@@ -39,7 +43,7 @@ const bundled = html
   .replace('<link rel="stylesheet" href="./styles.css" />', () => `<style>\n${css}\n</style>`)
   .replace(
     '<script type="module" src="./app.js"></script>',
-    () => `<script>\n(function(){\n${langs}\n${preds}\n${ttsNeural}\n${app}\n})();\n</script>`
+    () => `<script>\n(function(){\n${langs}\n${matrix}\n${preds}\n${ttsNeural}\n${app}\n})();\n</script>`
   );
 
 fs.mkdirSync(path.join(root, 'dist'), { recursive: true });

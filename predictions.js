@@ -8,6 +8,25 @@ import {
   REQUIRED_CONCEPT_IDS,
   getLanguageMeta,
 } from './langs.js';
+import {
+  MATRIX_POS_TAGS,
+  MATRIX_SEMANTIC_CLASSES,
+  MATRIX_LAYER_WEIGHTS,
+  MATRIX_PHRASE_LAYERS,
+  MATRIX_VOCAB,
+  MATRIX_SLOT_TRANSITIONS,
+  registerMatrixWord,
+  registerMatrixWords,
+  unregisterMatrixWord,
+  resetMatrixCustomVocab,
+  lookupMatrixWord,
+  hasCustomMatrixVocabToken,
+  getMatrixPhraseMatches,
+  getMatrixGrammarMatches,
+  getMatrixPredictions,
+  getMatrixContextLabel,
+  computeLearnedBoost,
+} from './matrix.js';
 export {
   SUPPORTED_LANGUAGES,
   LANGUAGE_PACKS,
@@ -17,6 +36,22 @@ export {
   FRAGMENT_CONCEPTS,
   REQUIRED_CONCEPT_IDS,
   getLanguageMeta,
+  MATRIX_POS_TAGS,
+  MATRIX_SEMANTIC_CLASSES,
+  MATRIX_LAYER_WEIGHTS,
+  MATRIX_PHRASE_LAYERS,
+  MATRIX_VOCAB,
+  MATRIX_SLOT_TRANSITIONS,
+  registerMatrixWord,
+  registerMatrixWords,
+  unregisterMatrixWord,
+  resetMatrixCustomVocab,
+  lookupMatrixWord,
+  getMatrixPhraseMatches,
+  getMatrixGrammarMatches,
+  getMatrixPredictions,
+  getMatrixContextLabel,
+  computeLearnedBoost,
 };
 
 // Momma Voice — Button-Driven Predictive AAC Engine (Large-Target Dexterity Edition)
@@ -4888,6 +4923,21 @@ function resolvePredictionContextLabel(cleanTokens, words, suffixKeys, options, 
     return cleanTokens[cleanTokens.length - 1];
   }
 
+  // 4b. Custom tagged matrix vocabulary context (e.g. "pickleball", "pickleball is")
+  const hasCustomVocab = hasCustomMatrixVocabToken(cleanTokens, options);
+  if (hasCustomVocab) {
+    const customMatrixCtx = getMatrixContextLabel(cleanTokens, options);
+    if (customMatrixCtx) return customMatrixCtx;
+  }
+
+  // 4c. Layer 1 exact phrase & idiom match (when no grammar guard is active)
+  if (!auxSubject && !declSubjAux && !objPronoun) {
+    const phraseHits = getMatrixPhraseMatches(cleanTokens);
+    if (phraseHits.length > 0 && phraseHits[0].matchedContext) {
+      return phraseHits[0].matchedContext;
+    }
+  }
+
   // 5. Grammar context match
   if (auxSubject) {
     return formatMatchedContext(words, auxSubject.wordCount || 2);
@@ -4910,6 +4960,10 @@ function resolvePredictionContextLabel(cleanTokens, words, suffixKeys, options, 
       return formatMatchedContext(words, 3);
     }
   }
+
+  // 7. Semantic-Grammar matrix fallback context
+  const matrixCtx = getMatrixContextLabel(cleanTokens, options);
+  if (matrixCtx) return matrixCtx;
 
   return cleanTokens[cleanTokens.length - 1];
 }
@@ -5112,12 +5166,68 @@ export function getPredictions(tokens, options = {}) {
     for (const item of DEFAULT_PERSON_FOLLOW_UPS) pushItem(item, null, 'rule');
   }
 
+  const hasCustomVocab = hasCustomMatrixVocabToken(cleanTokens, options);
+  const matrixCandidates = getMatrixPredictions(cleanTokens, {
+    limit: limit * 2,
+    learnedTransitions,
+    vocab: options.vocab,
+    customVocab: options.customVocab,
+  });
+  const isInterrogativeNounTail =
+    Boolean(auxSubject) ||
+    (lowerWords.length >= 3 && GRAMMAR_WH_WORDS.has(lowerWords[0]) && getAuxType(lowerWords[1]) !== null) ||
+    (lowerWords.length >= 2 && getAuxType(lowerWords[0]) !== null && lowerWords[1] !== 'to');
+  const canUseMatrixItem = (item) => {
+    if (!item || item.layer === 3) return false; // direct learnedTransitions already emitted above
+    const ctxKey = normalizeKey(item.matchedContext || '');
+    if (ctxKey && shouldSkipPredictionRuleKey(ctxKey, words, { auxSubject, declSubjAux, objPronoun })) {
+      return false;
+    }
+    if (
+      item.layer === 2 &&
+      item.slot &&
+      (
+        (isInterrogativeNounTail && /^noun(?::[^>]*)?$/.test(item.slot)) ||
+        (item.slot.startsWith('noun:person') && (isHowIsSubjectPerson || isClauseStartIsSubjectPerson))
+      )
+    ) {
+      return false;
+    }
+    return true;
+  };
+
+  // For newly tagged custom vocabulary words, let Semantic-Grammar Layer 2 lead
+  // before generic grammar fallback while preserving PREDICTION_RULES & guards.
+  if (hasCustomVocab) {
+    for (const item of matrixCandidates) {
+      if (results.length >= limit) break;
+      if (!canUseMatrixItem(item)) continue;
+      pushItem(item.text, null, item.source);
+    }
+  } else if (!auxSubject && !declSubjAux && !objPronoun) {
+    // Layer 1 exact high-frequency phrases & idioms fill before generic fallback
+    // when no interrogative/declarative/object-pronoun guard is active.
+    for (const item of matrixCandidates) {
+      if (results.length >= limit) break;
+      if (item.layer !== 1 || !canUseMatrixItem(item)) continue;
+      pushItem(item.text, null, item.source);
+    }
+  }
+
   const grammarFallback = getGrammarFallback(words, activePeopleSet);
   if (grammarFallback) {
     for (const item of grammarFallback) {
       if (results.length >= limit) break;
       pushItem(item, null, 'grammar');
     }
+  }
+
+  // Remaining Semantic-Grammar Transition Matrix candidates (Layers 1–2) fill
+  // before generic NATURAL_ENDINGS fallback, respecting all grammar guards.
+  for (const item of matrixCandidates) {
+    if (results.length >= limit) break;
+    if (!canUseMatrixItem(item)) continue;
+    pushItem(item.text, null, item.source);
   }
 
   for (const ending of NATURAL_ENDINGS) {
