@@ -2481,10 +2481,12 @@ export async function runV12FeatureAudit({ cdp, viewports = VISUAL_VIEWPORTS } =
       pinErrors.push(...layoutIssues(dom, 'pinned-tab'));
       if (!dom.tabIds.includes('sports')) pinErrors.push(`Pinned tab missing before reload: ${JSON.stringify(dom.tabIds)}`);
       await reloadReady(cdp, vp);
-      await setAuditTheme(cdp, theme.id);
+      // Read the reloaded theme before any re-apply. setAuditTheme here would
+      // make "Theme lost on reload" pass even when persistence failed.
       dom = await inspectCurrentDomState(cdp);
       pinErrors.push(...layoutIssues(dom, 'pinned-after-reload'));
       if (dom.theme !== theme.id) pinErrors.push(`Theme lost on reload: ${dom.theme}`);
+      if (dom.theme !== theme.id) await setAuditTheme(cdp, theme.id);
       if (!dom.tabIds.includes('sports')) pinErrors.push('Pinned sports tab did not survive reload');
       const stored = await evalJson(cdp, `(() => {
         try { return JSON.parse(localStorage.getItem('momma-voice-state-v2') || '{}').pinnedTopics || []; }
