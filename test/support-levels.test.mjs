@@ -8,14 +8,19 @@ import {
   DEFAULT_TAB_IDS,
   TOPIC_BOARD_IDS,
   SUPPORTED_LANGUAGES,
+  formatLocalizedSentence,
+  getLanguageMeta,
   getLocalizedBoards,
   getLocalizedPredictions,
   getPredictionContextLabel,
   getUiStrings,
   normalizeKey,
   paginateItems,
+  recordLearnedSentence,
   resolvePeopleList,
+  translateTokens,
 } from '../predictions.js';
+import { searchVocabulary } from '../search-vocab.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
@@ -977,5 +982,382 @@ describe('Settings Interface Level selector, gating & backup persistence', () =>
     assert.equal(h.sandbox.prefs.speakLang, 'es');
     assert.deepEqual(Array.from(h.sandbox.prefs.pinnedTopics), ['comfort']);
     assert.equal(h.sandbox.prefs.cols, 5);
+  });
+});
+
+describe('Progressive-disclosure translation & inline-filter state transitions', () => {
+  function loadTransitionHarness({ initialPrefs = {}, width = 390, height = 690 } = {}) {
+    const storageMap = new Map();
+    const localStorage = {
+      getItem: (k) => (storageMap.has(k) ? storageMap.get(k) : null),
+      setItem: (k, v) => { storageMap.set(k, String(v)); },
+    };
+
+    const els = new Map();
+    const register = (id, tag = 'div') => {
+      const el = createFakeElement(tag, id);
+      els.set(id, el);
+      return el;
+    };
+
+    const elTabs = register('category-tabs', 'div');
+    const elGrid = register('tile-grid', 'main');
+    const elSentenceDisplay = register('sentence-display', 'button');
+    const elSentenceContent = register('sentence-content', 'span');
+    const elSentenceTranslation = register('sentence-translation', 'span');
+    const elSentenceTranslationBadge = register('sentence-translation-badge', 'span');
+    const elSentenceTranslationText = register('sentence-translation-text', 'span');
+    const elSentenceUntranslatedNote = register('sentence-untranslated-note', 'span');
+    const elBtnSpeak = register('btn-speak', 'button');
+    const elBtnUndo = register('btn-undo', 'button');
+    const elBtnClear = register('btn-clear', 'button');
+    const elModeBadge = register('mode-badge', 'span');
+    const elBtnQuickEditPeople = register('btn-quick-edit-people', 'button');
+    const elBtnBackTopics = register('btn-back-topics', 'button');
+    const elBtnSearch = register('btn-search', 'button');
+    const elSearchBar = register('search-bar', 'section');
+    const elSearchInput = register('word-search-input', 'input');
+    const elInlineLetterInput = register('inline-letter-input', 'input');
+    const elBtnInlineFilterClear = register('btn-inline-filter-clear', 'button');
+    const elInlineFilterWrap = createFakeElement('div');
+    elInlineFilterWrap.className = 'inline-filter-wrap';
+    const elBtnHistory = register('btn-history', 'button');
+    const elBtnKeyboard = register('btn-keyboard', 'button');
+    const elBtnPreviewMode = register('btn-preview-mode', 'button');
+    const elWordPreviewBar = register('word-preview-bar', 'section');
+    const elBtnFullscreen = register('btn-fullscreen', 'button');
+    const elFullscreenIcon = register('fullscreen-icon', 'span');
+    const elLblFullscreen = register('lbl-fullscreen', 'span');
+    const elBtnFlipLangs = register('btn-flip-langs', 'button');
+    const elFlipLangCodes = register('flip-lang-codes', 'span');
+    const elThemeIcon = register('theme-icon', 'span');
+    const elPaginationBar = register('pagination-bar', 'nav');
+    const elBtnPrevPage = register('btn-prev-page', 'button');
+    const elBtnNextPage = register('btn-next-page', 'button');
+    const elLblPrevPage = register('lbl-prev-page', 'span');
+    const elLblNextPage = register('lbl-next-page', 'span');
+    const elPageIndicator = register('page-indicator', 'div');
+
+    elSentenceTranslation.hidden = true;
+    elSentenceUntranslatedNote.hidden = true;
+    elBtnInlineFilterClear.hidden = true;
+    elBtnFlipLangs.hidden = true;
+    elSearchBar.hidden = true;
+    elWordPreviewBar.hidden = true;
+
+    const body = createFakeElement('body');
+    const docEl = createFakeElement('html');
+    docEl.requestFullscreen = () => {};
+
+    const normalizeSpeakLangSrc = extractSection(appJs, 'function normalizeSpeakLang(', 'function normalizePrefs(');
+    const normalizePrefsSrc = extractSection(appJs, 'function normalizePrefs(', 'let prefs = loadPrefs();');
+    const tokenLangHelpersSrc = extractSection(appJs, 'function getTokenTexts()', 'const elGrid =');
+    const colsSrc = extractSection(appJs, 'function normalizeColsPref(value)', 'function getPageSize()');
+    const fullscreenSrc = extractSection(
+      appJs,
+      '// ── Fullscreen Capability & Toggle ─────────────────────',
+      '// ── Voices & Language-Aware Speech Synthesis ───────────'
+    );
+    const applySupportAndRenderSrc = extractSection(appJs, 'function applySupportLevel()', 'function handleTileTap(');
+    const handleSpeakSentenceSrc = extractSection(appJs, 'function handleSpeakSentence()', 'function handleUndo()');
+    const inlineFilterHelpersSrc = extractSection(
+      appJs,
+      'function isFilterActive()',
+      'function shouldHighlightBeforeAdd('
+    );
+
+    const spokenCalls = [];
+    const win = {
+      innerWidth: width,
+      innerHeight: height,
+      matchMedia: () => ({ matches: width <= 720, addEventListener() {} }),
+    };
+
+    const sandbox = {
+      STORAGE_KEY: 'momma-voice-state-v2',
+      DEFAULT_VOICE_ENGINE: 'os',
+      DEFAULT_TAB_IDS,
+      TOPIC_BOARD_IDS,
+      SUPPORTED_LANGUAGES,
+      localStorage,
+      window: win,
+      navigator: { userAgent: 'Mozilla/5.0 (Linux; Android 14) Chrome/124.0', standalone: false },
+      defaultPrefs: {
+        lang: 'en',
+        speakLang: 'same',
+        supportLevel: 'standard',
+        speakOnTap: true,
+        rate: 0.92,
+        volume: 1.0,
+        voiceName: '',
+        voiceEngine: 'os',
+        kokoroVoiceId: 'af_heart',
+        piperVoiceId: 'en_US-hfc_female-medium',
+        cachedNeuralVoices: { kokoro: [], piper: [] },
+        theme: 'classic',
+        cols: 'auto',
+        navigationMode: 'scrolling',
+        navModeExplicit: false,
+        peopleList: resolvePeopleList({}),
+        customPeople: [],
+        customBoardWords: {},
+        pinnedTopics: [],
+        customRules: {},
+        learnedTransitions: {},
+        history: [],
+      },
+      prefs: null,
+      tokenObjects: [],
+      activeTab: 'starters',
+      currentPage: 1,
+      searchOpen: false,
+      searchQuery: '',
+      previewMode: false,
+      selectedPreviewItem: null,
+      elGrid,
+      elTabs,
+      elSentenceDisplay,
+      elSentenceContent,
+      elSentenceTranslation,
+      elSentenceTranslationBadge,
+      elSentenceTranslationText,
+      elSentenceUntranslatedNote,
+      elBtnFlipLangs,
+      elFlipLangCodes,
+      elModeBadge,
+      elBtnSpeak,
+      elBtnUndo,
+      elBtnClear,
+      elThemeIcon,
+      elBtnFullscreen,
+      elFullscreenIcon,
+      elLblFullscreen,
+      elPaginationBar,
+      elBtnPrevPage,
+      elBtnNextPage,
+      elLblPrevPage,
+      elLblNextPage,
+      elPageIndicator,
+      elBtnSearch,
+      elSearchBar,
+      elSearchInput,
+      elInlineLetterInput,
+      elBtnInlineFilterClear,
+      elBtnPreviewMode,
+      elWordPreviewBar,
+      elBtnQuickEditPeople,
+      elBtnBackTopics,
+      formatLocalizedSentence,
+      getLanguageMeta,
+      getLocalizedBoards,
+      getLocalizedPredictions,
+      getPredictionContextLabel,
+      getUiStrings,
+      normalizeKey,
+      paginateItems,
+      recordLearnedSentence,
+      resolvePeopleList,
+      searchVocabulary,
+      translateTokens,
+      normalizeCachedNeuralVoices: (raw) => ({
+        kokoro: Array.isArray(raw?.kokoro) ? raw.kokoro : [],
+        piper: Array.isArray(raw?.piper) ? raw.piper : [],
+      }),
+      normalizeEngine: (e) => (e === 'kokoro' || e === 'piper' ? e : 'os'),
+      getPageSize: () => 12,
+      renderPinnedTopicsSettings: () => {},
+      updateVolumeUI: () => {},
+      resetToFirstPage() {
+        sandbox.currentPage = 1;
+        elGrid.scrollTop = 0;
+      },
+      savePrefs() {
+        localStorage.setItem(sandbox.STORAGE_KEY, JSON.stringify(sandbox.prefs));
+      },
+      speakText(text, opts) {
+        spokenCalls.push({ text, ...opts });
+      },
+      handleTileTap() {},
+      document: {
+        body,
+        documentElement: docEl,
+        fullscreenEnabled: true,
+        fullscreenElement: null,
+        exitFullscreen() {},
+        createElement: (tag) => createFakeElement(tag),
+        getElementById: (id) => els.get(id) || null,
+        querySelector: (sel) => (sel === '.inline-filter-wrap' ? elInlineFilterWrap : null),
+        querySelectorAll: () => [],
+      },
+    };
+
+    vm.createContext(sandbox);
+    vm.runInContext(
+      `${normalizeSpeakLangSrc}\n${normalizePrefsSrc}\n${tokenLangHelpersSrc}\n${colsSrc}\n${fullscreenSrc}\n${applySupportAndRenderSrc}\n${handleSpeakSentenceSrc}\n${inlineFilterHelpersSrc}`,
+      sandbox
+    );
+
+    sandbox.prefs = sandbox.normalizePrefs(initialPrefs);
+    sandbox.renderAll();
+
+    return {
+      sandbox,
+      body,
+      spokenCalls,
+      elSentenceDisplay,
+      elSentenceContent,
+      elSentenceTranslation,
+      elSentenceTranslationBadge,
+      elSentenceTranslationText,
+      elSentenceUntranslatedNote,
+      elBtnFlipLangs,
+      elInlineFilterWrap,
+      elInlineLetterInput,
+      elBtnInlineFilterClear,
+      elGrid,
+      getRenderedTileLabels: () => elGrid.children.map(btn => btn.children[0]?.textContent || ''),
+    };
+  }
+
+  it('gates isTranslationActive(), getEffectiveSpeakLang(), renderSentenceBar(), and handleSpeakSentence() across full -> standard -> essential -> full without deleting prefs.speakLang', () => {
+    const h = loadTransitionHarness({
+      initialPrefs: {
+        supportLevel: 'full',
+        lang: 'en',
+        speakLang: 'es',
+      },
+    });
+
+    const waterTile = getLocalizedBoards('en').urgent.items.find(i => i.conceptId === 'urgent.water');
+    assert.ok(waterTile);
+    const waterText = waterTile.speakText || waterTile.text;
+    h.sandbox.tokenObjects = [{
+      text: waterText,
+      speakText: waterText,
+      conceptId: waterTile.conceptId,
+      instantSpeak: true,
+    }];
+    h.sandbox.renderSentenceBar();
+
+    // 1. Full: Two-Way Translation active
+    assert.equal(h.sandbox.isTranslationActive(), true);
+    assert.equal(h.sandbox.getEffectiveSpeakLang(), 'es');
+    assert.equal(h.body.classList.contains('is-translating'), true);
+    assert.equal(h.elBtnFlipLangs.hidden, false);
+    assert.equal(h.elSentenceDisplay.classList.contains('is-dual'), true);
+    assert.equal(h.elSentenceTranslation.hidden, false);
+    assert.equal(h.elSentenceTranslationBadge.textContent, 'ES');
+    assert.equal(h.elSentenceTranslationText.textContent, 'Necesito agua');
+    assert.equal(h.elSentenceTranslationText.getAttribute('lang'), 'es-US');
+    assert.equal(h.elSentenceTranslationText.getAttribute('dir'), 'ltr');
+
+    h.spokenCalls.length = 0;
+    h.sandbox.handleSpeakSentence();
+    assert.equal(h.spokenCalls.length, 1);
+    assert.equal(h.spokenCalls[0].text, 'Necesito agua');
+    assert.equal(h.spokenCalls[0].lang, 'es');
+    assert.equal(h.spokenCalls[0].isFullSentence, true);
+
+    // 2. Downgrade full -> standard: translation hidden & speaks in prefs.lang, prefs.speakLang preserved
+    h.sandbox.setSupportLevel('standard');
+    assert.equal(h.sandbox.prefs.speakLang, 'es');
+    assert.equal(h.sandbox.isTranslationActive(), false);
+    assert.equal(h.sandbox.getEffectiveSpeakLang(), 'en');
+    assert.equal(h.body.classList.contains('is-translating'), false);
+    assert.equal(h.elBtnFlipLangs.hidden, true);
+    assert.equal(h.elSentenceDisplay.classList.contains('is-dual'), false);
+    assert.equal(h.elSentenceTranslation.hidden, true);
+    assert.equal(h.elSentenceUntranslatedNote.hidden, true);
+
+    h.spokenCalls.length = 0;
+    h.sandbox.handleSpeakSentence();
+    assert.equal(h.spokenCalls.length, 1);
+    assert.equal(h.spokenCalls[0].text, waterText);
+    assert.equal(h.spokenCalls[0].lang, 'en');
+    assert.equal(h.spokenCalls[0].isFullSentence, true);
+
+    // 3. Downgrade standard -> essential: still suppressed & speaks in prefs.lang, prefs.speakLang preserved
+    h.sandbox.setSupportLevel('essential');
+    assert.equal(h.sandbox.prefs.speakLang, 'es');
+    assert.equal(h.sandbox.isTranslationActive(), false);
+    assert.equal(h.sandbox.getEffectiveSpeakLang(), 'en');
+    assert.equal(h.body.classList.contains('is-translating'), false);
+    assert.equal(h.elBtnFlipLangs.hidden, true);
+    assert.equal(h.elSentenceDisplay.classList.contains('is-dual'), false);
+    assert.equal(h.elSentenceTranslation.hidden, true);
+
+    h.spokenCalls.length = 0;
+    h.sandbox.handleSpeakSentence();
+    assert.equal(h.spokenCalls.length, 1);
+    assert.equal(h.spokenCalls[0].text, waterText);
+    assert.equal(h.spokenCalls[0].lang, 'en');
+    assert.equal(h.spokenCalls[0].isFullSentence, true);
+
+    // 4. Upgrade essential -> full: Two-Way Translation cleanly restored
+    h.sandbox.setSupportLevel('full');
+    assert.equal(h.sandbox.prefs.speakLang, 'es');
+    assert.equal(h.sandbox.isTranslationActive(), true);
+    assert.equal(h.sandbox.getEffectiveSpeakLang(), 'es');
+    assert.equal(h.body.classList.contains('is-translating'), true);
+    assert.equal(h.elBtnFlipLangs.hidden, false);
+    assert.equal(h.elSentenceDisplay.classList.contains('is-dual'), true);
+    assert.equal(h.elSentenceTranslation.hidden, false);
+    assert.equal(h.elSentenceTranslationBadge.textContent, 'ES');
+    assert.equal(h.elSentenceTranslationText.textContent, 'Necesito agua');
+
+    h.spokenCalls.length = 0;
+    h.sandbox.handleSpeakSentence();
+    assert.equal(h.spokenCalls.length, 1);
+    assert.equal(h.spokenCalls[0].text, 'Necesito agua');
+    assert.equal(h.spokenCalls[0].lang, 'es');
+    assert.equal(h.spokenCalls[0].isFullSentence, true);
+  });
+
+  it('clears active inline letter filter and hides .inline-filter-wrap on standard -> essential, then restores live filtering on essential -> standard', () => {
+    const h = loadTransitionHarness({
+      initialPrefs: { supportLevel: 'standard', lang: 'en' },
+    });
+
+    // 1. Standard: inline filter visible and live filtering works for 'e'
+    assert.equal(h.elInlineFilterWrap.hidden, false);
+    h.sandbox.onSearchQueryInput('e');
+    assert.equal(h.sandbox.searchQuery, 'e');
+    assert.equal(h.elInlineLetterInput.value, 'e');
+    assert.equal(h.elBtnInlineFilterClear.hidden, false);
+    assert.equal(h.sandbox.isFilterActive(), true);
+    assert.equal(h.body.classList.contains('is-filtering'), true);
+    const standardLabels = h.getRenderedTileLabels();
+    assert.ok(standardLabels.length > 0, 'Expected matching tiles for inline filter "e"');
+    assert.ok(
+      standardLabels.every(label => normalizeKey(label).startsWith('e') || normalizeKey(label).includes('e')),
+      `Expected tiles matching "e", got: ${standardLabels.slice(0, 8).join(', ')}`
+    );
+
+    // 2. Downgrade standard -> essential: clears searchQuery, removes is-filtering, hides .inline-filter-wrap
+    h.sandbox.setSupportLevel('essential');
+    assert.equal(h.sandbox.searchQuery, '');
+    assert.equal(h.elInlineLetterInput.value, '');
+    assert.equal(h.elBtnInlineFilterClear.hidden, true);
+    assert.equal(h.sandbox.isFilterActive(), false);
+    assert.equal(h.body.classList.contains('is-filtering'), false);
+    assert.equal(h.elInlineFilterWrap.hidden, true);
+    const essentialLabels = h.getRenderedTileLabels();
+    assert.deepEqual(essentialLabels.slice(0, 6), ['Restroom', 'Get nurse', 'Pain', 'Water', 'Yes', 'No']);
+
+    // 3. Upgrade essential -> standard: restores .inline-filter-wrap cleanly (no stale filter) and live filtering works again
+    h.sandbox.setSupportLevel('standard');
+    assert.equal(h.elInlineFilterWrap.hidden, false);
+    assert.equal(h.sandbox.searchQuery, '');
+    assert.equal(h.elInlineLetterInput.value, '');
+    assert.equal(h.elBtnInlineFilterClear.hidden, true);
+    assert.equal(h.body.classList.contains('is-filtering'), false);
+
+    h.sandbox.onSearchQueryInput('e');
+    assert.equal(h.sandbox.searchQuery, 'e');
+    assert.equal(h.elInlineLetterInput.value, 'e');
+    assert.equal(h.elBtnInlineFilterClear.hidden, false);
+    assert.equal(h.sandbox.isFilterActive(), true);
+    assert.equal(h.body.classList.contains('is-filtering'), true);
+    assert.deepEqual(h.getRenderedTileLabels(), standardLabels);
   });
 });

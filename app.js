@@ -332,12 +332,18 @@ function buildTokenObject(item, { forceCustom = false, forcePerson = false } = {
 }
 
 function getEffectiveSpeakLang() {
+  if (typeof isSupportFeatureEnabled === 'function' && !isSupportFeatureEnabled('translation')) {
+    return prefs.lang;
+  }
   const sl = normalizeSpeakLang(prefs.speakLang);
   if (sl === 'same') return prefs.lang;
   return sl;
 }
 
 function isTranslationActive() {
+  if (typeof isSupportFeatureEnabled === 'function' && !isSupportFeatureEnabled('translation')) {
+    return false;
+  }
   const sl = normalizeSpeakLang(prefs.speakLang);
   return sl !== 'same' && sl !== prefs.lang;
 }
