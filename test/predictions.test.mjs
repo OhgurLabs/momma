@@ -911,6 +911,71 @@ describe('World Languages (12) & Per-Device Custom Words', () => {
     // Check explicit Portuguese family chain: Como -> está -> seu -> pai
     assert.ok(getLocalizedPredictions(['Como', 'está', 'seu'], { lang: 'pt' }).some(p => p.text === 'pai'));
   });
+
+  it('prevents localized starters from repeating the starter token or creating adjacent duplicate words', () => {
+    for (const { code } of SUPPORTED_LANGUAGES) {
+      if (code === 'en') continue;
+      const boards = getLocalizedBoards(code);
+      const checked = new Set();
+      for (const bid of ['starters', 'questions', 'statements']) {
+        for (const item of boards[bid].items) {
+          const text = item.text;
+          const norm = text.trim().toLowerCase();
+          if (checked.has(norm)) continue;
+          checked.add(norm);
+          const words = norm.split(/\s+/).filter(Boolean);
+          const lastWord = words[words.length - 1] || '';
+          const preds = getLocalizedPredictions([text], { lang: code });
+          for (const p of preds) {
+            // Hmong pain-context rule entries ("mob heev" / "mob me ntsis") are explicitly
+            // preserved for pain.bad concept mapping (verified separately below).
+            if (code === 'hmn' && item.conceptId === 'urgent.pain' && p.source === 'rule') continue;
+            const pNorm = p.text.trim().toLowerCase();
+            const firstCandWord = pNorm.split(/\s+/)[0] || '';
+            assert.notEqual(
+              firstCandWord,
+              lastWord,
+              `Adjacent duplicate after ${code}.${bid} "${text}": "${p.text}"`,
+            );
+          }
+          if (item.conceptId === 'q.how') {
+            for (const p of preds) {
+              assert.ok(
+                !p.text.trim().toLowerCase().includes(norm),
+                `Localized q.how starter ${code} "${text}" repeated inside prediction "${p.text}"`,
+              );
+            }
+          }
+        }
+      }
+    }
+
+    // Verify clean composition & rule chaining for the 5 fixed localized 'How' rules
+    const hiHow = getLocalizedPredictions(['कैसे'], { lang: 'hi' }).map(p => p.text);
+    assert.ok(!hiHow.includes('कैसा है') && !hiHow.includes('कैसे हैं'));
+    assert.ok(hiHow.includes('हैं') && hiHow.includes('है'));
+    assert.ok(getLocalizedPredictions(['कैसे', 'हैं'], { lang: 'hi' }).slice(0, 12).every(p => p.source !== 'fallback'));
+    assert.ok(getLocalizedPredictions(['कैसे', 'है'], { lang: 'hi' }).slice(0, 12).every(p => p.source !== 'fallback'));
+
+    const arHow = getLocalizedPredictions(['كيف'], { lang: 'ar' }).map(p => p.text);
+    assert.ok(!arHow.includes('كيف حال') && !arHow.includes('كيف حالكم'));
+    assert.ok(arHow.includes('حال') && arHow.includes('حالكم'));
+    assert.ok(getLocalizedPredictions(['كيف', 'حال'], { lang: 'ar' }).some(p => p.text === 'والدك'));
+    assert.ok(getLocalizedPredictions(['كيف', 'حالكم'], { lang: 'ar' }).some(p => p.text === 'اليوم'));
+
+    const jaHow = getLocalizedPredictions(['どう'], { lang: 'ja' }).map(p => p.text);
+    assert.ok(!jaHow.includes('お元気ですか') && !jaHow.includes('調子はどう'));
+    assert.ok(jaHow.includes('ですか'));
+
+    const hmnHow = getLocalizedPredictions(['Li cas'], { lang: 'hmn' }).map(p => p.text);
+    assert.ok(!hmnHow.includes('zoo li cas') && !hmnHow.includes('nyob li cas') && !hmnHow.includes('siv li cas'));
+
+    const hyHow = getLocalizedPredictions(['Ինչպե՞ս'], { lang: 'hy' }).map(p => p.text);
+    assert.ok(!hyHow.includes('ինչպե՞ս է') && !hyHow.includes('ինչպե՞ս եք'));
+    assert.ok(hyHow.includes('է') && hyHow.includes('եք'));
+    assert.ok(getLocalizedPredictions(['Ինչպե՞ս', 'է'], { lang: 'hy' }).some(p => p.text === 'քո հայրը'));
+    assert.ok(getLocalizedPredictions(['Ինչպե՞ս', 'եք'], { lang: 'hy' }).some(p => p.text === 'դուք'));
+  });
 });
 
 describe('Editable Per-Device peopleList & 12-Language Propagation', () => {

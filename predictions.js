@@ -5324,6 +5324,7 @@ export function getLocalizedPredictions(tokens, options = {}) {
   }
 
   const words = cleanTokens.join(' ').split(/\s+/).filter(Boolean);
+  const lastWord = words.length > 0 ? normalizeKey(words[words.length - 1]) : '';
   const suffixKeys = [];
   for (let n = Math.min(5, words.length); n >= 1; n--) {
     suffixKeys.push(normalizeKey(words.slice(-n).join(' ')));
@@ -5345,6 +5346,10 @@ export function getLocalizedPredictions(tokens, options = {}) {
     if (!cleaned) return;
     const norm = normalizeKey(cleaned);
     if (seen.has(norm) || norm === lastTileKey) return;
+    // Prevent adjacent duplicate words (matching getPredictions), except pain-context
+    // rule entries such as Hmong "Kuv mob" -> "mob heev" (pain.bad).
+    const firstCandWord = norm.split(/\s+/)[0] || '';
+    if (source !== 'custom' && !(isPainTrigger && source === 'rule') && lastWord && firstCandWord === lastWord) return;
     if (isPersonTrigger && source !== 'custom' && source !== 'people' && removedDefaultPeople.has(norm)) {
       return;
     }
