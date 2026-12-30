@@ -7,8 +7,12 @@ import vm from 'node:vm';
 import {
   SUPPORTED_LANGUAGES,
   formatLocalizedSentence,
+  getLanguageMeta,
   getLocalizedBoards,
+  getUiStrings,
   normalizeKey,
+  recordLearnedSentence,
+  resolvePeopleList,
   translateTokens,
 } from '../predictions.js';
 
@@ -319,6 +323,302 @@ describe('app.js instantSpeak off-mode regression (behavioral)', () => {
     assert.deepEqual(harness.getTokenTexts(), ['I', 'Snack']);
     assert.equal(formatLocalizedSentence(harness.getTokenTexts(), 'en'), 'I Snack');
     assert.equal(harness.getSpeakSentenceCalls(), 0);
+  });
+});
+
+describe('app.js Recent sentences replay & Translation Mode (behavioral)', () => {
+  function createFakeElement(tag) {
+    const attrs = new Map();
+    const listeners = new Map();
+    return {
+      tagName: tag.toUpperCase(),
+      className: '',
+      textContent: '',
+      style: {},
+      children: [],
+      set innerHTML(val) {
+        this._innerHTML = val;
+        if (val === '') this.children = [];
+      },
+      get innerHTML() { return this._innerHTML || ''; },
+      setAttribute(k, v) { attrs.set(k, String(v)); },
+      getAttribute(k) { return attrs.get(k) ?? null; },
+      append(...nodes) { this.children.push(...nodes); },
+      appendChild(node) { this.children.push(node); return node; },
+      addEventListener(type, fn) {
+        const list = listeners.get(type) || [];
+        list.push(fn);
+        listeners.set(type, list);
+      },
+      click() {
+        for (const fn of (listeners.get('click') || [])) fn();
+      },
+    };
+  }
+
+  function loadHistoryHarness(prefsOverride = {}) {
+    const normalizeSpeakLangSrc = extractSection(appJs, 'function normalizeSpeakLang(', 'function normalizePrefs(');
+    const normalizePrefsSrc = extractSection(appJs, 'function normalizePrefs(', 'function loadPrefs(');
+    const getTokenTextsSrc = extractSection(appJs, 'function getTokenTexts()', 'const elGrid =');
+    const handleTileTapSrc = extractSection(appJs, 'function handleTileTap(', 'function handleUndo(');
+    const historyRenderSrc = extractSection(appJs, 'function resolveHistoryReplay(', 'function commitPeopleList(');
+
+    const historyListEl = createFakeElement('div');
+    const spokenCalls = [];
+    let now = 1000;
+
+    const sandbox = {
+      DEFAULT_VOICE_ENGINE: 'os',
+      defaultPrefs: {
+        lang: 'en',
+        speakLang: 'same',
+        speakOnTap: true,
+        rate: 0.92,
+        volume: 1.0,
+        voiceName: '',
+        voiceEngine: 'os',
+        kokoroVoiceId: 'af_heart',
+        piperVoiceId: 'en_US-hfc_female-medium',
+        cachedNeuralVoices: { kokoro: [], piper: [] },
+        theme: 'classic',
+        cols: 4,
+        navigationMode: 'paging',
+        peopleList: resolvePeopleList({}),
+        customPeople: [],
+        customBoardWords: {},
+        customRules: {},
+        learnedTransitions: {},
+        history: [],
+      },
+      prefs: null,
+      tokenObjects: [],
+      activeTab: 'starters',
+      lastTapKey: '',
+      lastTapAt: 0,
+      Date: { now: () => now },
+      SUPPORTED_LANGUAGES,
+      formatLocalizedSentence,
+      getLanguageMeta,
+      getUiStrings,
+      normalizeKey,
+      recordLearnedSentence,
+      resolvePeopleList,
+      translateTokens,
+      normalizeCachedNeuralVoices: (raw) => ({
+        kokoro: Array.isArray(raw?.kokoro) ? raw.kokoro : [],
+        piper: Array.isArray(raw?.piper) ? raw.piper : [],
+      }),
+      normalizeEngine: (e) => (e === 'kokoro' || e === 'piper' ? e : 'os'),
+      resetToFirstPage: () => {},
+      renderAll: () => {},
+      savePrefs: () => {},
+      speakText: (text, opts = {}) => {
+        const meta = getLanguageMeta(opts.lang || sandbox.prefs.lang);
+        spokenCalls.push({ text, lang: opts.lang || sandbox.prefs.lang, bcp47: meta.bcp47, isFullSentence: Boolean(opts.isFullSentence) });
+      },
+      document: {
+        getElementById: (id) => (id === 'history-list' ? historyListEl : null),
+        createElement: (tag) => createFakeElement(tag),
+        createTextNode: (text) => ({ nodeType: 3, textContent: String(text) }),
+      },
+    };
+
+    vm.createContext(sandbox);
+    vm.runInContext(
+      `${normalizeSpeakLangSrc}\n${normalizePrefsSrc}\n${getTokenTextsSrc}\n${handleTileTapSrc}\n${historyRenderSrc}`,
+      sandbox
+    );
+    sandbox.prefs = sandbox.normalizePrefs(prefsOverride);
+
+    return {
+      sandbox,
+      spokenCalls,
+      historyListEl,
+      tap(item, opts) {
+        now += 500;
+        sandbox.handleTileTap(item, opts);
+      },
+      speakSentence() {
+        sandbox.handleSpeakSentence();
+      },
+      flip() {
+        const prevLang = sandbox.prefs.lang;
+        const prevSpeak = sandbox.getEffectiveSpeakLang();
+        sandbox.prefs.lang = prevSpeak;
+        sandbox.prefs.speakLang = prevLang;
+        sandbox.tokenObjects = [];
+      },
+      renderHistory() {
+        sandbox.renderHistoryModal();
+        return historyListEl.children;
+      },
+      getHistory: () => JSON.parse(JSON.stringify(sandbox.prefs.history)),
+      clearSpoken() {
+        spokenCalls.length = 0;
+      },
+      normalizePrefs: (raw) => JSON.parse(JSON.stringify(sandbox.normalizePrefs(raw))),
+    };
+  }
+
+  it('stores source lang and token objects, and replays translated sentence before Flip and source-language sentence after Flip', () => {
+    const esBoards = getLocalizedBoards('es');
+    const enBoards = getLocalizedBoards('en');
+    const esRestroom = esBoards.urgent.items.find(item => item.conceptId === 'urgent.restroom');
+    const enWater = enBoards.urgent.items.find(item => item.conceptId === 'urgent.water');
+    assert.ok(esRestroom && enWater);
+
+    const h = loadHistoryHarness({ lang: 'es', speakLang: 'en', speakOnTap: true });
+
+    // Patient taps urgent Restroom in es -> en
+    h.tap(esRestroom);
+    assert.deepEqual(h.spokenCalls, [
+      { text: 'I need to use the restroom', lang: 'en', bcp47: 'en-US', isFullSentence: true },
+    ]);
+
+    const saved = h.getHistory();
+    assert.equal(saved.length, 1);
+    assert.equal(saved[0].text, 'Necesito ir al baño');
+    assert.equal(saved[0].lang, 'es');
+    assert.equal(saved[0].tokens[0].conceptId, 'urgent.restroom');
+
+    // Replay BEFORE Flip (es -> en): must speak English translation with en-US locale
+    h.clearSpoken();
+    let rows = h.renderHistory();
+    assert.equal(rows.length, 1);
+    const beforeContent = rows[0].children[0];
+    assert.equal(beforeContent.children[0].textContent, 'Necesito ir al baño');
+    assert.equal(beforeContent.children[0].getAttribute('lang'), 'es-US');
+    assert.equal(beforeContent.children[1].className, 'history-translation');
+    assert.equal(beforeContent.children[1].children[0].textContent, 'EN');
+    assert.equal(beforeContent.children[1].children[1].textContent, 'I need to use the restroom');
+    rows[0].children[1].click();
+    assert.deepEqual(h.spokenCalls, [
+      { text: 'I need to use the restroom', lang: 'en', bcp47: 'en-US', isFullSentence: true },
+    ]);
+
+    // Flip to en -> es
+    h.flip();
+    assert.equal(h.sandbox.prefs.lang, 'en');
+    assert.equal(h.sandbox.prefs.speakLang, 'es');
+
+    // Replay the Spanish entry AFTER Flip (en -> es): must speak Spanish with es-US locale, NOT en-US
+    h.clearSpoken();
+    rows = h.renderHistory();
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].children[0].children.length, 1, 'No redundant translation row when entry lang matches speakLang');
+    rows[0].children[1].click();
+    assert.deepEqual(h.spokenCalls, [
+      { text: 'Necesito ir al baño', lang: 'es', bcp47: 'es-US', isFullSentence: true },
+    ]);
+
+    // Clinician taps urgent Water in en -> es
+    h.clearSpoken();
+    h.tap(enWater);
+    assert.deepEqual(h.spokenCalls, [
+      { text: 'Necesito agua', lang: 'es', bcp47: 'es-US', isFullSentence: true },
+    ]);
+
+    // Replay clinician's English entry while in en -> es: speaks Spanish translation in es-US
+    h.clearSpoken();
+    rows = h.renderHistory();
+    assert.equal(rows.length, 2);
+    rows[0].children[1].click();
+    assert.deepEqual(h.spokenCalls, [
+      { text: 'Necesito agua', lang: 'es', bcp47: 'es-US', isFullSentence: true },
+    ]);
+
+    // Flip back to es -> en: clinician's English entry replays in English (en-US), Spanish entry in English (en-US)
+    h.flip();
+    h.clearSpoken();
+    rows = h.renderHistory();
+    rows[0].children[1].click();
+    rows[1].children[1].click();
+    assert.deepEqual(h.spokenCalls, [
+      { text: 'I need water', lang: 'en', bcp47: 'en-US', isFullSentence: true },
+      { text: 'I need to use the restroom', lang: 'en', bcp47: 'en-US', isFullSentence: true },
+    ]);
+  });
+
+  it('continues accepting legacy plain-string history entries and entries with lang only', () => {
+    const h = loadHistoryHarness({
+      lang: 'es',
+      speakLang: 'en',
+      history: [
+        'I need a blanket',
+        { text: 'Hola doctora', lang: 'es' },
+        '',
+        null,
+      ],
+    });
+
+    const loaded = h.getHistory();
+    assert.deepEqual(loaded, [
+      'I need a blanket',
+      { text: 'Hola doctora', lang: 'es' },
+    ]);
+
+    const rows = h.renderHistory();
+    assert.equal(rows.length, 2);
+    rows[0].children[1].click();
+    rows[1].children[1].click();
+    assert.deepEqual(h.spokenCalls, [
+      { text: 'I need a blanket', lang: 'es', bcp47: 'es-US', isFullSentence: true },
+      { text: 'Hola doctora', lang: 'es', bcp47: 'es-US', isFullSentence: true },
+    ]);
+  });
+
+  it('upgrades legacy plain-string duplicates, preserves same-text different-language entries, and translates when speakLang changes', () => {
+    const h = loadHistoryHarness({
+      lang: 'es',
+      speakLang: 'en',
+      history: ['Necesito ir al baño', { text: 'No', lang: 'en', tokens: [{ text: 'No', conceptId: 'reply.no' }] }],
+    });
+
+    const esRestroom = getLocalizedBoards('es').urgent.items.find(item => item.conceptId === 'urgent.restroom');
+    h.tap(esRestroom);
+
+    // Legacy string entry was upgraded in place without duplicating
+    const hist = h.getHistory();
+    assert.equal(hist.length, 2);
+    assert.equal(hist[0].text, 'Necesito ir al baño');
+    assert.equal(hist[0].lang, 'es');
+
+    // Switching target speakLang from en to fr translates the saved Spanish entry into French
+    h.sandbox.prefs.speakLang = 'fr';
+    h.clearSpoken();
+    const rows = h.renderHistory();
+    rows[0].children[1].click();
+    assert.equal(h.spokenCalls.length, 1);
+    assert.equal(h.spokenCalls[0].lang, 'fr');
+    assert.equal(h.spokenCalls[0].bcp47, 'fr-FR');
+    assert.equal(
+      h.spokenCalls[0].text,
+      translateTokens([{ text: esRestroom.speakText, conceptId: 'urgent.restroom', instantSpeak: true }], 'fr').translatedSentence
+    );
+  });
+
+  it('replays custom/free-typed entries consistently before and after Flip', () => {
+    const h = loadHistoryHarness({ lang: 'es', speakLang: 'en', speakOnTap: false });
+    h.tap({ text: 'tamales', isCustom: true }, { forceCustom: true });
+    h.speakSentence();
+
+    // Before Flip (es -> en): matches handleSpeakSentence output (en-US passthrough)
+    const initialSpeak = [...h.spokenCalls];
+    assert.deepEqual(initialSpeak, [
+      { text: 'Tamales', lang: 'en', bcp47: 'en-US', isFullSentence: true },
+    ]);
+
+    h.clearSpoken();
+    h.renderHistory()[0].children[1].click();
+    assert.deepEqual(h.spokenCalls, initialSpeak);
+
+    // After Flip (en -> es): speaks original Spanish text with es-US locale
+    h.flip();
+    h.clearSpoken();
+    h.renderHistory()[0].children[1].click();
+    assert.deepEqual(h.spokenCalls, [
+      { text: 'Tamales', lang: 'es', bcp47: 'es-US', isFullSentence: true },
+    ]);
   });
 });
 
