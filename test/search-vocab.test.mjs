@@ -48,3 +48,39 @@ describe('Offline Word & Name Finder (search-vocab.js)', () => {
     assert.equal(sentence, 'I want to search my email for Rebecca');
   });
 });
+
+import { readFileSync } from 'node:fs';
+
+describe('Momma Voice v1.1.3 Iris Icon, Large Letter Scroller & Word Preview Wiring', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+
+  it('includes the Iris flower brand icon next to Momma’s Voice and subtle Iris watermark', () => {
+    assert.match(html, /class="iris-brand-icon"/);
+    assert.match(html, /class="iris-watermark"/);
+    assert.ok(COMMON_FIRST_NAMES.includes('Iris'));
+  });
+
+  it('exposes large letter group jumps (A-I, J-R, S-Z) and big scroll-step arrows for dexterity', () => {
+    assert.match(html, /id="search-letter-groups"/);
+    assert.match(html, /data-group="A"/);
+    assert.match(html, /data-group="J"/);
+    assert.match(html, /data-group="S"/);
+    assert.match(html, /id="btn-letters-prev"/);
+    assert.match(html, /id="btn-letters-next"/);
+    assert.ok(css.includes('min-width: 56px;'));
+  });
+
+  it('wires select/deselect word highlight preview bar with Add, Hone, Deselect, and next-choice options', () => {
+    assert.match(html, /id="btn-preview-mode"/);
+    assert.match(html, /id="word-preview-bar"/);
+    assert.match(html, /id="btn-preview-add"/);
+    assert.match(html, /id="btn-preview-hone"/);
+    assert.match(html, /id="btn-preview-clear"/);
+    assert.match(html, /id="word-preview-options"/);
+    assert.match(app, /function handleTilePress/);
+    assert.match(app, /function renderWordPreview/);
+    assert.ok(app.includes("if (item.role === 'urgent') return false;"));
+  });
+});

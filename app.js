@@ -181,6 +181,8 @@ let activeTab = 'starters';
 let currentPage = 1;
 let searchOpen = false;
 let searchQuery = '';
+let previewMode = false;
+let selectedPreviewItem = null;
 let allVoices = [];
 let lastTapKey = '';
 let lastTapAt = 0;
@@ -268,6 +270,18 @@ const elSearchInput = document.getElementById('word-search-input');
 const elBtnSearchBack = document.getElementById('btn-search-back');
 const elBtnSearchClose = document.getElementById('btn-search-close');
 const elSearchLetters = document.getElementById('search-letters');
+const elSearchLetterGroups = document.getElementById('search-letter-groups');
+const elBtnLettersPrev = document.getElementById('btn-letters-prev');
+const elBtnLettersNext = document.getElementById('btn-letters-next');
+const elBtnPreviewMode = document.getElementById('btn-preview-mode');
+const elWordPreviewBar = document.getElementById('word-preview-bar');
+const elBtnPreviewAdd = document.getElementById('btn-preview-add');
+const elBtnPreviewHone = document.getElementById('btn-preview-hone');
+const elBtnPreviewClear = document.getElementById('btn-preview-clear');
+const elWordPreviewLabel = document.getElementById('word-preview-label');
+const elWordPreviewOptions = document.getElementById('word-preview-options');
+const elBtnPreviewPrev = document.getElementById('btn-preview-prev');
+const elBtnPreviewNext = document.getElementById('btn-preview-next');
 const elBtnQuickEditPeople = document.getElementById('btn-quick-edit-people');
 const elToast = document.getElementById('toast');
 
@@ -284,6 +298,12 @@ function getActiveCols() {
 }
 
 function getPageSize() {
+  const hasPreview = typeof selectedPreviewItem !== 'undefined' && Boolean(selectedPreviewItem);
+  if (typeof searchOpen !== 'undefined' && searchOpen) {
+    if (isPhoneViewport()) return hasPreview ? 4 : 6;
+    return 8;
+  }
+  if (hasPreview && isPhoneViewport()) return 6;
   if (isPhoneViewport()) return 12;
   return getActiveCols() === 5 ? 15 : 12;
 }
@@ -728,10 +748,12 @@ function renderTabs() {
       if (searchOpen) {
         searchOpen = false;
         searchQuery = '';
+        document.body.classList.remove('is-searching');
         if (elSearchBar) elSearchBar.hidden = true;
         if (elBtnSearch) elBtnSearch.setAttribute('aria-expanded', 'false');
         if (elSearchInput) elSearchInput.value = '';
       }
+      selectedPreviewItem = null;
       activeTab = t.id;
       resetToFirstPage();
       renderAll();
@@ -833,8 +855,14 @@ function renderTiles() {
   for (const item of visibleItems) {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'word-tile';
+    const isSelectedTile = Boolean(
+      typeof selectedPreviewItem !== 'undefined'
+      && selectedPreviewItem
+      && (selectedPreviewItem.insertText || selectedPreviewItem.text) === (item.insertText || item.text)
+    );
+    btn.className = 'word-tile' + (isSelectedTile ? ' is-selected' : '');
     btn.dataset.role = item.role || 'next';
+    btn.setAttribute('aria-pressed', isSelectedTile ? 'true' : 'false');
     const maxWordLen = Math.max(...item.text.split(/\s+/).map(w => w.length));
     if (item.text.length >= 14 || maxWordLen >= 11) {
       btn.classList.add('is-xlong');
@@ -847,9 +875,10 @@ function renderTiles() {
     span.textContent = item.text;
     btn.appendChild(span);
 
-    btn.addEventListener('click', () => handleTileTap(item));
+    btn.addEventListener('click', () => handleTilePress(item));
     elGrid.appendChild(btn);
   }
+  if (typeof renderWordPreview === 'function') renderWordPreview();
 }
 
 function renderAll() {
@@ -881,9 +910,12 @@ function handleTileTap(item, opts = {}) {
   }
 
   tokenObjects.push(buildTokenObject(item, opts));
+  if (typeof selectedPreviewItem !== 'undefined') selectedPreviewItem = null;
+  if (typeof document !== 'undefined' && document.body) document.body.classList.remove('has-word-preview');
   if (typeof searchOpen !== 'undefined' && searchOpen) {
     searchOpen = false;
     searchQuery = '';
+    if (typeof document !== 'undefined' && document.body) document.body.classList.remove('is-searching');
     if (typeof elSearchBar !== 'undefined' && elSearchBar) elSearchBar.hidden = true;
     if (typeof elBtnSearch !== 'undefined' && elBtnSearch) elBtnSearch.setAttribute('aria-expanded', 'false');
     if (typeof elSearchInput !== 'undefined' && elSearchInput) elSearchInput.value = '';
@@ -1594,8 +1626,110 @@ document.getElementById('btn-history').addEventListener('click', () => {
 
 
 // ── Inline Word & Name Finder Wiring ───────────────────
+function shouldHighlightBeforeAdd(item) {
+  if (!item) return false;
+  if (item.role === 'urgent') return false;
+  if (item.insertText) return false; // explicit "Use <typed>" fallback commits in 1 tap
+  return Boolean(searchOpen || previewMode);
+}
+
+function handleTilePress(item) {
+  if (!shouldHighlightBeforeAdd(item)) {
+    handleTileTap(item);
+    return;
+  }
+  const key = item.insertText || item.text;
+  const currentKey = selectedPreviewItem ? (selectedPreviewItem.insertText || selectedPreviewItem.text) : null;
+  if (currentKey && currentKey === key) {
+    // Second tap on same highlighted word deselects it!
+    selectedPreviewItem = null;
+    renderTiles();
+    return;
+  }
+  selectedPreviewItem = item;
+  renderTiles();
+}
+
+function renderWordPreview() {
+  if (!elWordPreviewBar) return;
+  const active = Boolean(selectedPreviewItem);
+  document.body.classList.toggle('has-word-preview', active);
+  if (!active) {
+    elWordPreviewBar.hidden = true;
+    return;
+  }
+  const wordText = (selectedPreviewItem.insertText || selectedPreviewItem.text || '').trim();
+  if (!wordText) {
+    elWordPreviewBar.hidden = true;
+    return;
+  }
+  elWordPreviewBar.hidden = false;
+  if (elBtnPreviewAdd) {
+    elBtnPreviewAdd.textContent = `✓ Add "${wordText}"`;
+  }
+  if (elBtnPreviewHone) {
+    elBtnPreviewHone.hidden = Boolean(searchOpen);
+  }
+  if (elWordPreviewLabel) {
+    elWordPreviewLabel.textContent = `Next choices if you add "${wordText}":`;
+  }
+  if (elWordPreviewOptions) {
+    const previewTokens = [...getTokenTexts(), wordText];
+    const nextOptions = getLocalizedPredictions(previewTokens, {
+      lang: prefs.lang,
+      limit: 10,
+      customRules: prefs.customRules,
+      learnedTransitions: prefs.learnedTransitions,
+      peopleList: prefs.peopleList,
+      customBoardWords: prefs.customBoardWords,
+    });
+    elWordPreviewOptions.innerHTML = '';
+    elWordPreviewOptions.scrollLeft = 0;
+    for (const opt of nextOptions) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'preview-opt-btn';
+      btn.textContent = opt.text;
+      btn.addEventListener('click', () => {
+        const baseItem = selectedPreviewItem;
+        selectedPreviewItem = null;
+        if (baseItem) {
+          handleTileTap(baseItem);
+        }
+        handleTileTap(opt);
+      });
+      elWordPreviewOptions.appendChild(btn);
+    }
+  }
+}
+
+function updateActiveLetterGroup(letter) {
+  if (!elSearchLetterGroups) return;
+  const code = (letter || 'A').toUpperCase().charCodeAt(0);
+  const activeGroup = code >= 83 ? 'S' : code >= 74 ? 'J' : 'A';
+  for (const btn of elSearchLetterGroups.querySelectorAll('.letter-group-btn')) {
+    btn.classList.toggle('is-active', btn.dataset.group === activeGroup);
+  }
+}
+
+function scrollLetterStripTo(letter) {
+  if (!elSearchLetters) return;
+  const targetBtn = elSearchLetters.querySelector(`[data-letter="${letter}"]`);
+  if (targetBtn) {
+    const leftOffset = targetBtn.offsetLeft - elSearchLetters.offsetLeft;
+    elSearchLetters.scrollTo({
+      left: Math.max(0, leftOffset - 2),
+      behavior: 'smooth',
+    });
+  }
+  updateActiveLetterGroup(letter);
+}
+
 function setSearchOpen(open, focusInput = true) {
   searchOpen = Boolean(open);
+  selectedPreviewItem = null;
+  document.body.classList.toggle('is-searching', searchOpen);
+  document.body.classList.remove('has-word-preview');
   if (elSearchBar) elSearchBar.hidden = !searchOpen;
   if (elBtnSearch) elBtnSearch.setAttribute('aria-expanded', searchOpen ? 'true' : 'false');
   if (!searchOpen) {
@@ -1615,11 +1749,13 @@ if (elSearchLetters) {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'search-letter-btn';
+    b.dataset.letter = ch;
     b.textContent = ch;
     b.setAttribute('aria-label', `Letter ${ch}`);
     b.addEventListener('click', () => {
       const nextChar = searchQuery.length === 0 ? ch : ch.toLowerCase();
       searchQuery += nextChar;
+      selectedPreviewItem = null;
       if (elSearchInput) elSearchInput.value = searchQuery;
       resetToFirstPage();
       renderTiles();
@@ -1628,12 +1764,76 @@ if (elSearchLetters) {
   }
 }
 
+if (elSearchLetterGroups) {
+  for (const gBtn of elSearchLetterGroups.querySelectorAll('.letter-group-btn')) {
+    gBtn.addEventListener('click', () => {
+      scrollLetterStripTo(gBtn.dataset.group || 'A');
+    });
+  }
+}
+
+elBtnLettersPrev?.addEventListener('click', () => {
+  if (!elSearchLetters) return;
+  const step = Math.max(180, Math.floor(elSearchLetters.clientWidth * 0.8));
+  elSearchLetters.scrollBy({ left: -step, behavior: 'smooth' });
+});
+
+elBtnLettersNext?.addEventListener('click', () => {
+  if (!elSearchLetters) return;
+  const step = Math.max(180, Math.floor(elSearchLetters.clientWidth * 0.8));
+  elSearchLetters.scrollBy({ left: step, behavior: 'smooth' });
+});
+
+elBtnPreviewMode?.addEventListener('click', () => {
+  previewMode = !previewMode;
+  if (!previewMode) selectedPreviewItem = null;
+  elBtnPreviewMode.setAttribute('aria-pressed', previewMode ? 'true' : 'false');
+  renderTiles();
+});
+
+elBtnPreviewAdd?.addEventListener('click', () => {
+  if (!selectedPreviewItem) return;
+  const chosen = selectedPreviewItem;
+  selectedPreviewItem = null;
+  handleTileTap(chosen);
+});
+
+elBtnPreviewHone?.addEventListener('click', () => {
+  const chosenText = selectedPreviewItem ? (selectedPreviewItem.insertText || selectedPreviewItem.text || '').trim() : '';
+  selectedPreviewItem = null;
+  setSearchOpen(true, false);
+  if (chosenText) {
+    const firstLetter = chosenText[0].toUpperCase();
+    if (/^[A-Z]$/.test(firstLetter)) {
+      scrollLetterStripTo(firstLetter);
+    }
+  }
+});
+
+elBtnPreviewClear?.addEventListener('click', () => {
+  selectedPreviewItem = null;
+  renderTiles();
+});
+
+elBtnPreviewPrev?.addEventListener('click', () => {
+  if (!elWordPreviewOptions) return;
+  const step = Math.max(160, Math.floor(elWordPreviewOptions.clientWidth * 0.75));
+  elWordPreviewOptions.scrollBy({ left: -step, behavior: 'smooth' });
+});
+
+elBtnPreviewNext?.addEventListener('click', () => {
+  if (!elWordPreviewOptions) return;
+  const step = Math.max(160, Math.floor(elWordPreviewOptions.clientWidth * 0.75));
+  elWordPreviewOptions.scrollBy({ left: step, behavior: 'smooth' });
+});
+
 elBtnSearch?.addEventListener('click', () => {
   setSearchOpen(!searchOpen, true);
 });
 
 elSearchInput?.addEventListener('input', () => {
   searchQuery = elSearchInput.value || '';
+  selectedPreviewItem = null;
   resetToFirstPage();
   renderTiles();
 });
@@ -1651,6 +1851,7 @@ elSearchInput?.addEventListener('keydown', (e) => {
 elBtnSearchBack?.addEventListener('click', () => {
   if (!searchQuery) return;
   searchQuery = searchQuery.slice(0, -1);
+  selectedPreviewItem = null;
   if (elSearchInput) elSearchInput.value = searchQuery;
   resetToFirstPage();
   renderTiles();

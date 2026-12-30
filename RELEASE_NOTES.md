@@ -1,5 +1,14 @@
 # Release Notes — Momma’s Voice
 
+## v1.1.3 (2026-12-30)
+
+### What’s New
+- **Iris Flower Emblem & Watermark (for Iris):** Added a handcrafted purple-and-gold **Iris flower** icon beside **Momma’s Voice**, a delicate low-opacity Iris watermark in the background, and an Iris flower PWA app icon.
+- **Large Dexterous Letter Scroller & Option Controls:** Replaced compact letter keys with large **56×54px** scrollable A–Z buttons flanked by big **◀ / ▶** step buttons and 3 large alphabet jump buttons (**A – I**, **J – R**, **S – Z**), plus larger search option tiles (**6 per page on phones**) with big **Previous / More Choices** navigation.
+- **Select (Highlight) & Deselect Word Preview + Letter Honing:** Tap any word in Search — or toggle **Preview** on the main board — to highlight it in gold and preview the next choices it unlocks before adding. Tap the highlighted word again (or **✕**) to deselect, tap **✓ Add** or any previewed next word to add immediately, or keep tapping letters to hone your search. Urgent buttons (**Restroom**, **Get nurse**, **Pain**, **Water**) always stay 1-tap instant speak.
+
+---
+
 ## v1.1.2 (2026-12-30)
 
 ### What’s New

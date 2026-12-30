@@ -14,8 +14,36 @@
 </head>
 <body>
   <div class="app-shell">
+  <svg class="iris-watermark" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+    <path d="M32 39 C32 48 31 55 30 61" stroke="#7AA982" stroke-width="2.8" stroke-linecap="round"/>
+    <path d="M31 54 C24 51 19 46 16 39 C22 43 27 47 31 50" fill="#689670"/>
+    <path d="M32 52 C39 49 44 45 47 39 C42 43 37 46 32 49" fill="#7AA982"/>
+    <path d="M32 34 C22 33 12 37 10 45 C17 48 26 44 32 38 Z" fill="#6D45B2"/>
+    <path d="M32 34 C42 33 52 37 54 45 C47 48 38 44 32 38 Z" fill="#6D45B2"/>
+    <path d="M32 35 C25 40 24 50 32 55 C40 50 39 40 32 35 Z" fill="#7E52C4"/>
+    <path d="M32 31 C22 28 15 19 18 11 C24 12 29 19 32 28 Z" fill="#A984E6"/>
+    <path d="M32 31 C42 28 49 19 46 11 C40 12 35 19 32 28 Z" fill="#A984E6"/>
+    <path d="M32 6 C25 13 24 23 32 32 C40 23 39 13 32 6 Z" fill="#C9ACFA"/>
+    <path d="M32 36 C29 39 29.5 44 32 46.5 C34.5 44 35 39 32 36 Z" fill="#F7CA5C"/>
+    <path d="M27 36 C23 37.5 19.5 39.5 18 41.5 C21 41.5 24.5 40 27.5 38 Z" fill="#F7CA5C"/>
+    <path d="M37 36 C41 37.5 44.5 39.5 46 41.5 C43 41.5 39.5 40 36.5 38 Z" fill="#F7CA5C"/>
+  </svg>
     <header class="top-bar">
       <div class="brand-group">
+        <svg class="iris-brand-icon" width="28" height="28" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <path d="M32 39 C32 48 31 55 30 61" stroke="#7AA982" stroke-width="3.2" stroke-linecap="round"/>
+          <path d="M31 54 C24 51 19 46 16 39 C22 43 27 47 31 50" fill="#689670"/>
+          <path d="M32 52 C39 49 44 45 47 39 C42 43 37 46 32 49" fill="#7AA982"/>
+          <path d="M32 34 C22 33 12 37 10 45 C17 48 26 44 32 38 Z" fill="#6D45B2"/>
+          <path d="M32 34 C42 33 52 37 54 45 C47 48 38 44 32 38 Z" fill="#6D45B2"/>
+          <path d="M32 35 C25 40 24 50 32 55 C40 50 39 40 32 35 Z" fill="#7E52C4"/>
+          <path d="M32 31 C22 28 15 19 18 11 C24 12 29 19 32 28 Z" fill="#A984E6"/>
+          <path d="M32 31 C42 28 49 19 46 11 C40 12 35 19 32 28 Z" fill="#A984E6"/>
+          <path d="M32 6 C25 13 24 23 32 32 C40 23 39 13 32 6 Z" fill="#C9ACFA"/>
+          <path d="M32 36 C29 39 29.5 44 32 46.5 C34.5 44 35 39 32 36 Z" fill="#F7CA5C"/>
+          <path d="M27 36 C23 37.5 19.5 39.5 18 41.5 C21 41.5 24.5 40 27.5 38 Z" fill="#F7CA5C"/>
+          <path d="M37 36 C41 37.5 44.5 39.5 46 41.5 C43 41.5 39.5 40 36.5 38 Z" fill="#F7CA5C"/>
+        </svg>
         <h1 class="app-title">Momma’s Voice</h1>
         <span class="mode-badge" id="mode-badge">Home</span>
         <button type="button" class="flip-lang-btn" id="btn-flip-langs" hidden aria-label="Flip display and speak languages">
@@ -76,6 +104,10 @@
       <div class="tab-scroll">
         <div class="tab-row" id="category-tabs" role="tablist"></div>
       </div>
+      <button type="button" class="preview-toggle-btn" id="btn-preview-mode" aria-pressed="false" aria-label="Preview next words before adding">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>
+        <span id="lbl-preview-mode">Preview</span>
+      </button>
       <button type="button" class="quick-edit-btn" id="btn-quick-edit-people" hidden aria-label="Quick Edit People">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
         <span id="lbl-quick-edit-people">Quick Edit People</span>
@@ -84,11 +116,34 @@
 
     <section class="search-bar" id="search-bar" aria-label="Find a word or name" hidden>
       <div class="search-input-row">
-        <input type="search" id="word-search-input" class="search-input" placeholder="Type 1–2 letters (e.g. R → Rachel, Re → Rebecca)…" autocomplete="off" autocorrect="off" spellcheck="false" />
+        <input type="search" id="word-search-input" class="search-input" placeholder="Tap letters (e.g. R → Re)…" autocomplete="off" autocorrect="off" spellcheck="false" />
         <button type="button" class="search-ctrl-btn" id="btn-search-back" aria-label="Delete one letter">⌫</button>
         <button type="button" class="search-ctrl-btn search-done-btn" id="btn-search-close" aria-label="Close finder">✕ Done</button>
       </div>
-      <div class="search-letter-strip" id="search-letters" aria-label="Quick letter buttons"></div>
+      <div class="search-letter-groups" id="search-letter-groups" aria-label="Jump to letter group">
+        <button type="button" class="letter-group-btn is-active" data-group="A">A – I</button>
+        <button type="button" class="letter-group-btn" data-group="J">J – R</button>
+        <button type="button" class="letter-group-btn" data-group="S">S – Z</button>
+      </div>
+      <div class="search-letter-scroller">
+        <button type="button" class="letter-scroll-btn" id="btn-letters-prev" aria-label="Scroll letters left">◀</button>
+        <div class="search-letter-strip" id="search-letters" aria-label="Large letter buttons"></div>
+        <button type="button" class="letter-scroll-btn" id="btn-letters-next" aria-label="Scroll letters right">▶</button>
+      </div>
+    </section>
+
+    <section class="word-preview-bar" id="word-preview-bar" aria-label="Selected word preview" hidden>
+      <div class="word-preview-head">
+        <button type="button" class="preview-add-btn" id="btn-preview-add">✓ Add</button>
+        <button type="button" class="preview-hone-btn" id="btn-preview-hone" aria-label="Hone search with letters">🔍 Letters</button>
+        <button type="button" class="preview-clear-btn" id="btn-preview-clear" aria-label="Deselect word">✕</button>
+      </div>
+      <div class="word-preview-sub" id="word-preview-label">Possible next choices:</div>
+      <div class="word-preview-scroller">
+        <button type="button" class="preview-scroll-btn" id="btn-preview-prev" aria-label="More preview choices left">◀</button>
+        <div class="word-preview-options" id="word-preview-options" aria-label="Preview next choices"></div>
+        <button type="button" class="preview-scroll-btn" id="btn-preview-next" aria-label="More preview choices right">▶</button>
+      </div>
     </section>
 
     <main class="tile-grid" id="tile-grid" aria-label="Word choices"></main>
