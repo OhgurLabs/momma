@@ -64,6 +64,30 @@ describe('IRIS Brand Metadata, Iris Icon, Large Letter Scroller & Word Preview W
     assert.ok(COMMON_FIRST_NAMES.includes('Iris'));
   });
 
+  it('enlarges the Iris brand icon responsively, keeps watermark subtle, and styles .settings-about with theme vars', () => {
+    assert.match(html, /<svg class="iris-brand-icon" width="36" height="36" viewBox="0 0 64 64"/);
+
+    assert.match(css, /\.iris-brand-icon\s*\{[^}]*width:\s*36px;[^}]*height:\s*36px;/);
+    assert.match(css, /@media \(max-width:\s*600px\)\s*\{[\s\S]*?\.iris-brand-icon\s*\{[^}]*width:\s*30px;[^}]*height:\s*30px;/);
+    assert.match(css, /@media \(max-width:\s*440px\)\s*\{[\s\S]*?\.iris-brand-icon\s*\{[^}]*width:\s*28px;[^}]*height:\s*28px;/);
+
+    const watermarkMatch = css.match(/\.iris-watermark\s*\{([^}]*)\}/);
+    assert.ok(watermarkMatch, 'Expected .iris-watermark rule in styles.css');
+    const watermarkRule = watermarkMatch[1];
+    const opacityMatch = watermarkRule.match(/opacity:\s*([0-9.]+)/);
+    assert.ok(opacityMatch, 'Expected opacity on .iris-watermark');
+    assert.equal(Number(opacityMatch[1]), 0.06);
+    assert.match(watermarkRule, /pointer-events:\s*none;/);
+    assert.match(watermarkRule, /z-index:\s*0;/);
+
+    assert.match(css, /\.app-title\s*\{[^}]*letter-spacing:\s*0\.0\d+em;/);
+
+    const aboutMatch = css.match(/\.settings-about\s*\{([^}]*)\}/);
+    assert.ok(aboutMatch, 'Expected .settings-about rule in styles.css');
+    assert.match(aboutMatch[1], /color:\s*var\(--text-muted\);/);
+    assert.match(aboutMatch[1], /border-top:\s*1px solid var\(--border\);/);
+  });
+
   it('sets IRIS metadata, manifest fields, and Settings dedication footer while preserving data compatibility', () => {
     assert.match(html, /<title>IRIS — Intuitive Recovery Interface for Speech<\/title>/);
     assert.match(html, /<meta name="apple-mobile-web-app-title" content="IRIS" \/>/);
