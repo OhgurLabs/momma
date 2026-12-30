@@ -9,6 +9,13 @@ import {
   normalizeKey,
   paginateItems,
 } from './predictions.js';
+import {
+  DEFAULT_VOICE_ENGINE,
+  createNeuralTTS,
+  normalizeEngine,
+  getNeuralVoicesForLang,
+  getDefaultNeuralVoice,
+} from './tts-neural.js';
 
 const STORAGE_KEY = 'momma-voice-state-v2';
 
@@ -18,6 +25,13 @@ const defaultPrefs = {
   rate: 0.92,
   volume: 1.0,
   voiceName: '',
+  voiceEngine: DEFAULT_VOICE_ENGINE,
+  kokoroVoiceId: 'af_heart',
+  piperVoiceId: 'en_US-hfc_female-medium',
+  cachedNeuralVoices: {
+    kokoro: [],
+    piper: [],
+  },
   theme: 'classic',
   cols: 4,
   navigationMode: 'paging',
@@ -28,24 +42,53 @@ const defaultPrefs = {
   history: [],
 };
 
+function normalizeCachedNeuralVoices(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  return {
+    kokoro: Array.isArray(src.kokoro)
+      ? [...new Set(src.kokoro.map(v => String(v || '').trim()).filter(Boolean))]
+      : [],
+    piper: Array.isArray(src.piper)
+      ? [...new Set(src.piper.map(v => String(v || '').trim()).filter(Boolean))]
+      : [],
+  };
+}
+
+function normalizePrefs(parsed) {
+  if (!parsed || typeof parsed !== 'object') {
+    return {
+      ...defaultPrefs,
+      cachedNeuralVoices: { kokoro: [], piper: [] },
+    };
+  }
+  return {
+    ...defaultPrefs,
+    ...parsed,
+    lang: SUPPORTED_LANGUAGES.some(l => l.code === parsed.lang) ? parsed.lang : 'en',
+    voiceEngine: normalizeEngine(parsed.voiceEngine),
+    kokoroVoiceId: typeof parsed.kokoroVoiceId === 'string' && parsed.kokoroVoiceId.trim()
+      ? parsed.kokoroVoiceId.trim()
+      : defaultPrefs.kokoroVoiceId,
+    piperVoiceId: typeof parsed.piperVoiceId === 'string' && parsed.piperVoiceId.trim()
+      ? parsed.piperVoiceId.trim()
+      : defaultPrefs.piperVoiceId,
+    cachedNeuralVoices: normalizeCachedNeuralVoices(parsed.cachedNeuralVoices),
+    navigationMode: parsed.navigationMode === 'scrolling' ? 'scrolling' : 'paging',
+    customPeople: Array.isArray(parsed.customPeople) ? parsed.customPeople : [],
+    customBoardWords: parsed.customBoardWords && typeof parsed.customBoardWords === 'object' ? parsed.customBoardWords : {},
+    customRules: parsed.customRules && typeof parsed.customRules === 'object' ? parsed.customRules : {},
+    learnedTransitions: parsed.learnedTransitions && typeof parsed.learnedTransitions === 'object' ? parsed.learnedTransitions : {},
+    history: Array.isArray(parsed.history) ? parsed.history : [],
+  };
+}
+
 function loadPrefs() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { ...defaultPrefs };
-    const parsed = JSON.parse(raw);
-    return {
-      ...defaultPrefs,
-      ...parsed,
-      lang: SUPPORTED_LANGUAGES.some(l => l.code === parsed.lang) ? parsed.lang : 'en',
-      navigationMode: parsed.navigationMode === 'scrolling' ? 'scrolling' : 'paging',
-      customPeople: Array.isArray(parsed.customPeople) ? parsed.customPeople : [],
-      customBoardWords: parsed.customBoardWords && typeof parsed.customBoardWords === 'object' ? parsed.customBoardWords : {},
-      customRules: parsed.customRules && typeof parsed.customRules === 'object' ? parsed.customRules : {},
-      learnedTransitions: parsed.learnedTransitions && typeof parsed.learnedTransitions === 'object' ? parsed.learnedTransitions : {},
-      history: Array.isArray(parsed.history) ? parsed.history : [],
-    };
+    if (!raw) return normalizePrefs(null);
+    return normalizePrefs(JSON.parse(raw));
   } catch {
-    return { ...defaultPrefs };
+    return normalizePrefs(null);
   }
 }
 
@@ -58,6 +101,8 @@ let lastTapKey = '';
 let lastTapAt = 0;
 let activeUtterance = null;
 let speakPulseTimeout = null;
+let isDownloadingVoice = false;
+let lastDownloadError = '';
 
 function savePrefs() {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs)); } catch {}
@@ -134,9 +179,9 @@ function getVoicesForCurrentLang() {
   return matched.length > 0 ? matched : allVoices;
 }
 
-function pickBestLocalVoice() {
+function pickBestLocalVoice(langCode = prefs.lang) {
   if (!allVoices.length) loadVoices();
-  const meta = getLanguageMeta(prefs.lang);
+  const meta = getLanguageMeta(langCode);
   const prefix = meta.code.toLowerCase();
   if (prefs.voiceName) {
     const exact = allVoices.find(v => v.name === prefs.voiceName);
@@ -152,15 +197,20 @@ function pickBestLocalVoice() {
   return null;
 }
 
-function speakText(text, { isFullSentence = false } = {}) {
+function speakWithOS(text, { lang = prefs.lang, rate = prefs.rate, volume = prefs.volume, isFullSentence = false } = {}) {
   const clean = String(text || '').trim();
   if (!clean) return;
-  const meta = getLanguageMeta(prefs.lang);
+  const meta = getLanguageMeta(lang);
+  const effectiveRate = Number(rate) || 0.92;
+  const effectiveVolume = clampVolume(volume);
 
   if (window.MommaNativeTTS && typeof window.MommaNativeTTS.speak === 'function') {
     if (isFullSentence) pulseSpeakButton(true);
-    window.MommaNativeTTS.speak(clean, Number(prefs.rate) || 0.92, clampVolume(prefs.volume), meta.bcp47);
-    if (isFullSentence) setTimeout(() => pulseSpeakButton(false), 1200);
+    window.MommaNativeTTS.speak(clean, effectiveRate, effectiveVolume, meta.bcp47);
+    if (isFullSentence) {
+      clearTimeout(speakPulseTimeout);
+      speakPulseTimeout = setTimeout(() => pulseSpeakButton(false), 1200);
+    }
     return;
   }
 
@@ -177,10 +227,10 @@ function speakText(text, { isFullSentence = false } = {}) {
 
     const utter = new SpeechSynthesisUtterance(clean);
     utter.lang = meta.bcp47;
-    utter.rate = Number(prefs.rate) || 0.92;
+    utter.rate = effectiveRate;
     utter.pitch = 1.0;
-    utter.volume = clampVolume(prefs.volume);
-    const chosen = pickBestLocalVoice();
+    utter.volume = effectiveVolume;
+    const chosen = pickBestLocalVoice(lang);
     if (chosen) utter.voice = chosen;
 
     activeUtterance = utter;
@@ -220,6 +270,99 @@ function speakText(text, { isFullSentence = false } = {}) {
     pulseSpeakButton(false);
     showToast('Check volume & open in Chrome or Safari');
   }
+}
+
+const neuralTTS = createNeuralTTS({
+  osFallback: speakWithOS,
+});
+
+function getSelectedNeuralVoiceId(engine = prefs.voiceEngine, langCode = prefs.lang) {
+  const eng = normalizeEngine(engine);
+  if (eng === 'os') return '';
+  const voices = getNeuralVoicesForLang(eng, langCode);
+  if (voices.length === 0) return '';
+  const preferred = eng === 'kokoro' ? prefs.kokoroVoiceId : prefs.piperVoiceId;
+  if (preferred && voices.some(v => v.id === preferred)) return preferred;
+  return getDefaultNeuralVoice(eng, langCode) || voices[0].id;
+}
+
+function setSelectedNeuralVoiceId(engine, voiceId) {
+  const eng = normalizeEngine(engine);
+  if (!voiceId) return;
+  if (eng === 'kokoro') prefs.kokoroVoiceId = voiceId;
+  else if (eng === 'piper') prefs.piperVoiceId = voiceId;
+}
+
+function syncCachedNeuralVoicesFromEngine() {
+  prefs.cachedNeuralVoices = normalizeCachedNeuralVoices(neuralTTS.getCachedVoices());
+  return prefs.cachedNeuralVoices;
+}
+
+function formatBytesMB(bytes) {
+  return (Math.max(0, Number(bytes) || 0) / (1024 * 1024)).toFixed(1);
+}
+
+function maybePrecacheUrgentPhrases() {
+  const engine = normalizeEngine(prefs.voiceEngine);
+  if (engine === 'os') return;
+  const voiceId = getSelectedNeuralVoiceId(engine, prefs.lang);
+  if (!voiceId || !neuralTTS.isVoiceCached(engine, voiceId)) return;
+  neuralTTS.precacheUrgentPhrases({
+    lang: prefs.lang,
+    engine,
+    voiceId,
+    rate: Number(prefs.rate) || 0.92,
+  }).catch(() => {});
+}
+
+function speakText(text, { isFullSentence = false } = {}) {
+  const clean = String(text || '').trim();
+  if (!clean) return;
+  const engine = normalizeEngine(prefs.voiceEngine);
+  const rate = Number(prefs.rate) || 0.92;
+  const volume = clampVolume(prefs.volume);
+  const voiceId = engine === 'os' ? '' : getSelectedNeuralVoiceId(engine, prefs.lang);
+
+  if (engine === 'os') {
+    neuralTTS.speak(clean, {
+      engine: 'os',
+      lang: prefs.lang,
+      volume,
+      rate,
+      isFullSentence,
+      osFallback: speakWithOS,
+    }).catch(() => {});
+    return;
+  }
+
+  if (isFullSentence) {
+    pulseSpeakButton(true);
+    clearTimeout(speakPulseTimeout);
+    speakPulseTimeout = setTimeout(() => pulseSpeakButton(false), Math.max(1500, clean.length * 110));
+  }
+
+  neuralTTS.speak(clean, {
+    engine,
+    voiceId,
+    lang: prefs.lang,
+    volume,
+    rate,
+    isFullSentence,
+    osFallback: speakWithOS,
+    onStart: isFullSentence ? () => pulseSpeakButton(true) : undefined,
+    onEnd: isFullSentence ? () => {
+      clearTimeout(speakPulseTimeout);
+      pulseSpeakButton(false);
+    } : undefined,
+  }).then((result) => {
+    if (isFullSentence && result && !result.fallback && !result.spoken) {
+      clearTimeout(speakPulseTimeout);
+      pulseSpeakButton(false);
+    }
+  }).catch(() => {
+    clearTimeout(speakPulseTimeout);
+    pulseSpeakButton(false);
+  });
 }
 
 function pulseSpeakButton(active) {
@@ -455,9 +598,11 @@ function handleClear() {
   tokens = [];
   activeTab = 'starters';
   resetToFirstPage();
+  neuralTTS.stop();
   if ('speechSynthesis' in window) {
     try { window.speechSynthesis.cancel(); } catch {}
   }
+  clearTimeout(speakPulseTimeout);
   pulseSpeakButton(false);
   renderAll();
 }
@@ -498,6 +643,113 @@ function renderVoiceSelect() {
     opt.textContent = `${v.name} (${v.lang})${v.localService ? '' : ' • Online'}`;
     if (v.name === prefs.voiceName) opt.selected = true;
     sel.appendChild(opt);
+  }
+}
+
+function updateDownloadProgressUI({ percent = 0, loadedBytes = 0, totalBytes = 0, text = '' } = {}) {
+  const wrap = document.getElementById('neural-download-progress');
+  const bar = document.getElementById('neural-download-bar');
+  const fill = document.getElementById('neural-download-fill');
+  const label = document.getElementById('neural-download-text');
+  if (!wrap || !bar || !fill || !label) return;
+  const pct = Math.max(0, Math.min(100, Math.round(Number(percent) || 0)));
+  wrap.hidden = false;
+  bar.setAttribute('aria-valuenow', String(pct));
+  fill.style.width = `${pct}%`;
+  label.textContent = text || `${pct}% (${formatBytesMB(loadedBytes)} / ${formatBytesMB(totalBytes)} MB)`;
+}
+
+function renderNeuralVoiceUI() {
+  const engineSel = document.getElementById('voice-engine-select');
+  const osTip = document.getElementById('os-voice-tip');
+  const panel = document.getElementById('neural-voice-panel');
+  const voiceSel = document.getElementById('neural-voice-select');
+  const statusBadge = document.getElementById('neural-voice-status');
+  const downloadBtn = document.getElementById('btn-download-voice');
+  const removeBtn = document.getElementById('btn-remove-voice');
+  const progressWrap = document.getElementById('neural-download-progress');
+
+  const engine = normalizeEngine(prefs.voiceEngine);
+  if (engineSel) engineSel.value = engine;
+  if (osTip) osTip.hidden = engine !== 'os';
+  if (panel) panel.hidden = engine === 'os';
+
+  if (engine === 'os') {
+    if (progressWrap && !isDownloadingVoice) progressWrap.hidden = true;
+    return;
+  }
+
+  const meta = getLanguageMeta(prefs.lang);
+  const voices = getNeuralVoicesForLang(engine, prefs.lang);
+  const selectedVoiceId = getSelectedNeuralVoiceId(engine, prefs.lang);
+  if (selectedVoiceId) setSelectedNeuralVoiceId(engine, selectedVoiceId);
+
+  if (voiceSel) {
+    voiceSel.innerHTML = '';
+    if (voices.length === 0) {
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = `No ${engine === 'kokoro' ? 'Kokoro' : 'Piper'} voice for ${meta.name} — try ${engine === 'kokoro' ? 'Piper' : 'Built-in Phone Voice'}`;
+      voiceSel.appendChild(opt);
+      voiceSel.disabled = true;
+    } else {
+      for (const v of voices) {
+        const opt = document.createElement('option');
+        opt.value = v.id;
+        opt.textContent = v.label;
+        if (v.id === selectedVoiceId) opt.selected = true;
+        voiceSel.appendChild(opt);
+      }
+      voiceSel.disabled = isDownloadingVoice;
+    }
+  }
+
+  const isCached = Boolean(selectedVoiceId && neuralTTS.isVoiceCached(engine, selectedVoiceId));
+  const anyCachedForEngine = neuralTTS.getCachedVoices(engine).length > 0;
+  const backendLabel = neuralTTS.getBackend() === 'webgpu' ? ' (WebGPU)' : '';
+
+  if (statusBadge) {
+    if (isDownloadingVoice) {
+      statusBadge.dataset.state = 'downloading';
+      statusBadge.textContent = 'Downloading…';
+    } else if (lastDownloadError) {
+      statusBadge.dataset.state = 'error';
+      statusBadge.textContent = 'Download failed';
+    } else if (voices.length === 0) {
+      statusBadge.dataset.state = 'unavailable';
+      statusBadge.textContent = 'Unavailable for language';
+    } else if (isCached) {
+      statusBadge.dataset.state = 'cached';
+      statusBadge.textContent = `Cached offline${backendLabel}`;
+    } else {
+      statusBadge.dataset.state = 'not-downloaded';
+      statusBadge.textContent = 'Not downloaded';
+    }
+  }
+
+  if (downloadBtn) {
+    if (isDownloadingVoice) {
+      downloadBtn.textContent = 'Downloading…';
+      downloadBtn.disabled = true;
+    } else if (voices.length === 0) {
+      downloadBtn.textContent = 'Download & Enable Voice';
+      downloadBtn.disabled = true;
+    } else if (isCached) {
+      downloadBtn.textContent = 'Voice Enabled Offline';
+      downloadBtn.disabled = true;
+    } else {
+      downloadBtn.textContent = 'Download & Enable Voice';
+      downloadBtn.disabled = false;
+    }
+  }
+
+  if (removeBtn) {
+    removeBtn.hidden = !isCached && !anyCachedForEngine;
+    removeBtn.disabled = isDownloadingVoice;
+  }
+
+  if (progressWrap && !isDownloadingVoice && !lastDownloadError) {
+    progressWrap.hidden = true;
   }
 }
 
@@ -606,6 +858,7 @@ function openSettingsModal() {
   document.getElementById('nav-mode-select').value = prefs.navigationMode === 'scrolling' ? 'scrolling' : 'paging';
   document.getElementById('grid-cols-select').value = String(prefs.cols === 5 ? 5 : 4);
   renderVoiceSelect();
+  renderNeuralVoiceUI();
   renderCaregiverLists();
   openModal('modal-settings');
 }
@@ -693,13 +946,16 @@ document.getElementById('language-select').addEventListener('change', (e) => {
   if (!SUPPORTED_LANGUAGES.some(l => l.code === code)) return;
   prefs.lang = code;
   prefs.voiceName = ''; // auto-pick matching voice for new language
+  lastDownloadError = '';
   tokens = [];
   activeTab = 'starters';
   resetToFirstPage();
   savePrefs();
   renderVoiceSelect();
+  renderNeuralVoiceUI();
   renderCaregiverLists();
   renderAll();
+  maybePrecacheUrgentPhrases();
   const meta = getLanguageMeta(code);
   showToast(`Language: ${meta.nativeName}`);
 });
@@ -732,6 +988,97 @@ document.getElementById('btn-add-board-word').addEventListener('click', () => {
 });
 
 document.getElementById('voice-select').addEventListener('change', (e) => { prefs.voiceName = e.target.value; savePrefs(); });
+document.getElementById('voice-engine-select').addEventListener('change', (e) => {
+  const nextEngine = normalizeEngine(e.target.value);
+  prefs.voiceEngine = nextEngine;
+  lastDownloadError = '';
+  if (nextEngine !== 'os') {
+    const voiceId = getSelectedNeuralVoiceId(nextEngine, prefs.lang);
+    if (voiceId) setSelectedNeuralVoiceId(nextEngine, voiceId);
+  }
+  savePrefs();
+  renderNeuralVoiceUI();
+  if (nextEngine !== 'os') {
+    maybePrecacheUrgentPhrases();
+  }
+});
+document.getElementById('neural-voice-select').addEventListener('change', (e) => {
+  const engine = normalizeEngine(prefs.voiceEngine);
+  const voiceId = e.target.value;
+  lastDownloadError = '';
+  if (engine !== 'os' && voiceId) {
+    setSelectedNeuralVoiceId(engine, voiceId);
+    savePrefs();
+    renderNeuralVoiceUI();
+    maybePrecacheUrgentPhrases();
+  }
+});
+document.getElementById('btn-download-voice').addEventListener('click', async () => {
+  const engine = normalizeEngine(prefs.voiceEngine);
+  const voiceSel = document.getElementById('neural-voice-select');
+  const voiceId = voiceSel ? voiceSel.value : '';
+  if (engine === 'os' || !voiceId || isDownloadingVoice) return;
+
+  isDownloadingVoice = true;
+  lastDownloadError = '';
+  updateDownloadProgressUI({ percent: 0, loadedBytes: 0, totalBytes: (engine === 'kokoro' ? 85 : 20) * 1024 * 1024 });
+  renderNeuralVoiceUI();
+
+  try {
+    await neuralTTS.downloadAndEnableVoice({
+      engine,
+      voiceId,
+      lang: prefs.lang,
+      onProgress: (info) => {
+        updateDownloadProgressUI({
+          percent: info.percent,
+          loadedBytes: info.loadedBytes,
+          totalBytes: info.totalBytes,
+        });
+      },
+    });
+    setSelectedNeuralVoiceId(engine, voiceId);
+    syncCachedNeuralVoicesFromEngine();
+    savePrefs();
+    maybePrecacheUrgentPhrases();
+    showToast('Natural voice downloaded & enabled offline');
+  } catch (err) {
+    lastDownloadError = err?.message || 'Download failed';
+    updateDownloadProgressUI({
+      percent: 0,
+      text: 'Download failed — using built-in phone voice.',
+    });
+    showToast('Could not download voice — using phone voice');
+  } finally {
+    isDownloadingVoice = false;
+    renderNeuralVoiceUI();
+  }
+});
+document.getElementById('btn-remove-voice').addEventListener('click', async () => {
+  const engine = normalizeEngine(prefs.voiceEngine);
+  const voiceSel = document.getElementById('neural-voice-select');
+  const selectedVoiceId = voiceSel ? voiceSel.value : '';
+  if (engine === 'os' || isDownloadingVoice) return;
+
+  const activeVoiceBefore = getSelectedNeuralVoiceId(engine, prefs.lang);
+  const targetVoiceId = engine === 'piper' && selectedVoiceId && neuralTTS.isVoiceCached('piper', selectedVoiceId)
+    ? selectedVoiceId
+    : null;
+
+  await neuralTTS.removeDownloadedVoice({ engine, voiceId: targetVoiceId });
+  syncCachedNeuralVoicesFromEngine();
+  lastDownloadError = '';
+
+  const revertedToOs = !activeVoiceBefore || !neuralTTS.isVoiceCached(engine, activeVoiceBefore);
+  if (revertedToOs && prefs.voiceEngine === engine) {
+    prefs.voiceEngine = DEFAULT_VOICE_ENGINE;
+  }
+  savePrefs();
+  const progressWrap = document.getElementById('neural-download-progress');
+  if (progressWrap) progressWrap.hidden = true;
+  renderNeuralVoiceUI();
+  showToast(revertedToOs ? 'Voice removed — switched to built-in phone voice' : 'Downloaded voice removed');
+});
 document.getElementById('rate-slider').addEventListener('input', (e) => {
   prefs.rate = Number(e.target.value) || 0.92;
   document.getElementById('rate-value').textContent = `${prefs.rate.toFixed(2)}×`;
@@ -786,18 +1133,21 @@ document.getElementById('btn-test-speech').addEventListener('click', () => {
 
 document.getElementById('volume-slider').addEventListener('input', (e) => {
   prefs.volume = clampVolume(e.target.value);
+  neuralTTS.setVolume(prefs.volume);
   updateVolumeUI(prefs.volume);
   savePrefs();
 });
 
 document.getElementById('btn-volume-down').addEventListener('click', () => {
   prefs.volume = clampVolume(prefs.volume - 0.1);
+  neuralTTS.setVolume(prefs.volume);
   updateVolumeUI(prefs.volume);
   savePrefs();
 });
 
 document.getElementById('btn-volume-up').addEventListener('click', () => {
   prefs.volume = clampVolume(prefs.volume + 0.1);
+  neuralTTS.setVolume(prefs.volume);
   updateVolumeUI(prefs.volume);
   savePrefs();
 });
@@ -817,23 +1167,16 @@ document.getElementById('import-json-input').addEventListener('change', async (e
   if (!file) return;
   try {
     const parsed = JSON.parse(await file.text());
-    prefs = {
-      ...defaultPrefs,
-      ...parsed,
-      lang: SUPPORTED_LANGUAGES.some(l => l.code === parsed.lang) ? parsed.lang : 'en',
-      navigationMode: parsed.navigationMode === 'scrolling' ? 'scrolling' : 'paging',
-      customPeople: Array.isArray(parsed.customPeople) ? parsed.customPeople : [],
-      customBoardWords: parsed.customBoardWords && typeof parsed.customBoardWords === 'object' ? parsed.customBoardWords : {},
-      customRules: parsed.customRules && typeof parsed.customRules === 'object' ? parsed.customRules : {},
-      learnedTransitions: parsed.learnedTransitions && typeof parsed.learnedTransitions === 'object' ? parsed.learnedTransitions : {},
-      history: Array.isArray(parsed.history) ? parsed.history : [],
-    };
+    prefs = normalizePrefs(parsed);
+    lastDownloadError = '';
     resetToFirstPage();
     savePrefs();
     renderLanguageSelect();
     renderVoiceSelect();
+    renderNeuralVoiceUI();
     renderCaregiverLists();
     renderAll();
+    maybePrecacheUrgentPhrases();
     showToast('Backup restored');
   } catch {
     showToast('Could not read backup file');
@@ -862,3 +1205,4 @@ if ('speechSynthesis' in window) {
 }
 
 renderAll();
+maybePrecacheUrgentPhrases();

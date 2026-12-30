@@ -148,7 +148,34 @@
           <div class="chip-list" id="custom-board-words-list"></div>
         </div>
 
-        <div class="field-group">
+        <div class="field-group" id="voice-engine-group">
+          <label for="voice-engine-select">Voice Engine</label>
+          <select id="voice-engine-select" class="select-input">
+            <option value="os">Built-in Phone Voice (Instant)</option>
+            <option value="kokoro">Natural Neural Voice — Kokoro (Warm US/UK &amp; Global, ~85 MB)</option>
+            <option value="piper">Lightweight Neural Voice — Piper (Fast CPU &amp; 30+ Languages, ~20 MB)</option>
+          </select>
+          <p class="voice-tip" id="os-voice-tip">Tip: Enable free iOS Ava/Samantha Enhanced (Settings → Accessibility → Spoken Content) or Google Android voices on your phone for clearer instant speech.</p>
+          <div class="neural-voice-panel" id="neural-voice-panel" hidden>
+            <div class="neural-voice-header">
+              <label for="neural-voice-select">Natural Neural Voice</label>
+              <span class="neural-status-badge" id="neural-voice-status" data-state="not-downloaded">Not downloaded</span>
+            </div>
+            <select id="neural-voice-select" class="select-input"></select>
+            <div class="neural-voice-actions">
+              <button type="button" class="action-btn btn-speak neural-action-btn" id="btn-download-voice">Download &amp; Enable Voice</button>
+              <button type="button" class="action-btn btn-clear neural-action-btn" id="btn-remove-voice" hidden>Remove Downloaded Voice</button>
+            </div>
+            <div class="neural-progress-wrap" id="neural-download-progress" hidden>
+              <div class="neural-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Voice download progress" id="neural-download-bar">
+                <div class="neural-progress-fill" id="neural-download-fill" style="width:0%"></div>
+              </div>
+              <div class="neural-progress-text" id="neural-download-text">0% (0.0 / 0.0 MB)</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="field-group" id="os-voice-select-group">
           <label for="voice-select">Speech Voice</label>
           <select id="voice-select" class="select-input"></select>
         </div>
