@@ -2357,4 +2357,142 @@ describe('Deterministic 7-Board Chain Audit Gate & Adult 4-to-5 Word Target Chai
     assert.equal(formatSentence(['How', 'are', 'you', 'doing', 'today']), 'How are you doing today?');
     assert.equal(formatSentence(['How', 'did', 'you', 'sleep']), 'How did you sleep?');
   });
+
+  it('expands deep Do, Did, We, Let\'s, Tell, Ask, Give, Bring, and Help chains (4-5 words)', () => {
+    const assertStepsInclude = (steps, mustInclude) => {
+      const preds = getPredictions(steps);
+      assert.equal(preds.length, 24, `Expected 24 predictions for ${JSON.stringify(steps)}`);
+      const texts = preds.map(p => p.text.toLowerCase());
+      for (const word of mustInclude) {
+        assert.ok(
+          texts.includes(word.toLowerCase()),
+          `Missing "${word}" after ${JSON.stringify(steps)}: ${JSON.stringify(texts)}`,
+        );
+      }
+      assert.ok(
+        preds.slice(0, 12).every(p => p.source !== 'fallback'),
+        `Top 12 after ${JSON.stringify(steps)} fell back to NATURAL_ENDINGS: ${JSON.stringify(preds.slice(0, 12))}`,
+      );
+      return preds;
+    };
+
+    const assertChain = (steps, expectedSentence, opts = {}) => {
+      const built = [steps[0]];
+      for (let i = 1; i < steps.length; i++) {
+        const texts = getPredictions(built, opts).map(p => p.text.toLowerCase());
+        assert.ok(
+          texts.includes(steps[i].toLowerCase()),
+          `Chain broken at ${JSON.stringify(built)} -> expected "${steps[i]}", got ${JSON.stringify(texts)}`,
+        );
+        built.push(steps[i]);
+      }
+      assert.equal(formatSentence(built, opts), expectedSentence);
+    };
+
+    // 1. Do & Did -> you, we, they, I, the -> core verbs
+    const coreDoVerbs = ['know', 'have', 'want', 'need', 'see', 'hear', 'talk to', 'call', 'check on', 'sleep'];
+    assertStepsInclude(['Do'], ['you', 'we', 'they', 'I', 'the']);
+    assertStepsInclude(['Did'], ['you', 'we', 'they', 'I', 'the']);
+
+    for (const aux of ['Do', 'Did']) {
+      for (const subj of ['you', 'we', 'they', 'I']) {
+        assertStepsInclude([aux, subj], coreDoVerbs);
+      }
+    }
+    assertStepsInclude(['Do', 'the'], ['doctors', 'nurses', 'kids', 'results']);
+    assertStepsInclude(['Do', 'the', 'doctors'], coreDoVerbs);
+    assertStepsInclude(['Do', 'the', 'nurses'], coreDoVerbs);
+    assertStepsInclude(['Did', 'the'], ['doctor', 'nurse', 'test', 'results']);
+    assertStepsInclude(['Did', 'the', 'doctor'], coreDoVerbs);
+    assertStepsInclude(['Did', 'the', 'nurse'], coreDoVerbs);
+
+    // Key 4-5 word Do / Did chains including 'Do -> you -> know -> when -> the doctor'
+    assertChain(['Do', 'you', 'know', 'when', 'the doctor', 'is coming'], 'Do you know when the doctor is coming?');
+    assertChain(['Do', 'you', 'know', 'when', 'the', 'doctor', 'is coming'], 'Do you know when the doctor is coming?');
+    assertStepsInclude(['Do', 'you', 'know', 'when', 'the doctor'], ['is coming', 'will be here', 'gets here', 'is back']);
+    assertStepsInclude(['Do', 'you', 'know', 'where', 'my phone'], ['is', 'went', 'is charging']);
+    assertStepsInclude(['Do', 'you', 'know', 'where', 'my glasses'], ['are', 'went', 'are at']);
+    assertChain(['Do', 'you', 'talk to', 'Dad', 'today'], 'Do you talk to Dad today?');
+    assertChain(['Did', 'you', 'sleep', 'well', 'last night'], 'Did you sleep well last night?');
+    assertChain(['Did', 'you', 'hear', 'from Dad'], 'Did you hear from Dad?');
+    assertChain(['Did', 'you', 'talk to', 'the doctor', 'about pain'], 'Did you talk to the doctor about pain?');
+    assertChain(['Do', 'you', 'call', 'the doctor', 'today'], 'Do you call the doctor today?');
+    assertChain(['Did', 'you', 'check on', 'the house', 'today'], 'Did you check on the house today?');
+
+    // Dynamic peopleList propagation on 'talk to'
+    const customPeople = ['Pops', 'Aunt Bea', 'Mom'];
+    const afterTalkTo = getPredictions(['Do', 'you', 'talk to'], { peopleList: customPeople });
+    assert.deepEqual(afterTalkTo.slice(0, 3).map(p => p.text), ['Pops', 'Aunt Bea', 'Mom']);
+    assert.ok(!afterTalkTo.map(p => p.text).includes('Dad'), 'Removed default "Dad" must not leak after "talk to"');
+
+    // Suppress premature '?' on incomplete embedded WH clauses
+    for (const incomplete of [
+      ['Do', 'you', 'know', 'when'],
+      ['Do', 'you', 'know', 'where'],
+      ['Do', 'you', 'know', 'who'],
+      ['Do', 'you', 'know', 'when', 'the'],
+      ['Do', 'you', 'know', 'when', 'the doctor'],
+      ['Do', 'you', 'know', 'where', 'my phone'],
+      ['Do', 'you', 'know', 'when', 'Dad'],
+      ['Do', 'you', 'talk to'],
+      ['Did', 'you', 'check on'],
+    ]) {
+      const formatted = formatSentence(incomplete);
+      assert.ok(!formatted.endsWith('?'), `Expected no premature "?" for ${JSON.stringify(incomplete)} -> "${formatted}"`);
+    }
+
+    // 2. We, Let's, Tell, Ask, Give, Bring, Help natural 4-5 word chains
+    assertChain(['We', 'need to', 'ask', 'the doctor', 'about pain'], 'We need to ask the doctor about pain');
+    assertChain(['We', 'have to', 'go', 'home'], 'We have to go home');
+    assertChain(['We', 'want to', 'watch', 'the game', 'tonight'], 'We want to watch the game tonight');
+    assertChain(['We', 'are', 'waiting', 'for the doctor', 'now'], 'We are waiting for the doctor now');
+    assertStepsInclude(['We', 'are', 'waiting', 'for the doctor'], ['now', 'here', 'to come', 'to call']);
+    assertOkNoDeclarativeLeak(['We', 'are', 'waiting', 'for the doctor'], ['called', 'is coming', 'said']);
+
+    assertChain(["Let's", 'go', 'back to bed'], "Let's go back to bed");
+    assertChain(["Let's", 'watch', 'the game', 'tonight'], "Let's watch the game tonight");
+    assertChain(["Let's", 'ask the doctor', 'about going home', 'today'], "Let's ask the doctor about going home today");
+    assertChain(["Let's", 'ask the nurse', 'for water', 'please'], "Let's ask the nurse for water please");
+
+    assertChain(['Tell', 'Dad', 'I', 'love him', 'so much'], 'Tell Dad I love him so much');
+    assertChain(['Tell', 'the nurse', 'I am in pain', 'right now'], 'Tell the nurse I am in pain right now');
+    assertChain(['Tell', 'the doctor', 'to call me', 'today'], 'Tell the doctor to call me today');
+    assertOkNoDeclarativeLeak(['Tell', 'the nurse'], ['is coming', 'called', 'said']);
+    assertOkNoDeclarativeLeak(['Tell', 'the doctor'], ['is coming', 'called', 'said']);
+
+    assertChain(['Ask', 'the doctor', 'about', 'going home', 'today'], 'Ask the doctor about going home today');
+    assertChain(['Ask', 'the nurse', 'about', 'medicine', 'now'], 'Ask the nurse about medicine now');
+    assertChain(['Ask', 'Dad', 'about', 'the bill'], 'Ask Dad about the bill');
+    assertOkNoDeclarativeLeak(['Ask', 'the doctor'], ['is coming', 'called', 'said']);
+    assertOkNoDeclarativeLeak(['Ask', 'the nurse'], ['is coming', 'called', 'said']);
+
+    assertChain(['Give', 'me', 'a minute', 'please'], 'Give me a minute please');
+    assertChain(['Give', 'me', 'water', 'with ice', 'please'], 'Give me water with ice please');
+    assertChain(['Give', 'it', 'to me', 'please'], 'Give it to me please');
+    assertStepsInclude(['Give', 'me'], ['water', 'a minute', 'a blanket', 'my phone', 'my glasses']);
+    assertStepsInclude(['Give', 'him'], ['time', 'water', 'a minute', 'it']);
+    assertOkNoDeclarativeLeak(['Give', 'the nurse'], ['is coming', 'called', 'said']);
+    assertOkNoDeclarativeLeak(['Give', 'Dad'], ['is coming', 'called', 'said']);
+
+    assertChain(['Bring', 'me', 'water', 'please'], 'Bring me water please');
+    assertChain(['Bring', 'it', 'here', 'now'], 'Bring it here now');
+    assertStepsInclude(['Bring', 'him'], ['water', 'food', 'a blanket', 'medicine']);
+    assertOkNoDeclarativeLeak(['Bring', 'the nurse'], ['is coming', 'called', 'said']);
+    assertOkNoDeclarativeLeak(['Bring', 'Dad'], ['is coming', 'called', 'said']);
+
+    assertChain(['Help', 'me', 'sit up', 'slowly'], 'Help me sit up slowly');
+    assertChain(['Help', 'me', 'find', 'my glasses'], 'Help me find my glasses');
+    assertChain(['Help', 'me', 'get', 'water', 'with ice'], 'Help me get water with ice');
+    assertChain(['Help', 'me', 'with', 'my pillow'], 'Help me with my pillow');
+    assertChain(['Help', 'me', 'call', 'Dad', 'tonight'], 'Help me call Dad tonight');
+    assertOkNoDeclarativeLeak(['Help', 'the nurse'], ['is coming', 'called', 'said']);
+    assertOkNoDeclarativeLeak(['Help', 'Dad'], ['is coming', 'called', 'said']);
+
+    function assertOkNoDeclarativeLeak(steps, banned) {
+      const texts = getPredictions(steps).map(p => p.text.toLowerCase());
+      for (const word of banned) {
+        assert.ok(!texts.includes(word.toLowerCase()), `Declarative leak "${word}" after ${JSON.stringify(steps)}: ${JSON.stringify(texts)}`);
+      }
+    }
+  });
 });
