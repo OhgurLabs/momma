@@ -242,6 +242,7 @@ describe('app.js Two-Way Translation wiring & speech routing', () => {
       ['es', 'questions', 'q.how_are', 'en', 'How are'],
       ['es', 'statements', 'reply.sorry', 'en', 'Sorry'],
       ['zh', 'questions', 'q.how_is', 'en', 'How is'],
+      ['zh', 'questions', 'q.is_your', 'en', 'Is your'],
       ['zh', 'statements', 'core.give', 'en', 'Give'],
       ['fr', 'questions', 'q.is_your', 'en', 'Is your'],
       ['pt', 'statements', 'core.help', 'en', 'Help'],
@@ -249,6 +250,7 @@ describe('app.js Two-Way Translation wiring & speech routing', () => {
       ['hy', 'questions', 'q.how_is', 'en', 'How is'],
       ['en', 'questions', 'q.how_is', 'es', 'Cómo está'],
       ['en', 'questions', 'q.is_your', 'de', 'Ist dein'],
+      ['en', 'questions', 'q.is_your', 'zh', '请问你的'],
       ['en', 'statements', 'reply.sorry', 'ja', 'ごめんなさい'],
     ]) {
       const tile = getLocalizedBoards(srcLang)[boardId].items.find(i => i.conceptId === cid);
@@ -670,7 +672,7 @@ describe('app.js Recent sentences replay & Translation Mode (behavioral)', () =>
 });
 
 describe('sw.js cache version', () => {
-  it('bumps CACHE_NAME to momma-voice-v17', () => {
-    assert.match(swJs, /const CACHE_NAME = 'momma-voice-v17';/);
+  it('bumps CACHE_NAME to momma-voice-v18', () => {
+    assert.match(swJs, /const CACHE_NAME = 'momma-voice-v18';/);
   });
 });

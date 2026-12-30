@@ -879,7 +879,7 @@ describe('World Languages (12) & Per-Device Custom Words', () => {
   it('expands localized How/Are/Is/Do/We and family-chain rules with rule-backed top predictions across all 11 non-English languages', () => {
     const localizedChains = {
       es: [['Cómo'], ['Cómo', 'está'], ['Cómo', 'está', 'tu'], ['Cómo', 'están'], ['Cómo', 'están', 'tus'], ['Están', 'mis'], ['Está', 'tu'], ['Nosotros'], ['Dar'], ['Traer'], ['Ayudar'], ['Lo siento']],
-      zh: [['怎么'], ['怎么样'], ['还好吗'], ['是不是'], ['在吗'], ['我们'], ['让我们'], ['你是否'], ['给'], ['拿来'], ['帮忙'], ['对不起']],
+      zh: [['怎么'], ['怎么样'], ['还好吗'], ['是不是'], ['在吗'], ['我们'], ['让我们'], ['你是否'], ['请问你的'], ['给'], ['拿来'], ['帮忙'], ['对不起']],
       hi: [['कैसे'], ['कैसा है'], ['कैसे हैं'], ['क्या आप'], ['क्या वे'], ['क्या यह'], ['हम'], ['देना'], ['लाना'], ['मदद'], ['माफ़ कीजिए']],
       ar: [['كيف'], ['كيف حال'], ['كيف حالكم'], ['هل'], ['هل هم'], ['هل هذا'], ['نحن'], ['أعطِ'], ['أحضر'], ['ساعد'], ['آسف']],
       fr: [['Comment'], ['Comment va'], ['Comment vont'], ['Est-ce'], ['Est-ce que'], ['Est-ce que tu'], ['Sont-ils'], ['Nous'], ['Donner'], ['Apporter'], ['Aider'], ['Désolé']],
@@ -975,6 +975,38 @@ describe('World Languages (12) & Per-Device Custom Words', () => {
     assert.ok(hyHow.includes('է') && hyHow.includes('եք'));
     assert.ok(getLocalizedPredictions(['Ինչպե՞ս', 'է'], { lang: 'hy' }).some(p => p.text === 'քո հայրը'));
     assert.ok(getLocalizedPredictions(['Ինչպե՞ս', 'եք'], { lang: 'hy' }).some(p => p.text === 'դուք'));
+  });
+
+  it('keeps Chinese q.is_your a prefix so 吗 is not embedded mid-sentence', () => {
+    const tile = getLocalizedBoards('zh').questions.items.find(i => i.conceptId === 'q.is_your');
+    assert.equal(tile.text, '请问你的');
+    assert.equal(CONCEPT_PHRASES['q.is_your'].zh, tile.text);
+    assert.equal(tile.text.includes('…'), false);
+    assert.equal(tile.text.endsWith('吗'), false);
+
+    const preds = getLocalizedPredictions([tile.text], { lang: 'zh' });
+    assert.equal(preds[0].text, '家人还好吗');
+    assert.equal(preds[1].text, '爸爸还好吗');
+    assert.equal(preds.filter(p => p.source === 'rule').length, 12);
+
+    for (const pred of preds.filter(p => p.source === 'rule')) {
+      const sentence = formatLocalizedSentence([tile.text, pred.text], 'zh');
+      assert.equal(sentence.includes('…'), false, sentence);
+      assert.equal(sentence.indexOf('吗'), sentence.length - 1, `吗 embedded mid-sentence in "${sentence}"`);
+    }
+    assert.equal(formatLocalizedSentence([tile.text, preds[0].text], 'zh'), '请问你的家人还好吗');
+
+    const enTile = getLocalizedBoards('en').questions.items.find(i => i.conceptId === 'q.is_your');
+    assert.deepEqual(translateTokens([tile], 'en'), {
+      translatedSentence: 'Is your',
+      hasUntranslated: false,
+      targetLangCode: 'en',
+    });
+    assert.deepEqual(translateTokens([enTile], 'zh'), {
+      translatedSentence: '请问你的',
+      hasUntranslated: false,
+      targetLangCode: 'zh',
+    });
   });
 });
 
