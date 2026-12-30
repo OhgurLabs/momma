@@ -300,6 +300,73 @@ describe('updateScrollingGridMetrics behavioral matrix across viewports', () => 
     assert.equal(h.grid.style.getPropertyValue('--scroll-row-height'), '');
   });
 
+  it('short landscape phone viewports (667x375, 844x390, 932x430): clears stale desktop metrics and restores on rotate/resize back', () => {
+    for (const [lw, lh, lClientH] of [
+      [667, 375, 220],
+      [844, 390, 235],
+      [932, 430, 275],
+    ]) {
+      const h = loadScrollingHarness({ width: 1366, height: 768, clientHeight: 524, activeTab: 'urgent' });
+      const initial = h.updateScrollingGridMetrics(12);
+      assert.equal(initial.mode, 'scrolling');
+      assert.equal(initial.fit, 'stretch');
+      assert.equal(h.grid.dataset.scrollFit, 'stretch');
+      assert.equal(h.grid.style.getPropertyValue('--scroll-rows'), '3');
+      assert.notEqual(h.grid.style.getPropertyValue('--scroll-row-height'), '');
+
+      // Rotate/resize into short landscape phone viewport
+      h.setViewport(lw, lh, lClientH);
+      const landscape = h.updateScrollingGridMetrics(12);
+      assert.equal(landscape.mode, 'default', `${lw}x${lh} should return default mode`);
+      assert.equal(landscape.fit, null, `${lw}x${lh} should return null fit`);
+      assert.equal(h.grid.dataset.scrollFit, undefined, `${lw}x${lh} should clear data-scroll-fit`);
+      assert.equal(h.grid.style.getPropertyValue('--scroll-rows'), '', `${lw}x${lh} should clear --scroll-rows`);
+      assert.equal(h.grid.style.getPropertyValue('--scroll-row-height'), '', `${lw}x${lh} should clear --scroll-row-height`);
+
+      // Also verify scroll-mode boards (24 tiles) stay cleared in short landscape
+      h.setState({ activeTab: 'starters', childCount: 24 });
+      const landscapeStarters = h.updateScrollingGridMetrics(24);
+      assert.equal(landscapeStarters.mode, 'default');
+      assert.equal(landscapeStarters.fit, null);
+      assert.equal(h.grid.dataset.scrollFit, undefined);
+      assert.equal(h.grid.style.getPropertyValue('--scroll-rows'), '');
+      assert.equal(h.grid.style.getPropertyValue('--scroll-row-height'), '');
+
+      // Rotate/resize back to larger viewports and verify stretch & scroll metrics are restored
+      for (const [rw, rh, rClientH] of [
+        [1366, 768, 524],
+        [1180, 820, 576],
+        [768, 820, 576],
+      ]) {
+        h.setViewport(rw, rh, rClientH);
+        h.setState({ activeTab: 'urgent', childCount: 12 });
+        const restoredStretch = h.updateScrollingGridMetrics(12);
+        assert.equal(restoredStretch.mode, 'scrolling', `${lw}x${lh} -> ${rw}x${rh} Urgent should restore scrolling mode`);
+        assert.equal(restoredStretch.fit, 'stretch', `${lw}x${lh} -> ${rw}x${rh} Urgent should restore stretch fit`);
+        assert.equal(h.grid.dataset.scrollFit, 'stretch');
+        assert.equal(h.grid.style.getPropertyValue('--scroll-rows'), '3');
+        assert.ok(restoredStretch.rowHeight >= 160, `${lw}x${lh} -> ${rw}x${rh} Urgent rowHeight too small: ${restoredStretch.rowHeight}`);
+
+        h.setState({ activeTab: 'starters', childCount: 24 });
+        const restoredScroll = h.updateScrollingGridMetrics(24);
+        assert.equal(restoredScroll.mode, 'scrolling', `${lw}x${lh} -> ${rw}x${rh} Starters should restore scrolling mode`);
+        assert.equal(restoredScroll.fit, 'scroll', `${lw}x${lh} -> ${rw}x${rh} Starters should restore scroll fit`);
+        assert.equal(h.grid.dataset.scrollFit, 'scroll');
+        assert.equal(h.grid.style.getPropertyValue('--scroll-rows'), '6');
+        assert.equal(h.grid.style.getPropertyValue('--scroll-row-height'), `${restoredScroll.rowHeight}px`);
+
+        // Clear back down through the landscape viewport before testing next restore target
+        h.setViewport(lw, lh, lClientH);
+        const reCleared = h.updateScrollingGridMetrics(24);
+        assert.equal(reCleared.mode, 'default');
+        assert.equal(reCleared.fit, null);
+        assert.equal(h.grid.dataset.scrollFit, undefined);
+        assert.equal(h.grid.style.getPropertyValue('--scroll-rows'), '');
+        assert.equal(h.grid.style.getPropertyValue('--scroll-row-height'), '');
+      }
+    }
+  });
+
   it('1920x1080 wide desktop: stretches all 6 rows of Home (24 tiles) with zero scrolling', () => {
     const h = loadScrollingHarness({ width: 1920, height: 1080, clientHeight: 836, activeTab: 'starters' });
     const home = h.updateScrollingGridMetrics(24);

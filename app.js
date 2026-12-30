@@ -561,8 +561,9 @@ function updateScrollingGridMetrics(itemCount) {
     || (typeof searchQuery !== 'undefined' && String(searchQuery).trim().length > 0);
   const isTopicsHub = !isSearching && activeTab === 'topics';
   const isScrolling = !isPaging;
+  const isCompactLandscape = h <= 520 && w > h;
 
-  if (!isScrolling || isTopicsHub || w <= 720) {
+  if (!isScrolling || isTopicsHub || w <= 720 || isCompactLandscape) {
     clearScrollingGridMetrics();
     return {
       mode: 'default',
