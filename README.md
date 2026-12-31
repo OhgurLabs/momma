@@ -3,7 +3,7 @@
 Offline-first, stroke-accessible Augmentative and Alternative Communication (AAC) app designed for landscape Android tablets/foldables and web browsers (installable PWA + sideloadable Android APK).
 
 ## About / Dedication
-IRIS — Intuitive Recovery Interface for Speech. Built in the Neuro ICU for Iris (originally Momma’s Voice). Free & source-available.
+IRIS — Intuitive Recovery Interface for Speech. Built in the Neuro ICU for Iris (originally Momma’s Voice). Source-available, currently free during beta.
 
 ## Core Goal
 Help Mom build natural sentences step-by-step using large, high-contrast starter words and contextual next-word predictions, then speak the sentence clearly out loud — with zero mid-word wrapping, zero cluttered tiny controls, and full offline reliability.
