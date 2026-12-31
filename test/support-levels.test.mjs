@@ -1659,8 +1659,8 @@ describe('Progressive-disclosure translation & inline-filter state transitions',
     assert.match(foldBlock, /body\.is-translating\s+\.top-bar\s+\.icon-btn\s+\.btn-label\s*\{\s*display:\s*none;\s*\}/);
 
     const narrowPhoneBlock = extractSection(stylesCss, '@media (max-width: 440px)', '/* ── Ergonomic Non-Squish Overrides');
-    assert.match(narrowPhoneBlock, /\.top-actions\s+\.icon-btn\s*\{[^}]*min-width:\s*34px;[^}]*min-height:\s*38px/);
-    assert.match(narrowPhoneBlock, /\.top-bar\s+#btn-fullscreen\s*\{[^}]*min-width:\s*34px;[^}]*min-height:\s*38px/);
+    assert.match(narrowPhoneBlock, /\.top-actions\s+\.icon-btn\s*\{[^}]*min-width:\s*44px;[^}]*min-height:\s*44px/);
+    assert.match(narrowPhoneBlock, /\.top-bar\s+#btn-fullscreen\s*\{[^}]*min-width:\s*44px;[^}]*min-height:\s*44px/);
     assert.doesNotMatch(narrowPhoneBlock, /\n  \.icon-btn\s*\{/);
   });
 });

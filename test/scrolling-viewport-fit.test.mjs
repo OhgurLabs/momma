@@ -477,8 +477,8 @@ describe('updateScrollingGridMetrics behavioral matrix across viewports', () => 
     );
     assert.match(landscapeSection, /html:fullscreen \.app-shell,\s*html:-webkit-full-screen \.app-shell/);
 
-    // Compact top-bar and single-row nav-strip with inline quick-edit/back buttons even <= 720px
-    assert.match(landscapeSection, /\.top-bar[\s\S]*?min-height:\s*(?:3[89]|4[0-2])px;/);
+    // Compact top-bar (>= 44px tap targets) and single-row nav-strip with inline quick-edit/back buttons even <= 720px
+    assert.match(landscapeSection, /\.top-bar[\s\S]*?min-height:\s*44px;/);
     assert.match(landscapeSection, /\.mode-badge\s*\{\s*display:\s*none;\s*\}/);
     assert.match(landscapeSection, /\.nav-strip\s*\{[^}]*flex-wrap:\s*nowrap;[^}]*min-height:\s*(?:3[89]|40)px;/);
     assert.match(
@@ -521,9 +521,9 @@ describe('updateScrollingGridMetrics behavioral matrix across viewports', () => 
     const foldSection = extractSection(stylesCss, '@media (max-width: 860px) and (min-width: 601px)', '@media (max-width: 600px)');
     assert.match(foldSection, /\.top-bar #btn-fullscreen\s*\{[^}]*min-width:\s*44px;[^}]*min-height:\s*52px;/);
     const narrowPhone = extractSection(stylesCss, '@media (max-width: 440px)', '/* ── Ergonomic Non-Squish Overrides');
-    assert.match(narrowPhone, /\.top-bar #btn-fullscreen\s*\{[^}]*min-width:\s*34px;[^}]*min-height:\s*38px;/);
+    assert.match(narrowPhone, /\.top-bar #btn-fullscreen\s*\{[^}]*min-width:\s*44px;[^}]*min-height:\s*44px;/);
     const landscapeSection = extractSection(stylesCss, '@media (max-height: 520px) and (orientation: landscape)', null);
-    assert.match(landscapeSection, /\.top-bar \.icon-btn,\s*\.top-bar #btn-fullscreen,/);
+    assert.match(landscapeSection, /\.top-bar \.icon-btn,\s*\.top-bar #btn-fullscreen,[\s\S]*?min-height:\s*44px;[\s\S]*?min-width:\s*44px;/);
   });
 
   it('handles inline filter, Word Preview, and Standard vs Full scrolling interactions cleanly', () => {

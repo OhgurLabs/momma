@@ -298,6 +298,10 @@ html, body {
   min-height: 52px;
 }
 
+body.is-translating .top-bar #btn-fullscreen .btn-label {
+  display: none;
+}
+
 html:fullscreen .app-shell,
 html:-webkit-full-screen .app-shell {
   height: 100%;
@@ -1890,6 +1894,12 @@ body.theme-night .topic-card-icon {
     min-width: 44px;
   }
 
+  .top-bar #btn-fullscreen .btn-label,
+  body[data-support-level="essential"] .top-actions #btn-fullscreen .btn-label,
+  body[data-support-level="standard"] .top-actions #btn-fullscreen .btn-label {
+    display: none;
+  }
+
   .top-actions {
     gap: 5px;
   }
@@ -2907,14 +2917,46 @@ body.theme-night .word-tile.is-selected {
     flex-shrink: 0;
   }
   .top-actions .icon-btn {
-    min-width: 34px;
-    min-height: 38px;
+    min-width: 44px;
+    min-height: 44px;
     padding: 0 4px;
   }
   .top-bar #btn-fullscreen {
-    min-width: 34px;
-    min-height: 38px;
+    min-width: 44px;
+    min-height: 44px;
     padding: 0 4px;
+  }
+  .top-bar #btn-fullscreen .btn-label,
+  body[data-support-level="essential"] .top-actions #btn-fullscreen .btn-label,
+  body[data-support-level="standard"] .top-actions #btn-fullscreen .btn-label {
+    display: none;
+  }
+}
+
+@media (max-width: 380px) {
+  .app-shell {
+    padding:
+      max(6px, env(safe-area-inset-top))
+      max(6px, env(safe-area-inset-right))
+      max(6px, env(safe-area-inset-bottom))
+      max(6px, env(safe-area-inset-left));
+  }
+  .top-bar {
+    gap: 3px;
+  }
+  .brand-group {
+    gap: 4px;
+  }
+  .iris-brand-icon {
+    width: 24px;
+    height: 24px;
+  }
+  .app-title {
+    font-size: 16px;
+    letter-spacing: 0.04em;
+  }
+  .top-actions {
+    gap: 2px;
   }
 }
 
@@ -3055,6 +3097,9 @@ body.has-word-preview .tile-grid:not(.is-topics-hub) {
   .top-bar #btn-fullscreen {
     min-width: 44px;
     min-height: 52px;
+  }
+  .top-bar #btn-fullscreen .btn-label {
+    display: none;
   }
   .top-bar .icon-btn .btn-label {
     font-size: 13px;
@@ -3392,11 +3437,11 @@ body[data-support-level="essential"] .word-tile.is-xlong .word-tile-label {
     bottom: 16px;
   }
 
-  /* Compact single-row header (38–42px) */
+  /* Compact single-row header (>= 44px tap targets) */
   .top-bar,
   body.is-translating .top-bar {
     flex-wrap: nowrap;
-    min-height: 38px;
+    min-height: 44px;
     gap: 6px;
   }
 
@@ -3441,12 +3486,18 @@ body[data-support-level="essential"] .word-tile.is-xlong .word-tile-label {
   .top-bar #btn-fullscreen,
   body.is-translating .top-actions .icon-btn {
     flex: 0 0 auto;
-    min-height: 36px;
-    min-width: 38px;
+    min-height: 44px;
+    min-width: 44px;
     padding: 0 8px;
     border-radius: 10px;
     font-size: 13px;
     gap: 4px;
+  }
+
+  .top-bar #btn-fullscreen .btn-label,
+  body[data-support-level="essential"] .top-actions #btn-fullscreen .btn-label,
+  body[data-support-level="standard"] .top-actions #btn-fullscreen .btn-label {
+    display: none;
   }
 
   .top-bar .icon-btn svg {
@@ -3789,7 +3840,7 @@ body[data-support-level="essential"] .word-tile.is-xlong .word-tile-label {
   /* Essential & Standard support-level high-specificity landscape overrides */
   body[data-support-level="essential"] .top-bar,
   body[data-support-level="standard"] .top-bar {
-    min-height: 38px;
+    min-height: 44px;
     gap: 6px;
   }
 
@@ -3800,8 +3851,8 @@ body[data-support-level="essential"] .word-tile.is-xlong .word-tile-label {
 
   body[data-support-level="essential"] .top-actions .icon-btn,
   body[data-support-level="standard"] .top-actions .icon-btn {
-    min-height: 36px;
-    min-width: 38px;
+    min-height: 44px;
+    min-width: 44px;
     padding: 0 9px;
     gap: 5px;
     font-size: 13px;

@@ -136,6 +136,30 @@ describe('styles.css Fullscreen toggle styling contract', () => {
     const shortBtn = extractSection(shortSection, '\n  .icon-btn {', '}');
     assert.match(shortBtn, /min-height:\s*44px/);
     assert.match(shortBtn, /min-width:\s*44px/);
+
+    const narrowPhoneSection = extractSection(stylesCss, '@media (max-width: 440px)', '@media (max-width: 380px)');
+    const narrowBtn = extractSection(narrowPhoneSection, '.top-actions .icon-btn {', '}');
+    const narrowFs = extractSection(narrowPhoneSection, '.top-bar #btn-fullscreen {', '}');
+    assert.match(narrowBtn, /min-width:\s*44px/);
+    assert.match(narrowBtn, /min-height:\s*44px/);
+    assert.match(narrowFs, /min-width:\s*44px/);
+    assert.match(narrowFs, /min-height:\s*44px/);
+
+    const foldSection = extractSection(stylesCss, '@media (max-width: 860px) and (min-width: 601px)', '@media (max-width: 600px)');
+    const foldFs = extractSection(foldSection, '.top-bar #btn-fullscreen {', '}');
+    assert.match(foldFs, /min-width:\s*44px/);
+    assert.match(foldFs, /min-height:\s*52px/);
+    assert.match(foldSection, /\.top-bar #btn-fullscreen \.btn-label\s*\{\s*display:\s*none;\s*\}/);
+
+    const landscapeSection = extractSection(stylesCss, '@media (max-height: 520px) and (orientation: landscape)', null);
+    const landscapeFs = extractSection(landscapeSection, '.top-bar .icon-btn,', '}');
+    assert.match(landscapeFs, /min-height:\s*44px/);
+    assert.match(landscapeFs, /min-width:\s*44px/);
+    const landscapeLevelBtn = extractSection(landscapeSection, 'body[data-support-level="essential"] .top-actions .icon-btn,', '}');
+    assert.match(landscapeLevelBtn, /min-height:\s*44px/);
+    assert.match(landscapeLevelBtn, /min-width:\s*44px/);
+    assert.match(landscapeSection, /\.top-bar #btn-fullscreen \.btn-label[\s\S]*?display:\s*none;/);
+    assert.match(stylesCss, /body\.is-translating \.top-bar #btn-fullscreen \.btn-label\s*\{\s*display:\s*none;\s*\}/);
   });
 
   it('fits .app-shell cleanly in fullscreen and wraps .toast on narrow viewports', () => {
