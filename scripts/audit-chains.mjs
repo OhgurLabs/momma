@@ -2286,6 +2286,11 @@ function generateVisualReportHtml(report) {
 
 const IPHONE_FULLSCREEN_TIP = getUiStrings('en').fullscreenIosFallback;
 const IPHONE_USER_AGENT = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 Version/17.5 Mobile/15E148 Safari/604.1';
+const INSTALL_TIP_DEVICES = [
+  { device: 'iPhone', shot: 'ios', userAgent: IPHONE_USER_AGENT, tip: IPHONE_FULLSCREEN_TIP },
+  { device: 'iPad', shot: 'ipad', userAgent: 'Mozilla/5.0 (iPad; CPU OS 17_5 like Mac OS X) AppleWebKit/605.1.15 Version/17.5 Mobile/15E148 Safari/604.1', tip: IPHONE_FULLSCREEN_TIP },
+  { device: 'Android', shot: 'android', userAgent: 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0 Mobile Safari/537.36', tip: getUiStrings('en').fullscreenAndroidFallback },
+];
 
 function layoutIssues(dom, label) {
   const issues = [];
@@ -5001,43 +5006,45 @@ export async function runV12FeatureAudit({ cdp, viewports = VISUAL_VIEWPORTS, sc
       }
       push({ id: `fullscreen:${theme.id}:${vp.name}`, theme: theme.id, viewport: vp.name, kind: 'fullscreen', passed: fsErrors.length === 0, errors: fsErrors });
 
-      await cdp.send('Emulation.setUserAgentOverride', { userAgent: IPHONE_USER_AGENT });
-      await reloadReady(cdp, vp);
-      await setAuditTheme(cdp, theme.id);
-      const iphoneErrors = [];
-      const uaNow = await evalJson(cdp, `navigator.userAgent`);
-      if (!/iPhone/i.test(String(uaNow || ''))) iphoneErrors.push(`UA override did not apply: ${uaNow}`);
-      await evalJson(cdp, `(() => {
-        const root = document.documentElement;
-        root.requestFullscreen = undefined;
-        root.webkitRequestFullscreen = undefined;
-        document.dispatchEvent(new Event('fullscreenchange'));
-        return true;
-      })()`);
-      await settleLayout(cdp);
-      const tipDom = await inspectCurrentDomState(cdp);
-      iphoneErrors.push(...layoutIssues(tipDom, 'iphone-fullscreen'));
-      if (tipDom.fullscreenHidden) iphoneErrors.push('iPhone fullscreen button was hidden');
-      if (tipDom.fullscreenTitle !== IPHONE_FULLSCREEN_TIP) {
-        iphoneErrors.push(`iPhone title "${tipDom.fullscreenTitle}" !== "${IPHONE_FULLSCREEN_TIP}"`);
+      for (const { device, shot, userAgent, tip } of INSTALL_TIP_DEVICES) {
+        await cdp.send('Emulation.setUserAgentOverride', { userAgent });
+        await reloadReady(cdp, vp);
+        await setAuditTheme(cdp, theme.id);
+        const tipErrors = [];
+        const uaNow = await evalJson(cdp, `navigator.userAgent`);
+        if (uaNow !== userAgent) tipErrors.push(`UA override did not apply: ${uaNow}`);
+        await evalJson(cdp, `(() => {
+          const root = document.documentElement;
+          root.requestFullscreen = undefined;
+          root.webkitRequestFullscreen = undefined;
+          document.dispatchEvent(new Event('fullscreenchange'));
+          return true;
+        })()`);
+        await settleLayout(cdp);
+        const tipDom = await inspectCurrentDomState(cdp);
+        tipErrors.push(...layoutIssues(tipDom, `${shot}-fullscreen`));
+        if (tipDom.fullscreenHidden) tipErrors.push(`${device} fullscreen button was hidden`);
+        if (tipDom.fullscreenTitle !== tip) {
+          tipErrors.push(`${device} title "${tipDom.fullscreenTitle}" !== "${tip}"`);
+        }
+        if (tipDom.fullscreenAriaLabel !== tip || tipDom.fullscreenLabel !== tip) {
+          tipErrors.push(`${device} aria-label/label "${tipDom.fullscreenAriaLabel}" / "${tipDom.fullscreenLabel}" !== "${tip}"`);
+        }
+        if (tipDom.fullscreenMode !== 'tip' || !tipDom.fullscreenIsTip || tipDom.fullscreenPressed || tipDom.fullscreenActive) {
+          tipErrors.push(`${device} button lacks tip semantics: mode=${tipDom.fullscreenMode} isTip=${tipDom.fullscreenIsTip} pressed="${tipDom.fullscreenPressed}" active=${tipDom.fullscreenActive}`);
+        }
+        await hideToast(cdp);
+        await evalJson(cdp, `document.getElementById('btn-fullscreen').click()`, { userGesture: true });
+        await evalJson(cdp, `new Promise(r => setTimeout(r, 40))`);
+        const tipped = await inspectCurrentDomState(cdp);
+        if (tipped.toastHidden || tipped.toastText !== tip) {
+          tipErrors.push(`${device} tip toast "${tipped.toastText}" hidden=${tipped.toastHidden}`);
+        }
+        tipErrors.push(...layoutIssues(tipped, `${shot}-toast`));
+        await hideToast(cdp);
+        await captureScreenshot(cdp, path.join(SCREENSHOTS_DIR, `v12__${theme.id}__${vp.name}__fullscreen-${shot}.png`));
+        push({ id: `fullscreen-${shot}:${theme.id}:${vp.name}`, theme: theme.id, viewport: vp.name, kind: 'fullscreen', passed: tipErrors.length === 0, errors: tipErrors });
       }
-      if (tipDom.fullscreenAriaLabel !== IPHONE_FULLSCREEN_TIP || tipDom.fullscreenLabel !== IPHONE_FULLSCREEN_TIP) {
-        iphoneErrors.push(`iPhone aria-label/label "${tipDom.fullscreenAriaLabel}" / "${tipDom.fullscreenLabel}" !== "${IPHONE_FULLSCREEN_TIP}"`);
-      }
-      if (tipDom.fullscreenMode !== 'tip' || !tipDom.fullscreenIsTip || tipDom.fullscreenPressed || tipDom.fullscreenActive) {
-        iphoneErrors.push(`iPhone button lacks tip semantics: mode=${tipDom.fullscreenMode} isTip=${tipDom.fullscreenIsTip} pressed="${tipDom.fullscreenPressed}" active=${tipDom.fullscreenActive}`);
-      }
-      await hideToast(cdp);
-      await evalJson(cdp, `document.getElementById('btn-fullscreen').click()`, { userGesture: true });
-      await evalJson(cdp, `new Promise(r => setTimeout(r, 40))`);
-      const tipped = await inspectCurrentDomState(cdp);
-      if (tipped.toastHidden || tipped.toastText !== IPHONE_FULLSCREEN_TIP) {
-        iphoneErrors.push(`iPhone tip toast "${tipped.toastText}" hidden=${tipped.toastHidden}`);
-      }
-      iphoneErrors.push(...layoutIssues(tipped, 'iphone-toast'));
-      await hideToast(cdp);
-      await captureScreenshot(cdp, path.join(SCREENSHOTS_DIR, `v12__${theme.id}__${vp.name}__fullscreen-ios.png`));
-      push({ id: `fullscreen-ios:${theme.id}:${vp.name}`, theme: theme.id, viewport: vp.name, kind: 'fullscreen', passed: iphoneErrors.length === 0, errors: iphoneErrors });
       await cdp.send('Emulation.setUserAgentOverride', { userAgent: desktopUserAgent });
       await reloadReady(cdp, vp);
       await setAuditTheme(cdp, theme.id);

@@ -688,7 +688,7 @@ describe('v1.2 topic hub, pin labels, and fullscreen chrome', () => {
     assert.match(indexHtml, /id="pinned-topics-count"/);
 
     for (const key of [
-      'fullscreenEnter', 'fullscreenExit', 'fullscreenIosFallback',
+      'fullscreenEnter', 'fullscreenExit', 'fullscreenIosFallback', 'fullscreenAndroidFallback',
       'pinToTabbar', 'pinnedToTabbar', 'pinnedCount', 'topicsHubHint',
     ]) {
       assert.match(appJs, new RegExp(`ui\\.${key}\\b`), `app.js must render ui.${key}`);
@@ -1191,17 +1191,18 @@ describe('v1.2 topic hub, pin labels, and fullscreen chrome', () => {
     assert.equal(btnEl.getAttribute('aria-pressed'), 'false');
     assert.equal(labelEl.textContent, getUiStrings('en').fullscreenEnter);
 
-    // Mixed API availability (request only, missing matching exit) hides button on non-iPhone
+    // Mixed API availability (request only, missing matching exit) offers the Android tip instead of a dead toggle
     doc.fullscreenEnabled = true;
     doc.webkitFullscreenEnabled = false;
     doc.documentElement = { async requestFullscreen() {} };
     const savedExit = doc.exitFullscreen;
     delete doc.exitFullscreen;
     sandbox.updateFullscreenUI();
-    assert.equal(btnEl.hidden, true);
+    assert.equal(btnEl.getAttribute('data-mode'), 'tip');
+    assert.equal(labelEl.textContent, getUiStrings('en').fullscreenAndroidFallback);
     doc.exitFullscreen = savedExit;
 
-    // Denied standard request on non-iPhone returns error and keeps UI synchronized
+    // Denied standard request on a capable non-iPhone returns error and keeps UI synchronized
     reqBehavior = 'reject';
     doc.documentElement = {
       async requestFullscreen() { throw new Error('Denied by browser'); },
@@ -1297,7 +1298,7 @@ describe('v1.2 topic hub, pin labels, and fullscreen chrome', () => {
 });
 
 describe('sw.js cache version', () => {
-  it('bumps CACHE_NAME to momma-voice-v31', () => {
-    assert.match(swJs, /const CACHE_NAME = 'momma-voice-v31';/);
+  it('bumps CACHE_NAME to momma-voice-v32', () => {
+    assert.match(swJs, /const CACHE_NAME = 'momma-voice-v32';/);
   });
 });

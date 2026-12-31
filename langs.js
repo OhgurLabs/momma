@@ -56,6 +56,7 @@ export const LANGUAGE_PACKS = {
       fullscreenEnter: 'Entrar en pantalla completa',
       fullscreenExit: 'Salir de pantalla completa',
       fullscreenIosFallback: 'Toca Compartir → Añadir a pantalla de inicio',
+      fullscreenAndroidFallback: 'Abre el menú del navegador → Añadir a pantalla de inicio',
     },
     starters: [
       // Page 1 (12 tiles)
@@ -388,6 +389,7 @@ export const LANGUAGE_PACKS = {
       fullscreenEnter: '进入全屏',
       fullscreenExit: '退出全屏',
       fullscreenIosFallback: '点击分享 → 添加到主屏幕',
+      fullscreenAndroidFallback: '打开浏览器菜单 → 添加到主屏幕',
     },
     starters: [
       // Page 1 (12 tiles)
@@ -703,6 +705,7 @@ export const LANGUAGE_PACKS = {
       fullscreenEnter: 'पूर्ण स्क्रीन चालू करें',
       fullscreenExit: 'पूर्ण स्क्रीन बंद करें',
       fullscreenIosFallback: 'शेयर → होम स्क्रीन पर जोड़ें टैप करें',
+      fullscreenAndroidFallback: 'ब्राउज़र मेनू → होम स्क्रीन पर जोड़ें टैप करें',
     },
     starters: [
       // Page 1 (12 tiles)
@@ -1012,6 +1015,7 @@ export const LANGUAGE_PACKS = {
       fullscreenEnter: 'دخول ملء الشاشة',
       fullscreenExit: 'إنهاء ملء الشاشة',
       fullscreenIosFallback: 'اضغط على مشاركة ← إضافة إلى الشاشة الرئيسية',
+      fullscreenAndroidFallback: 'افتح قائمة المتصفح ← إضافة إلى الشاشة الرئيسية',
     },
     starters: [
       // Page 1 (12 tiles)
@@ -1323,6 +1327,7 @@ export const LANGUAGE_PACKS = {
       fullscreenEnter: 'Passer en plein écran',
       fullscreenExit: 'Quitter le plein écran',
       fullscreenIosFallback: 'Touchez Partager → Sur l\'écran d\'accueil',
+      fullscreenAndroidFallback: 'Menu du navigateur → Ajouter à l\'écran d\'accueil',
     },
     starters: [
       // Page 1 (12 tiles)
@@ -1632,6 +1637,7 @@ export const LANGUAGE_PACKS = {
       fullscreenEnter: 'Entrar em tela cheia',
       fullscreenExit: 'Sair da tela cheia',
       fullscreenIosFallback: 'Toque em Compartilhar → Adicionar à Tela de Início',
+      fullscreenAndroidFallback: 'Abra o menu do navegador → Adicionar à tela inicial',
     },
     starters: [
       // Page 1 (12 tiles)
@@ -1964,6 +1970,7 @@ export const LANGUAGE_PACKS = {
       fullscreenEnter: 'Vollbild aktivieren',
       fullscreenExit: 'Vollbild beenden',
       fullscreenIosFallback: 'Teilen → Zum Startbildschirm hinzufügen',
+      fullscreenAndroidFallback: 'Browsermenü → Zum Startbildschirm hinzufügen',
     },
     starters: [
       // Page 1 (12 tiles)
@@ -2277,6 +2284,7 @@ export const LANGUAGE_PACKS = {
       fullscreenEnter: '全画面にする',
       fullscreenExit: '全画面を終了',
       fullscreenIosFallback: '共有 → ホーム画面に追加をタップ',
+      fullscreenAndroidFallback: 'ブラウザのメニュー → ホーム画面に追加をタップ',
     },
     starters: [
       // Page 1 (12 tiles)
@@ -2585,6 +2593,7 @@ export const LANGUAGE_PACKS = {
       fullscreenEnter: '전체 화면 시작',
       fullscreenExit: '전체 화면 종료',
       fullscreenIosFallback: '공유 → 홈 화면에 추가를 누르세요',
+      fullscreenAndroidFallback: '브라우저 메뉴 → 홈 화면에 추가를 누르세요',
     },
     starters: [
       // Page 1 (12 tiles)
@@ -2894,6 +2903,7 @@ export const LANGUAGE_PACKS = {
       fullscreenEnter: 'Nkag puv qhov saib',
       fullscreenExit: 'Tawm puv qhov saib',
       fullscreenIosFallback: 'Nias Qhia → Ntxiv rau nplooj pib',
+      fullscreenAndroidFallback: 'Nias ntawv qhia → Ntxiv rau nplooj pib',
     },
     starters: [
       // Page 1 (12 tiles)
@@ -3274,6 +3284,7 @@ export const LANGUAGE_PACKS = {
       fullscreenEnter: 'Մտնել լիաէկրան',
       fullscreenExit: 'Դուրս գալ լիաէկրանից',
       fullscreenIosFallback: 'Սեղմեք Կիսվել → Ավելացնել հիմնական էկրանին',
+      fullscreenAndroidFallback: 'Բացեք դիտարկիչի ընտրացանկը → Ավելացնել հիմնական էկրանին',
     },
     starters: [
       // Page 1 (12 tiles)

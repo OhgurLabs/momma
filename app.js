@@ -737,6 +737,23 @@ function isAndroidDevice(nav = (typeof navigator !== 'undefined' ? navigator : n
   return /Android/i.test(String(nav.userAgent || ''));
 }
 
+function isIPadDevice(nav = (typeof navigator !== 'undefined' ? navigator : null)) {
+  if (!nav) return false;
+  const ua = String(nav.userAgent || '');
+  // iPadOS 13+ defaults to a desktop Macintosh UA; only the touch points give it away.
+  return /iPad/i.test(ua) || (/Macintosh/i.test(ua) && Number(nav.maxTouchPoints) > 1);
+}
+
+// Localized install guidance for mobile browsers without usable fullscreen; '' elsewhere.
+function getInstallTip(nav = (typeof navigator !== 'undefined' ? navigator : null), win = (typeof window !== 'undefined' ? window : null)) {
+  // The native wrapper is already installed.
+  if (win && win.MommaNativeTTS) return '';
+  const ui = getUiStrings(typeof prefs !== 'undefined' ? prefs.lang : 'en');
+  if (isIPhoneDevice(nav) || isIPadDevice(nav)) return ui.fullscreenIosFallback;
+  if (isAndroidDevice(nav)) return ui.fullscreenAndroidFallback;
+  return '';
+}
+
 function getFullscreenElement(doc = (typeof document !== 'undefined' ? document : null)) {
   if (!doc) return null;
   return doc.fullscreenElement || doc.webkitFullscreenElement || null;
@@ -773,15 +790,9 @@ function getFullscreenCapability({ doc, win, nav } = {}) {
     return { mode: 'api', visible: true, supported: true, isFullscreen, tip: '' };
   }
 
-  if (isIPhoneDevice(n)) {
-    const ui = getUiStrings(typeof prefs !== 'undefined' ? prefs.lang : 'en');
-    return {
-      mode: 'tip',
-      visible: true,
-      supported: false,
-      isFullscreen: false,
-      tip: ui.fullscreenIosFallback,
-    };
+  const tip = getInstallTip(n, w);
+  if (tip) {
+    return { mode: 'tip', visible: true, supported: false, isFullscreen: false, tip };
   }
 
   return { mode: 'hidden', visible: false, supported: false, isFullscreen: false, tip: '' };

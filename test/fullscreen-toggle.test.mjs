@@ -333,7 +333,7 @@ describe('Fullscreen capability & visibility decision (behavioral)', () => {
       win: makeWin({ standalone: false }),
       nav: { userAgent: 'Mozilla/5.0 (Linux; Android 14) Chrome/120.0' },
     });
-    assert.deepEqual(stdReqOnlyWithWebkitExit, { mode: 'hidden', visible: false, supported: false, isFullscreen: false, tip: '' });
+    assert.deepEqual(stdReqOnlyWithWebkitExit, { mode: 'tip', visible: true, supported: false, isFullscreen: false, tip: EN_UI.fullscreenAndroidFallback });
 
     const webkitReqOnlyWithStdExit = h.getFullscreenCapability({
       doc: {
@@ -346,7 +346,7 @@ describe('Fullscreen capability & visibility decision (behavioral)', () => {
       win: makeWin({ standalone: false }),
       nav: { userAgent: 'Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) Safari/605.1' },
     });
-    assert.deepEqual(webkitReqOnlyWithStdExit, { mode: 'hidden', visible: false, supported: false, isFullscreen: false, tip: '' });
+    assert.deepEqual(webkitReqOnlyWithStdExit, { mode: 'tip', visible: true, supported: false, isFullscreen: false, tip: EN_UI.fullscreenIosFallback });
 
     const stdReqOnlyOnIPhone = h.getFullscreenCapability({
       doc: {
@@ -405,12 +405,31 @@ describe('Fullscreen capability & visibility decision (behavioral)', () => {
     const androidNav = { userAgent: 'Mozilla/5.0 (Linux; Android 14) Chrome/124.0' };
     const iphoneNav = { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) Safari/604.1' };
 
-    for (const nav of [ipadNav, androidNav]) {
+    const desktopModeIpadNav = { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Version/17.0 Safari/605.1.15', maxTouchPoints: 5 };
+
+    for (const [nav, tip] of [
+      [ipadNav, EN_UI.fullscreenIosFallback],
+      [desktopModeIpadNav, EN_UI.fullscreenIosFallback],
+      [androidNav, EN_UI.fullscreenAndroidFallback],
+    ]) {
       const cap = h.getFullscreenCapability({ doc: disabledDoc, win, nav });
-      assert.deepEqual(cap, { mode: 'hidden', visible: false, supported: false, isFullscreen: false, tip: '' });
+      assert.deepEqual(cap, { mode: 'tip', visible: true, supported: false, isFullscreen: false, tip });
       const res = await h.toggleFullscreen({ doc: disabledDoc, win, nav });
-      assert.equal(res, 'hidden');
+      assert.equal(res, 'tip');
+      assert.equal(h.getTipCalls().at(-1).msg, tip);
+
+      const standalone = h.getFullscreenCapability({ doc: disabledDoc, win: makeWin({ standalone: true }), nav });
+      assert.equal(standalone.mode, 'hidden', 'standalone must suppress install guidance');
+      const nativeShell = h.getFullscreenCapability({ doc: disabledDoc, win: { ...makeWin(), MommaNativeTTS: {} }, nav });
+      assert.equal(nativeShell.mode, 'hidden', 'native wrapper is already installed');
     }
+
+    const desktopMac = h.getFullscreenCapability({
+      doc: disabledDoc,
+      win,
+      nav: { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Version/17.0 Safari/605.1.15', maxTouchPoints: 0 },
+    });
+    assert.equal(desktopMac.mode, 'hidden');
 
     const iphoneCap = h.getFullscreenCapability({ doc: disabledDoc, win, nav: iphoneNav });
     assert.equal(iphoneCap.mode, 'tip');
@@ -947,6 +966,9 @@ describe('toggleFullscreen and updateFullscreenUI (behavioral)', () => {
         `${code}: tip must not use misleading fullscreen wording`
       );
 
+      assert.match(ui.fullscreenAndroidFallback, /[→←]/, `${code}: Android tip must include directional arrow`);
+      assert.notEqual(ui.fullscreenAndroidFallback, ui.fullscreenIosFallback, `${code}: Android tip must not tell users to tap Share`);
+
       const doc = {
         fullscreenEnabled: true,
         fullscreenElement: null,
@@ -1091,7 +1113,8 @@ describe('toggleFullscreen and updateFullscreenUI (behavioral)', () => {
 
   it('never calls mismatched exit APIs and keeps UI synchronized with actual fullscreen element on rejection and external exit', async () => {
     const win = makeWin({ standalone: false });
-    const nav = { userAgent: 'Mozilla/5.0 (Linux; Android 14) Chrome/124.0' };
+    // Desktop UA: this case is about exit APIs, not mobile install guidance.
+    const nav = { userAgent: 'Mozilla/5.0 (X11; Linux x86_64) Chrome/124.0' };
 
     // Mismatched exit: standard element active, only webkitExitFullscreen exists (not aliased)
     let mismatchedCalled = false;

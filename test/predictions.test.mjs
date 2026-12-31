@@ -3719,6 +3719,7 @@ describe('Expanded 24-Tile Replies Board & 12-Language Parity', () => {
       'fullscreenEnter',
       'fullscreenExit',
       'fullscreenIosFallback',
+      'fullscreenAndroidFallback',
     ];
     const nativeScript = {
       zh: /\p{Script=Han}/u,

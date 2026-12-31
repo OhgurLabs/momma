@@ -6270,6 +6270,7 @@ export const EN_UI = {
   fullscreenEnter: 'Enter full screen',
   fullscreenExit: 'Exit full screen',
   fullscreenIosFallback: 'Tap Share → Add to Home Screen',
+  fullscreenAndroidFallback: 'Open browser menu → Add to Home screen',
 };
 
 export function getUiStrings(langCode = 'en') {
