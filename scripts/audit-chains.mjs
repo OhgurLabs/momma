@@ -1906,6 +1906,9 @@ async function inspectCurrentDomState(cdp) {
       fullscreenHidden: Boolean(fsBtn?.hidden),
       fullscreenPressed: fsBtn?.getAttribute('aria-pressed') || '',
       fullscreenActive: Boolean(fsBtn?.classList.contains('is-active')),
+      fullscreenMode: fsBtn?.getAttribute('data-mode') || '',
+      fullscreenIsTip: Boolean(fsBtn?.classList.contains('is-tip')),
+      fullscreenAriaLabel: fsBtn?.getAttribute('aria-label') || '',
       fullscreenTitle: fsBtn?.title || '',
       fullscreenLabel: (document.getElementById('lbl-fullscreen')?.textContent || '').trim(),
       toastHidden: Boolean(!toast || toast.hidden),
@@ -2281,7 +2284,7 @@ function generateVisualReportHtml(report) {
 `;
 }
 
-const IPHONE_FULLSCREEN_TIP = 'For Fullscreen on iPhone: tap Share → Add to Home Screen';
+const IPHONE_FULLSCREEN_TIP = getUiStrings('en').fullscreenIosFallback;
 const IPHONE_USER_AGENT = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 Version/17.5 Mobile/15E148 Safari/604.1';
 
 function layoutIssues(dom, label) {
@@ -3276,7 +3279,7 @@ export async function runSafeAreaAudit({
       if (ic.id !== 'zero') {
         await evalJson(cdp, `(() => {
           const t = document.getElementById('toast');
-          if (t) { t.textContent = 'To view full screen: tap Share → Add to Home Screen'; t.hidden = false; }
+          if (t) { t.textContent = ${JSON.stringify(IPHONE_FULLSCREEN_TIP)}; t.hidden = false; }
           return true;
         })()`);
         await settleLayout(cdp);
@@ -5017,6 +5020,12 @@ export async function runV12FeatureAudit({ cdp, viewports = VISUAL_VIEWPORTS, sc
       if (tipDom.fullscreenHidden) iphoneErrors.push('iPhone fullscreen button was hidden');
       if (tipDom.fullscreenTitle !== IPHONE_FULLSCREEN_TIP) {
         iphoneErrors.push(`iPhone title "${tipDom.fullscreenTitle}" !== "${IPHONE_FULLSCREEN_TIP}"`);
+      }
+      if (tipDom.fullscreenAriaLabel !== IPHONE_FULLSCREEN_TIP || tipDom.fullscreenLabel !== IPHONE_FULLSCREEN_TIP) {
+        iphoneErrors.push(`iPhone aria-label/label "${tipDom.fullscreenAriaLabel}" / "${tipDom.fullscreenLabel}" !== "${IPHONE_FULLSCREEN_TIP}"`);
+      }
+      if (tipDom.fullscreenMode !== 'tip' || !tipDom.fullscreenIsTip || tipDom.fullscreenPressed || tipDom.fullscreenActive) {
+        iphoneErrors.push(`iPhone button lacks tip semantics: mode=${tipDom.fullscreenMode} isTip=${tipDom.fullscreenIsTip} pressed="${tipDom.fullscreenPressed}" active=${tipDom.fullscreenActive}`);
       }
       await hideToast(cdp);
       await evalJson(cdp, `document.getElementById('btn-fullscreen').click()`, { userGesture: true });
