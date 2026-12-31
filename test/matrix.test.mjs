@@ -349,6 +349,11 @@ describe('Offline Packaging & 0ms Execution Guarantee', () => {
 
     const buildScript = fs.readFileSync(path.join(ROOT, 'scripts', 'build-offline.mjs'), 'utf8');
     assert.match(buildScript, /matrix\.js/);
+    assert.match(
+      buildScript,
+      /for\s*\(\s*const\s+name\s+of\s+\[[\s\S]*?'LICENSE'[\s\S]*?'ADDITIONAL-PERMISSIONS\.md'[\s\S]*?'NOTICE'[\s\S]*?\]\)\s*\{[\s\S]*?copyFileSync\(\s*path\.join\(\s*root\s*,\s*name\s*\)\s*,\s*path\.join\(\s*root\s*,\s*'dist'\s*,\s*name\s*\)\s*\)/,
+      'build-offline.mjs must copy LICENSE, ADDITIONAL-PERMISSIONS.md, and NOTICE into dist/'
+    );
   });
 
   it('copies matrix.js in GitHub Pages copy_app() so deploy does not 404 the module', () => {
@@ -360,6 +365,12 @@ describe('Offline Packaging & 0ms Execution Guarantee', () => {
       /\bmatrix\.js\b/,
       'copy_app() must copy matrix.js (predictions.js imports it; sw.js precaches it)'
     );
+    for (const name of ['LICENSE', 'ADDITIONAL-PERMISSIONS.md', 'NOTICE']) {
+      assert.ok(
+        copyApp[0].includes(name),
+        `copy_app() must copy ${name} alongside the app`
+      );
+    }
   });
 
   it('executes offline in sub-millisecond average time (0ms class) with no network/DOM calls', () => {
