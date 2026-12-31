@@ -3,6 +3,7 @@
 // Full run (default --visual): node scripts/audit-chains.mjs
 // Fast deterministic run:      node scripts/audit-chains.mjs --no-browser
 // Inline letter-filter chain:  node scripts/audit-chains.mjs --inline-filter-only
+// Scroll-fit (type-a-letter):  node scripts/audit-chains.mjs --scroll-fit-only
 // Reusable exports are imported directly by test/predictions.test.mjs.
 
 import { spawn } from 'node:child_process';
@@ -2448,12 +2449,23 @@ async function inspectScrollFitMetrics(cdp) {
     const padTop = parseFloat(cs.paddingTop) || 0;
     const padBottom = parseFloat(cs.paddingBottom) || 0;
     const contentBoxBottom = gridRect.top + grid.clientTop + grid.clientHeight - padBottom;
-    const tiles = [...grid.querySelectorAll('.word-tile')];
+    const wordTiles = [...grid.querySelectorAll('.word-tile')];
+    const letterBtns = [...grid.querySelectorAll('.grid-letter-btn')];
+    // Type-a-letter replaces word tiles with 26 A–Z keys. Measure those, not an empty word-tile list.
+    const letterAlphabet = grid.classList.contains('is-letter-alphabet')
+      || (letterBtns.length > 0 && wordTiles.length === 0);
+    const tiles = letterAlphabet ? letterBtns : wordTiles;
     const heights = tiles.map(t => t.offsetHeight);
+    const widths = tiles.map(t => t.offsetWidth);
     const minTileHeight = heights.length ? Math.min(...heights) : 0;
     const maxTileHeight = heights.length ? Math.max(...heights) : 0;
+    const minTileWidth = widths.length ? Math.min(...widths) : 0;
+    const maxTileWidth = widths.length ? Math.max(...widths) : 0;
     const lastTileBottom = tiles.length ? Math.max(...tiles.map(t => t.getBoundingClientRect().bottom)) : 0;
     const bottomGap = tiles.length ? Number((contentBoxBottom - lastTileBottom).toFixed(2)) : 0;
+    const letterRowCount = letterBtns.length
+      ? new Set(letterBtns.map(btn => Math.round(btn.getBoundingClientRect().top))).size
+      : 0;
     const scrollBefore = grid.scrollTop;
     const maxScroll = Math.max(0, grid.scrollHeight - grid.clientHeight);
     let scrolledTo = scrollBefore;
@@ -2480,8 +2492,14 @@ async function inspectScrollFitMetrics(cdp) {
       padTop,
       padBottom,
       tileCount: tiles.length,
+      wordTileCount: wordTiles.length,
+      letterAlphabet,
+      letterCount: letterBtns.length,
+      letterRowCount,
       minTileHeight,
       maxTileHeight,
+      minTileWidth,
+      maxTileWidth,
       bottomGap,
       maxScroll,
       scrolledTo,
@@ -2611,6 +2629,52 @@ function checkFitOrScroll(metrics, label, { requireStretch = false, requireScrol
   return errors;
 }
 
+// Type-a-letter scroll fit: 26 wrapping ~112×108 keys, not a 72-tile word page
+// and not the 110px word-tile floor. Phones must scroll the letter grid vertically.
+export function scrollFitLetterErrors(metrics, label, { requireVerticalScroll = false, expectNoScrollFit = false } = {}) {
+  const errors = [];
+  if (!metrics) return [`${label}: Missing #tile-grid`];
+  if (metrics.docScrollWidth > metrics.innerWidth + 1) {
+    errors.push(`${label} overflow: scrollWidth=${metrics.docScrollWidth} > innerWidth=${metrics.innerWidth}`);
+  }
+  if (!metrics.letterAlphabet) {
+    errors.push(`${label}: expected A–Z .grid-letter-btn keys in #tile-grid, got ${metrics.tileCount} measured tiles (${metrics.wordTileCount ?? 0} .word-tile)`);
+  }
+  const count = Number(metrics.letterCount ?? metrics.tileCount ?? 0);
+  if (count !== 26) {
+    errors.push(`${label}: expected 26 .grid-letter-btn keys, got ${count}`);
+  }
+  if ((metrics.wordTileCount || 0) !== 0) {
+    errors.push(`${label}: #tile-grid still has ${metrics.wordTileCount} .word-tile elements`);
+  }
+  const minW = INLINE_FILTER_LETTER_WIDTH_PX - 1.5;
+  const maxW = INLINE_FILTER_LETTER_WIDTH_PX + 2;
+  const minH = INLINE_FILTER_LETTER_HEIGHT_PX - 1.5;
+  const maxH = INLINE_FILTER_LETTER_HEIGHT_PX + 2;
+  const widthLo = metrics.minTileWidth || 0;
+  const widthHi = metrics.maxTileWidth || 0;
+  const heightLo = metrics.minTileHeight || 0;
+  const heightHi = metrics.maxTileHeight || 0;
+  if (widthLo < minW || widthHi > maxW || heightLo < minH || heightHi > maxH) {
+    errors.push(`${label}: letter buttons not ~${INLINE_FILTER_LETTER_WIDTH_PX}×${INLINE_FILTER_LETTER_HEIGHT_PX} (w=${widthLo}-${widthHi}, h=${heightLo}-${heightHi})`);
+  }
+  if ((metrics.letterRowCount || 0) < 2) {
+    errors.push(`${label}: letter buttons did not wrap (rows=${metrics.letterRowCount})`);
+  }
+  if (expectNoScrollFit && metrics.dataScrollFit !== null) {
+    errors.push(`${label}: expected no data-scroll-fit, got ${JSON.stringify(metrics.dataScrollFit)}`);
+  }
+  if (requireVerticalScroll) {
+    if (!(metrics.gridScrollHeight > metrics.gridClientHeight)) {
+      errors.push(`${label}: expected letter grid to scroll vertically (scrollHeight=${metrics.gridScrollHeight}, clientHeight=${metrics.gridClientHeight})`);
+    }
+    if (!(metrics.scrolledTo > 0)) {
+      errors.push(`${label}: setting scrollTop did not scroll the letter grid (maxScroll=${metrics.maxScroll}, scrolledTo=${metrics.scrolledTo})`);
+    }
+  }
+  return errors;
+}
+
 export async function runScrollFitAudit({ cdp, viewports = SCROLL_FIT_VIEWPORTS, captureScreenshots = true } = {}) {
   const checks = [];
   const push = (entry) => checks.push(entry);
@@ -2693,12 +2757,16 @@ export async function runScrollFitAudit({ cdp, viewports = SCROLL_FIT_VIEWPORTS,
           push({ id: `scroll_fit:${boardId}:${theme.id}:${vp.name}`, theme: theme.id, viewport: vp.name, kind: 'scroll_fit', passed: boardErrors.length === 0, errors: boardErrors, metrics: boardMetrics });
         }
 
-        // Type-a-letter shows A–Z in the grid, not a 72-tile word page.
+        // Type-a-letter shows 26 ~112×108 A–Z keys in the grid, not a 72-tile word page.
         await clickTabById(cdp, 'starters');
         await setSearchQueryViaUi(cdp, 'a');
         await settleLayout(cdp);
-        const searchMetrics = await inspectInlineFilterDom(cdp);
-        const searchErrors = letterAlphabetErrors(searchMetrics, 'Search("a")');
+        const searchMetrics = await inspectScrollFitMetrics(cdp);
+        const searchDom = await inspectInlineFilterDom(cdp);
+        const searchErrors = [
+          ...scrollFitLetterErrors(searchMetrics, 'Search("a")'),
+          ...letterAlphabetErrors(searchDom, 'Search("a")'),
+        ];
         if (captureScreenshots) {
           await captureScreenshot(cdp, path.join(SCREENSHOTS_DIR, `scroll_fit__${theme.id}__${vp.name}__search.png`));
         }
@@ -2732,10 +2800,10 @@ export async function runScrollFitAudit({ cdp, viewports = SCROLL_FIT_VIEWPORTS,
         await settleLayout(cdp);
         const phoneSearch = await inspectScrollFitMetrics(cdp);
         const phoneSearchLetters = await inspectInlineFilterDom(cdp);
-        const phoneSearchErrors = letterAlphabetErrors(phoneSearchLetters, 'Phone Search("a")', { requireVerticalScroll: true });
-        if (phoneSearch && phoneSearch.dataScrollFit !== null) {
-          phoneSearchErrors.push(`Phone Search expected no data-scroll-fit, got ${JSON.stringify(phoneSearch.dataScrollFit)}`);
-        }
+        const phoneSearchErrors = [
+          ...scrollFitLetterErrors(phoneSearch, 'Phone Search("a")', { requireVerticalScroll: true, expectNoScrollFit: true }),
+          ...letterAlphabetErrors(phoneSearchLetters, 'Phone Search("a")', { requireVerticalScroll: true }),
+        ];
         if (captureScreenshots) {
           await captureScreenshot(cdp, path.join(SCREENSHOTS_DIR, `scroll_fit__${theme.id}__${vp.name}__search.png`));
         }
@@ -2793,15 +2861,17 @@ export async function runScrollFitAudit({ cdp, viewports = SCROLL_FIT_VIEWPORTS,
   await settleLayout(cdp);
   const interactionMetrics = {};
 
-  // Inline letter filter opens the A–Z grid, not a 72-tile word page; clear + Done restores Urgent.
+  // Inline letter filter opens 26 A–Z keys, not a 72-tile word page; clear + Done restores Urgent.
   await evalJson(cdp, `(() => {
     const inp = document.getElementById('inline-letter-input');
     if (inp) { inp.value = 'a'; inp.dispatchEvent(new Event('input', { bubbles: true })); }
     return true;
   })()`);
   await settleLayout(cdp);
-  interactionMetrics.inlineFilter = await inspectInlineFilterDom(cdp);
-  interactionErrors.push(...letterAlphabetErrors(interactionMetrics.inlineFilter, 'InlineFilter("a")'));
+  interactionMetrics.inlineFilter = await inspectScrollFitMetrics(cdp);
+  interactionMetrics.inlineFilterDom = await inspectInlineFilterDom(cdp);
+  interactionErrors.push(...scrollFitLetterErrors(interactionMetrics.inlineFilter, 'InlineFilter("a")'));
+  interactionErrors.push(...letterAlphabetErrors(interactionMetrics.inlineFilterDom, 'InlineFilter("a")'));
   await evalJson(cdp, `(() => {
     const clr = document.getElementById('btn-inline-filter-clear');
     if (clr && !clr.hidden) clr.click();
@@ -5879,6 +5949,39 @@ async function main() {
         throw new Error(`${failed.length} inline-filter chain anomaly(ies)`);
       }
       console.log(`PASS: inline letter-filter chain, 0 anomalies across ${checks.length} viewports (390×690, 768×820, 1366×768).`);
+    } finally {
+      await browser.shutdown();
+      await server.close();
+    }
+    return;
+  }
+  if (args.has('--scroll-fit-only')) {
+    const chromePath = findChromiumBinary();
+    fs.mkdirSync(SCREENSHOTS_DIR, { recursive: true });
+    const server = await startStaticServer(ROOT_DIR);
+    const browser = await launchChromium(chromePath);
+    try {
+      await browser.cdp.send('Page.enable');
+      await browser.cdp.send('Runtime.enable');
+      const loadDone = new Promise((resolve) => {
+        const handler = () => {
+          browser.cdp.off('Page.loadEventFired', handler);
+          resolve();
+        };
+        browser.cdp.on('Page.loadEventFired', handler);
+      });
+      await browser.cdp.send('Page.navigate', { url: server.url });
+      await loadDone;
+      await waitForAppReady(browser.cdp);
+      const checks = await runScrollFitAudit({ cdp: browser.cdp });
+      const failed = checks.filter(check => !check.passed);
+      for (const check of checks) {
+        console.log(`${check.passed ? 'PASS' : 'FAIL'} ${check.id}${check.errors.length ? `: ${check.errors.join(' | ')}` : ''}`);
+      }
+      if (failed.length > 0) {
+        throw new Error(`${failed.length} scroll-fit audit anomaly(ies)`);
+      }
+      console.log(`PASS: scroll-fit audit, 0 anomalies across ${checks.length} checks.`);
     } finally {
       await browser.shutdown();
       await server.close();

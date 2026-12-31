@@ -12,6 +12,7 @@ import {
   SAFE_AREA_VIEWPORTS,
   runScrollFitAudit,
   runSafeAreaAudit,
+  scrollFitLetterErrors,
 } from '../scripts/audit-chains.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -671,6 +672,88 @@ describe('scripts/audit-chains.mjs scroll_fit viewport exports and thresholds', 
     assert.match(auditSrc, /getElementById\('inline-letter-input'\)/);
     assert.doesNotMatch(auditSrc, /getElementById\('search-input'\)/);
     assert.match(auditSrc, /#tile-grid \.word-tile:not\(\[data-role="urgent"\]\)/);
+  });
+
+  it('measures 26 A–Z keys during Search and InlineFilter instead of 72 word tiles', () => {
+    const auditSrc = fs.readFileSync(path.join(rootDir, 'scripts', 'audit-chains.mjs'), 'utf8');
+    const scrollFit = extractSection(auditSrc, 'export async function runScrollFitAudit', 'export async function runSafeAreaAudit');
+    const metricsFn = extractSection(auditSrc, 'async function inspectScrollFitMetrics', 'async function setSearchQueryViaUi');
+    assert.doesNotMatch(scrollFit, /expectedCount:\s*72/);
+    assert.doesNotMatch(scrollFit, /expected 72 tiles/);
+    assert.match(metricsFn, /querySelectorAll\('\.grid-letter-btn'\)/);
+    assert.match(metricsFn, /is-letter-alphabet/);
+    assert.match(scrollFit, /scrollFitLetterErrors\(searchMetrics,\s*'Search\("a"\)'\)/);
+    assert.match(scrollFit, /scrollFitLetterErrors\(phoneSearch,\s*'Phone Search\("a"\)',\s*\{\s*requireVerticalScroll:\s*true/);
+    assert.match(scrollFit, /scrollFitLetterErrors\(interactionMetrics\.inlineFilter,\s*'InlineFilter\("a"\)'\)/);
+
+    const passing = {
+      letterAlphabet: true,
+      letterCount: 26,
+      tileCount: 26,
+      wordTileCount: 0,
+      minTileWidth: 112,
+      maxTileWidth: 112,
+      minTileHeight: 108,
+      maxTileHeight: 108,
+      letterRowCount: 4,
+      dataScrollFit: null,
+      gridScrollHeight: 900,
+      gridClientHeight: 280,
+      scrolledTo: 80,
+      maxScroll: 620,
+      docScrollWidth: 390,
+      innerWidth: 390,
+    };
+    assert.deepEqual(
+      scrollFitLetterErrors(passing, 'Phone Search("a")', { requireVerticalScroll: true, expectNoScrollFit: true }),
+      [],
+    );
+    // 108px keys are the letter size, not a failure of the 110px word-tile floor.
+    assert.deepEqual(scrollFitLetterErrors({ ...passing, dataScrollFit: 'scroll' }, 'Search("a")'), []);
+
+    const emptyWordTiles = scrollFitLetterErrors({
+      letterAlphabet: false,
+      letterCount: 0,
+      tileCount: 0,
+      wordTileCount: 0,
+      minTileWidth: 0,
+      maxTileWidth: 0,
+      minTileHeight: 0,
+      maxTileHeight: 0,
+      letterRowCount: 0,
+      dataScrollFit: 'scroll',
+      gridScrollHeight: 280,
+      gridClientHeight: 280,
+      scrolledTo: 0,
+      maxScroll: 0,
+      docScrollWidth: 1366,
+      innerWidth: 1366,
+    }, 'Search("a")', { requireVerticalScroll: true });
+    assert.ok(emptyWordTiles.some(error => error.includes('26 .grid-letter-btn')));
+    assert.ok(emptyWordTiles.some(error => error.includes('112×108')));
+    assert.ok(emptyWordTiles.some(error => error.includes('scroll vertically')));
+    assert.ok(emptyWordTiles.some(error => error.includes('did not scroll')));
+
+    const seventyTwo = scrollFitLetterErrors({
+      letterAlphabet: false,
+      letterCount: 0,
+      tileCount: 72,
+      wordTileCount: 72,
+      minTileWidth: 180,
+      maxTileWidth: 200,
+      minTileHeight: 110,
+      maxTileHeight: 120,
+      letterRowCount: 0,
+      dataScrollFit: 'scroll',
+      gridScrollHeight: 2000,
+      gridClientHeight: 400,
+      scrolledTo: 200,
+      maxScroll: 1600,
+      docScrollWidth: 1366,
+      innerWidth: 1366,
+    }, 'Search("a")');
+    assert.ok(seventyTwo.some(error => error.includes('.word-tile')));
+    assert.ok(seventyTwo.some(error => error.includes('26 .grid-letter-btn')));
   });
 });
 
