@@ -2640,7 +2640,6 @@ const onViewportChange = () => {
   updateScrollingGridMetrics();
   clearTimeout(viewportResizeTimer);
   viewportResizeTimer = setTimeout(() => {
-    resetToFirstPage();
     renderAll();
   }, 90);
 };

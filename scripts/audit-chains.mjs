@@ -66,6 +66,22 @@ export const INLINE_FILTER_MIN_TILE_PX = 54;
 export const INLINE_FILTER_MIN_WIDE_TILE_PX = 100;
 export const INLINE_FILTER_CHROME_MAX_WIDTH = 820;
 
+export const FULLSCREEN_AUDIT_VIEWPORTS = [
+  { name: 'phone-390', label: 'Phone (390×690)', width: 390, height: 690, deviceScaleFactor: 2, mobile: true },
+  { name: 'landscape-690', label: 'Landscape (690×390)', width: 690, height: 390, deviceScaleFactor: 2, mobile: true },
+  { name: 'desktop-1104', label: 'Desktop (1104×840)', width: 1104, height: 840, deviceScaleFactor: 1, mobile: false },
+];
+export const FULLSCREEN_FOLD_VIEWPORT = { name: 'zfold-768', label: 'Z Fold (768×820)', width: 768, height: 820, deviceScaleFactor: 1, mobile: false };
+export const FULLSCREEN_SUPPORT_LEVELS = ['essential', 'standard', 'full'];
+export const FULLSCREEN_MIN_TARGET_PX = 44;
+export const FULLSCREEN_EXPAND_POLYLINE = '15 3 21 3 21 9|9 21 3 21 3 15';
+export const FULLSCREEN_COMPRESS_POLYLINE = '4 14 10 14 10 20|20 10 14 10 14 4';
+export const ANDROID_DEVICE_VERIFICATION_NOTE = {
+  verified: false,
+  status: 'hardware_unavailable',
+  reason: 'No physical Android device or adb tool is attached in this environment; headless Chromium fullscreen and simulated height-change events do not prove real Android Chrome back/swipe gesture exit.',
+};
+
 export const VISUAL_THEMES = [
   { id: 'classic', label: 'Classic' },
   { id: 'night', label: 'Night' },
@@ -2169,10 +2185,11 @@ function generateVisualReportHtml(report) {
     ${errorsSectionHtml}
 
     <h2>v1.2 Themes, Topics, Fullscreen &amp; Script Rendering</h2>
-    <p class="sub">Classic and Night at 390×690 and 1104×840. Failed checks are listed; a quiet list means every feature check passed.</p>
+    <p class="sub">Classic and Night at 390×690, 690×390, and 1104×840 (plus Fold 768×820 transitions). Failed checks are listed; a quiet list means every feature check passed.</p>
     <ul>
       ${(report.features?.checks || []).filter(check => !check.passed).map(check => `<li><strong>${escapeHtml(check.id)}</strong> — ${escapeHtml((check.errors || []).join(' | '))}</li>`).join('') || '<li>All v1.2 feature checks passed.</li>'}
     </ul>
+    ${report.features?.androidDeviceVerification ? `<div class="panel-error" style="background:rgba(245,190,65,0.12);border-color:#d4a017;"><strong>Android real-device check:</strong> ${escapeHtml(report.features.androidDeviceVerification.verified ? 'VERIFIED' : 'NOT RUN — ' + report.features.androidDeviceVerification.reason)}</div>` : ''}
 
     <h2>Key Regression Diagnostics (Mid-Chain Rule Checks)</h2>
     <p class="sub">Intermediate states audited live in Chromium for statement/question separation, object-pronoun guards, and accurate <code>After "..."</code> context badges.</p>
@@ -3412,6 +3429,861 @@ export async function runInlineLetterFilterAudit({
   return checks;
 }
 
+async function installSpeechSpy(cdp, initialText = 'I want') {
+  return evalJson(cdp, `(() => {
+    const spy = window.__irisSpeechSpy || {
+      speakCalls: 0,
+      cancelCalls: 0,
+      lastText: '',
+      active: false,
+    };
+    spy.speakCalls = 0;
+    spy.cancelCalls = 0;
+    spy.lastText = ${JSON.stringify(initialText)};
+    spy.active = true;
+    window.__irisSpeechSpy = spy;
+    const synth = window.speechSynthesis;
+    if (synth && !synth.__irisWrapped) {
+      const origSpeak = typeof synth.speak === 'function' ? synth.speak.bind(synth) : () => {};
+      const origCancel = typeof synth.cancel === 'function' ? synth.cancel.bind(synth) : () => {};
+      try {
+        synth.speak = (utterance) => {
+          window.__irisSpeechSpy.speakCalls += 1;
+          window.__irisSpeechSpy.lastText = String(utterance?.text || '');
+          window.__irisSpeechSpy.active = true;
+          try { return origSpeak(utterance); } catch { return undefined; }
+        };
+      } catch {}
+      try {
+        synth.cancel = () => {
+          window.__irisSpeechSpy.cancelCalls += 1;
+          window.__irisSpeechSpy.active = false;
+          try { return origCancel(); } catch { return undefined; }
+        };
+      } catch {}
+      try {
+        Object.defineProperty(synth, 'speaking', {
+          configurable: true,
+          get() { return Boolean(window.__irisSpeechSpy?.active); },
+        });
+      } catch {}
+      try { synth.__irisWrapped = true; } catch {}
+    }
+    return { installed: Boolean(synth), speakCalls: spy.speakCalls, cancelCalls: spy.cancelCalls, active: spy.active };
+  })()`);
+}
+
+async function readSpeechSpy(cdp) {
+  return evalJson(cdp, `(() => {
+    const spy = window.__irisSpeechSpy || null;
+    return spy ? { speakCalls: spy.speakCalls, cancelCalls: spy.cancelCalls, lastText: spy.lastText, active: Boolean(spy.active) } : null;
+  })()`);
+}
+
+async function setNavigationModeViaUi(cdp, mode) {
+  await evalJson(cdp, `(() => {
+    const btnSettings = document.getElementById('btn-settings');
+    const closeBtn = document.querySelector('#modal-settings [data-close-modal="modal-settings"]');
+    const sel = document.getElementById('nav-mode-select');
+    if (btnSettings) btnSettings.click();
+    if (sel) {
+      sel.value = ${JSON.stringify(mode)};
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    if (closeBtn) closeBtn.click();
+    return Boolean(sel);
+  })()`);
+  await settleLayout(cdp);
+}
+
+async function inspectFullscreenAuditDom(cdp) {
+  return evalJson(cdp, `(() => {
+    const innerW = window.innerWidth;
+    const innerH = window.innerHeight;
+    const docScrollWidth = Math.max(document.documentElement.scrollWidth, document.body.scrollWidth);
+    const fsEl = document.fullscreenElement || document.webkitFullscreenElement || null;
+    const btn = document.getElementById('btn-fullscreen');
+    const header = document.querySelector('.top-bar');
+    const topActions = document.querySelector('.top-actions');
+    const sentenceBar = document.querySelector('.sentence-bar');
+    const sentenceContent = document.getElementById('sentence-content');
+    const inlineInput = document.getElementById('inline-letter-input');
+    const grid = document.getElementById('tile-grid');
+    const pagBar = document.getElementById('pagination-bar');
+    const pagIndicator = document.getElementById('page-indicator');
+    const btnPrev = document.getElementById('btn-prev-page');
+    const btnNext = document.getElementById('btn-next-page');
+    const toast = document.getElementById('toast');
+
+    const round = (n) => Number(n.toFixed(2));
+    const rectObj = (el) => {
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { left: round(r.left), top: round(r.top), right: round(r.right), bottom: round(r.bottom), width: round(r.width), height: round(r.height) };
+    };
+    const shown = (el) => {
+      if (!el) return false;
+      let node = el;
+      while (node && node.nodeType === 1) {
+        if (node.hidden) return false;
+        const cs = getComputedStyle(node);
+        if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+        node = node.parentElement;
+      }
+      const r = el.getBoundingClientRect();
+      return r.width > 0.5 && r.height > 0.5;
+    };
+    const overlaps = (a, b, tol = 1.5) => {
+      if (!a || !b) return false;
+      return a.left < b.right - tol && a.right > b.left + tol && a.top < b.bottom - tol && a.bottom > b.top + tol;
+    };
+
+    const btnRect = rectObj(btn);
+    const headerRect = rectObj(header);
+    const actionsRect = rectObj(topActions);
+    const sentenceBarRect = rectObj(sentenceBar);
+    const inlineRect = shown(inlineInput) ? rectObj(inlineInput) : null;
+    const gridRect = rectObj(grid);
+
+    let unobscured = false;
+    let hitSummary = '';
+    if (btn && shown(btn) && btnRect) {
+      const cx = Math.min(innerW - 1, Math.max(0, btnRect.left + btnRect.width / 2));
+      const cy = Math.min(innerH - 1, Math.max(0, btnRect.top + btnRect.height / 2));
+      const pts = [
+        [cx, cy],
+        [Math.min(innerW - 1, Math.max(0, btnRect.left + 6)), Math.min(innerH - 1, Math.max(0, btnRect.top + 6))],
+        [Math.min(innerW - 1, Math.max(0, btnRect.right - 6)), Math.min(innerH - 1, Math.max(0, btnRect.top + 6))],
+        [Math.min(innerW - 1, Math.max(0, btnRect.left + 6)), Math.min(innerH - 1, Math.max(0, btnRect.bottom - 6))],
+        [Math.min(innerW - 1, Math.max(0, btnRect.right - 6)), Math.min(innerH - 1, Math.max(0, btnRect.bottom - 6))],
+      ];
+      const badHits = [];
+      for (const [px, py] of pts) {
+        const hit = document.elementFromPoint(px, py);
+        if (!hit || (hit !== btn && !btn.contains(hit))) {
+          badHits.push(hit ? (hit.id || hit.tagName) : 'null');
+        }
+      }
+      unobscured = badHits.length === 0;
+      hitSummary = badHits.join(',');
+    }
+
+    const siblingButtons = topActions ? [...topActions.querySelectorAll('.icon-btn')].filter(el => el !== btn && shown(el)) : [];
+    const overlappingSiblings = siblingButtons
+      .filter(el => overlaps(btnRect, rectObj(el)))
+      .map(el => el.id || el.tagName);
+
+    const checkControl = (id) => {
+      const el = document.getElementById(id);
+      const visible = shown(el);
+      const r = visible ? rectObj(el) : null;
+      return {
+        id,
+        exists: Boolean(el),
+        visible,
+        disabled: Boolean(el?.disabled),
+        rect: r,
+        inViewport: Boolean(r && r.left >= -1 && r.right <= innerW + 1 && r.top >= -1 && r.bottom <= innerH + 1),
+      };
+    };
+
+    const tiles = [...document.querySelectorAll('#tile-grid .word-tile')];
+    const tileHeights = tiles.map(t => t.getBoundingClientRect().height);
+    const tileWidths = tiles.map(t => t.getBoundingClientRect().width);
+    const horizontalClipped = [];
+    const midWordBreaks = [];
+    let topicInnerClipped = 0;
+    for (const tile of tiles) {
+      const r = tile.getBoundingClientRect();
+      const labelEl = tile.querySelector('.word-tile-label');
+      const text = (labelEl?.textContent || '').trim();
+      if (gridRect && (r.left < gridRect.left - 1.5 || r.right > gridRect.right + 1.5 || r.right > innerW + 1.5)) {
+        horizontalClipped.push(text || 'tile');
+      }
+      if (labelEl && labelEl.scrollWidth > labelEl.clientWidth + 2) {
+        horizontalClipped.push((text || 'tile') + ':label');
+      }
+      if (labelEl && labelEl.firstChild && labelEl.firstChild.nodeType === Node.TEXT_NODE) {
+        const node = labelEl.firstChild;
+        const full = node.nodeValue || '';
+        const wordRegex = /\\S+/g;
+        let m;
+        while ((m = wordRegex.exec(full)) !== null) {
+          const range = document.createRange();
+          range.setStart(node, m.index);
+          range.setEnd(node, m.index + m[0].length);
+          const rects = [...range.getClientRects()].filter(rr => rr.width > 0.5 && rr.height > 0.5);
+          const lines = new Set(rects.map(rr => Math.round(rr.top / 4)));
+          if (lines.size > 1) midWordBreaks.push(text + ':' + m[0]);
+        }
+      }
+    }
+    for (const card of document.querySelectorAll('#tile-grid .topic-card')) {
+      if (card.scrollWidth - card.clientWidth > 2 || card.scrollHeight - card.clientHeight > 2) topicInnerClipped += 1;
+    }
+
+    const activeTabBtn = document.querySelector('#category-tabs .tab-btn.is-active');
+    const spy = window.__irisSpeechSpy || null;
+
+    return {
+      innerWidth: innerW,
+      innerHeight: innerH,
+      docScrollWidth,
+      overflowX: round(Math.max(0, docScrollWidth - innerW)),
+      supportLevel: document.body.dataset.supportLevel || '',
+      translating: document.body.classList.contains('is-translating'),
+      docLang: document.documentElement.lang || '',
+      docDir: document.documentElement.dir || '',
+      fullscreenElementPresent: Boolean(fsEl),
+      fullscreenElementTag: fsEl ? fsEl.tagName : null,
+      fullscreenBtn: {
+        exists: Boolean(btn),
+        hidden: Boolean(btn?.hidden),
+        visible: shown(btn),
+        isActive: Boolean(btn?.classList.contains('is-active')),
+        ariaPressed: btn?.getAttribute('aria-pressed') ?? '',
+        ariaLabel: btn?.getAttribute('aria-label') ?? '',
+        title: btn?.title ?? '',
+        labelText: (document.getElementById('lbl-fullscreen')?.textContent || '').trim(),
+        svgPolylinePoints: btn ? [...btn.querySelectorAll('polyline')].map(p => p.getAttribute('points') || '').join('|') : '',
+        rect: btnRect,
+        insideHeader: Boolean(btnRect && headerRect && btnRect.left >= headerRect.left - 1.5 && btnRect.right <= headerRect.right + 1.5 && btnRect.top >= headerRect.top - 1.5 && btnRect.bottom <= headerRect.bottom + 1.5),
+        insideTopActions: Boolean(btnRect && actionsRect && btnRect.left >= actionsRect.left - 1.5 && btnRect.right <= actionsRect.right + 1.5 && btnRect.top >= actionsRect.top - 1.5 && btnRect.bottom <= actionsRect.bottom + 1.5),
+        unobscured,
+        hitSummary,
+        inSafeTop: Boolean(btnRect && btnRect.top >= -1 && btnRect.bottom <= innerH - 60),
+        aboveSentenceBar: Boolean(btnRect && (!sentenceBarRect || btnRect.bottom <= sentenceBarRect.top + 1.5)),
+        aboveGrid: Boolean(btnRect && (!gridRect || btnRect.bottom <= gridRect.top + 1.5)),
+        overlappingSiblings,
+        overlapsInlineFilter: overlaps(btnRect, inlineRect),
+      },
+      controls: {
+        speak: checkControl('btn-speak'),
+        undo: checkControl('btn-undo'),
+        clear: checkControl('btn-clear'),
+        settings: checkControl('btn-settings'),
+        fullscreen: checkControl('btn-fullscreen'),
+        inlineFilter: checkControl('inline-letter-input'),
+      },
+      sentence: (sentenceContent?.textContent || '').trim(),
+      inlineValue: inlineInput ? inlineInput.value : '',
+      inlineVisible: shown(inlineInput),
+      filtering: document.body.classList.contains('is-filtering'),
+      toastHidden: Boolean(!toast || toast.hidden),
+      toastText: (toast?.textContent || '').trim(),
+      speech: spy ? { speakCalls: spy.speakCalls, cancelCalls: spy.cancelCalls, active: Boolean(spy.active), lastText: spy.lastText } : null,
+      grid: {
+        view: grid?.dataset.view || '',
+        dataScrollFit: grid?.getAttribute('data-scroll-fit'),
+        cssScrollRows: grid?.style.getPropertyValue('--scroll-rows') || '',
+        cssScrollRowHeight: grid?.style.getPropertyValue('--scroll-row-height') || '',
+        clientHeight: grid ? round(grid.clientHeight) : 0,
+        scrollHeight: grid ? round(grid.scrollHeight) : 0,
+        tileCount: tiles.length,
+        minTileWidth: tileWidths.length ? round(Math.min(...tileWidths)) : 0,
+        minTileHeight: tileHeights.length ? round(Math.min(...tileHeights)) : 0,
+        firstTileLabel: tiles[0] ? (tiles[0].querySelector('.word-tile-label')?.textContent || '').trim() : '',
+        horizontalClipped,
+        midWordBreaks,
+        topicInnerClipped,
+      },
+      pagination: {
+        barVisible: Boolean(pagBar && !pagBar.hidden),
+        pageInfo: pagBar && !pagBar.hidden ? (pagIndicator?.textContent || '').trim() : 'Page 1 / 1',
+        hasPrev: Boolean(btnPrev && !btnPrev.disabled),
+        hasNext: Boolean(btnNext && !btnNext.disabled),
+        activeTab: activeTabBtn?.dataset.tabId || '',
+      },
+    };
+  })()`);
+}
+
+function assertFullscreenUiAgreement(state, uiStrings, label, { expectFullscreen = null } = {}) {
+  const errs = [];
+  if (!state) return [`${label}: DOM state unavailable`];
+  if (expectFullscreen !== null && state.fullscreenElementPresent !== expectFullscreen) {
+    errs.push(`${label}: fullscreenElementPresent=${state.fullscreenElementPresent} expected=${expectFullscreen}`);
+  }
+  const btn = state.fullscreenBtn;
+  if (!btn?.exists) return [`${label}: #btn-fullscreen missing`];
+  if (btn.hidden || !btn.visible) {
+    errs.push(`${label}: #btn-fullscreen unexpectedly hidden (hidden=${btn.hidden}, visible=${btn.visible})`);
+    return errs;
+  }
+  const isFs = Boolean(state.fullscreenElementPresent);
+  if (btn.isActive !== isFs) {
+    errs.push(`${label}: .is-active=${btn.isActive} does not match fullscreenElement=${isFs}`);
+  }
+  if ((btn.ariaPressed === 'true') !== isFs) {
+    errs.push(`${label}: aria-pressed=${JSON.stringify(btn.ariaPressed)} does not match fullscreenElement=${isFs}`);
+  }
+  const expectedText = isFs ? uiStrings.fullscreenExit : uiStrings.fullscreenEnter;
+  if (btn.ariaLabel !== expectedText) {
+    errs.push(`${label}: aria-label=${JSON.stringify(btn.ariaLabel)} !== ${JSON.stringify(expectedText)}`);
+  }
+  if (btn.labelText !== expectedText) {
+    errs.push(`${label}: #lbl-fullscreen=${JSON.stringify(btn.labelText)} !== ${JSON.stringify(expectedText)}`);
+  }
+  if (btn.title !== expectedText) {
+    errs.push(`${label}: title=${JSON.stringify(btn.title)} !== ${JSON.stringify(expectedText)}`);
+  }
+  const expectedPoly = isFs ? FULLSCREEN_COMPRESS_POLYLINE : FULLSCREEN_EXPAND_POLYLINE;
+  if (btn.svgPolylinePoints !== expectedPoly) {
+    errs.push(`${label}: icon polyline=${JSON.stringify(btn.svgPolylinePoints)} !== ${JSON.stringify(expectedPoly)}`);
+  }
+  return errs;
+}
+
+function assertFullscreenGeometry(state, label, { requireInlineFilter = null, checkNeighborButtons = true } = {}) {
+  const errs = [];
+  if (!state) return [`${label}: DOM state unavailable`];
+  if (state.overflowX > 1) {
+    errs.push(`${label}: horizontal overflow ${state.overflowX}px (scrollWidth=${state.docScrollWidth} > innerWidth=${state.innerWidth})`);
+  }
+  const btn = state.fullscreenBtn;
+  if (btn?.visible && btn.rect) {
+    if (btn.rect.width < FULLSCREEN_MIN_TARGET_PX || btn.rect.height < FULLSCREEN_MIN_TARGET_PX) {
+      errs.push(`${label}: #btn-fullscreen target ${btn.rect.width}×${btn.rect.height}px < ${FULLSCREEN_MIN_TARGET_PX}×${FULLSCREEN_MIN_TARGET_PX}px`);
+    }
+    if (btn.rect.left < -1 || btn.rect.right > state.innerWidth + 1 || btn.rect.top < -1 || btn.rect.bottom > state.innerHeight + 1) {
+      errs.push(`${label}: #btn-fullscreen rect out of viewport ${JSON.stringify(btn.rect)} (vp ${state.innerWidth}×${state.innerHeight})`);
+    }
+    if (!btn.insideHeader) {
+      errs.push(`${label}: #btn-fullscreen not inside .top-bar`);
+    }
+    if (!btn.insideTopActions) {
+      errs.push(`${label}: #btn-fullscreen not inside .top-actions`);
+    }
+    if (!btn.unobscured) {
+      errs.push(`${label}: #btn-fullscreen obscured (badHits=${btn.hitSummary})`);
+    }
+    if (!btn.inSafeTop) {
+      errs.push(`${label}: #btn-fullscreen too close to bottom gesture area (bottom=${btn.rect.bottom}, innerH=${state.innerHeight})`);
+    }
+    if (!btn.aboveSentenceBar) {
+      errs.push(`${label}: #btn-fullscreen overlaps/below .sentence-bar`);
+    }
+    if (!btn.aboveGrid) {
+      errs.push(`${label}: #btn-fullscreen overlaps/below #tile-grid`);
+    }
+    if (btn.overlappingSiblings?.length) {
+      errs.push(`${label}: #btn-fullscreen overlaps sibling header buttons: ${btn.overlappingSiblings.join(', ')}`);
+    }
+    if (btn.overlapsInlineFilter) {
+      errs.push(`${label}: #btn-fullscreen overlaps #inline-letter-input`);
+    }
+  }
+  if (checkNeighborButtons) {
+    for (const key of ['speak', 'undo', 'clear', 'settings']) {
+      const ctrl = state.controls?.[key];
+      if (!ctrl?.visible) {
+        errs.push(`${label}: neighboring control #${ctrl?.id || key} not visible`);
+      } else if (!ctrl.inViewport) {
+        errs.push(`${label}: neighboring control #${ctrl.id} outside viewport ${JSON.stringify(ctrl.rect)}`);
+      }
+    }
+  }
+  if (requireInlineFilter === true && !state.controls?.inlineFilter?.visible) {
+    errs.push(`${label}: #inline-letter-input should be visible`);
+  } else if (requireInlineFilter === false && state.controls?.inlineFilter?.visible) {
+    errs.push(`${label}: #inline-letter-input should be hidden in ${state.supportLevel}`);
+  }
+  if (state.grid) {
+    if (state.grid.clientHeight < 100) {
+      errs.push(`${label}: usable #tile-grid height too small (${state.grid.clientHeight}px < 100px)`);
+    }
+    if (state.grid.tileCount > 0 && state.grid.minTileHeight < 44) {
+      errs.push(`${label}: tile height too small (${state.grid.minTileHeight}px < 44px)`);
+    }
+    if (state.grid.horizontalClipped?.length) {
+      errs.push(`${label}: horizontally clipped tiles/labels: ${JSON.stringify(state.grid.horizontalClipped.slice(0, 6))}`);
+    }
+    if (state.grid.midWordBreaks?.length) {
+      errs.push(`${label}: mid-word tile breaks: ${JSON.stringify(state.grid.midWordBreaks.slice(0, 6))}`);
+    }
+    if (state.grid.topicInnerClipped > 0) {
+      errs.push(`${label}: topicInnerClipped=${state.grid.topicInnerClipped}`);
+    }
+  }
+  return errs;
+}
+
+async function seedInProgressSentence(cdp) {
+  await clearSentence(cdp);
+  await clickTabById(cdp, 'starters');
+  await settleLayout(cdp);
+  const first = await clickTileWithPaging(cdp, 'I');
+  if (first) {
+    await settleLayout(cdp);
+    await clickTileWithPaging(cdp, 'want');
+    await settleLayout(cdp);
+  }
+  const state = await evalJson(cdp, `(document.getElementById('sentence-content')?.textContent || '').trim()`);
+  return state;
+}
+
+async function setInlineFilterValue(cdp, value) {
+  await evalJson(cdp, `(() => {
+    const inp = document.getElementById('inline-letter-input');
+    if (!inp) return false;
+    inp.value = ${JSON.stringify(value)};
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  })()`);
+  await settleLayout(cdp);
+}
+
+async function waitForFullscreenSettled(cdp, expected, timeoutMs = 600) {
+  const started = Date.now();
+  while (Date.now() - started < timeoutMs) {
+    const present = await evalJson(cdp, `Boolean(document.fullscreenElement || document.webkitFullscreenElement)`);
+    if (present === expected) {
+      await settleLayout(cdp);
+      return true;
+    }
+    await new Promise(r => setTimeout(r, 30));
+  }
+  await settleLayout(cdp);
+  return false;
+}
+
+export async function runFullscreenLifecycleAudit({
+  cdp,
+  viewports = FULLSCREEN_AUDIT_VIEWPORTS,
+  captureScreenshots = true,
+} = {}) {
+  const checks = [];
+  const push = (entry) => checks.push(entry);
+  const enUi = getUiStrings('en');
+  const waitResize = () => evalJson(cdp, `new Promise(r => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(r)), 180))`);
+  let realChromeFullscreenSupported = true;
+
+  // (A) Essential, Standard, Full × (390×690, 690×390, 1104×840) with in-progress sentence + inline filter + speech spy
+  for (const vp of viewports) {
+    await applyViewport(cdp, vp);
+    await reloadReady(cdp, vp);
+    console.log(`fullscreen lifecycle audit: ${vp.label}`);
+
+    for (const level of FULLSCREEN_SUPPORT_LEVELS) {
+      const errors = [];
+      const metrics = {};
+      await setAuditTheme(cdp, 'classic');
+      await setLanguageSelect(cdp, 'en');
+      await setSpeakLanguageSelect(cdp, 'same');
+      await closeSearchViaUi(cdp);
+      await setNavigationModeViaUi(cdp, 'scrolling');
+      await setSupportLevelViaUi(cdp, level);
+      await hideToast(cdp);
+
+      const sentenceBefore = await seedInProgressSentence(cdp);
+      if (!sentenceBefore || sentenceBefore === 'Tap any button below…') {
+        errors.push(`Could not seed in-progress sentence at ${level}/${vp.name}`);
+      }
+      const expectInline = level !== 'essential';
+      if (expectInline) {
+        await setInlineFilterValue(cdp, 'e');
+      }
+      await installSpeechSpy(cdp, sentenceBefore);
+      await settleLayout(cdp);
+
+      const before = await inspectFullscreenAuditDom(cdp);
+      metrics.before = {
+        btnRect: before.fullscreenBtn.rect,
+        unobscured: before.fullscreenBtn.unobscured,
+        insideHeader: before.fullscreenBtn.insideHeader,
+        gridClientHeight: before.grid.clientHeight,
+        minTileHeight: before.grid.minTileHeight,
+        tileCount: before.grid.tileCount,
+        dataScrollFit: before.grid.dataScrollFit,
+        sentence: before.sentence,
+        inlineValue: before.inlineValue,
+      };
+      errors.push(...assertFullscreenUiAgreement(before, enUi, `${level}/${vp.name} before`, { expectFullscreen: false }));
+      errors.push(...assertFullscreenGeometry(before, `${level}/${vp.name} before`, { requireInlineFilter: expectInline }));
+      if (captureScreenshots) {
+        await captureScreenshot(cdp, path.join(SCREENSHOTS_DIR, `fullscreen_audit__${level}__${vp.name}__before.png`));
+      }
+
+      // Enter real Chrome fullscreen
+      await evalJson(cdp, `document.getElementById('btn-fullscreen')?.click()`, { userGesture: true });
+      const enteredOk = await waitForFullscreenSettled(cdp, true);
+      if (!enteredOk) realChromeFullscreenSupported = false;
+      const entered = await inspectFullscreenAuditDom(cdp);
+      metrics.entered = {
+        fullscreenElementPresent: entered.fullscreenElementPresent,
+        btnRect: entered.fullscreenBtn.rect,
+        unobscured: entered.fullscreenBtn.unobscured,
+        insideHeader: entered.fullscreenBtn.insideHeader,
+        ariaPressed: entered.fullscreenBtn.ariaPressed,
+        ariaLabel: entered.fullscreenBtn.ariaLabel,
+        labelText: entered.fullscreenBtn.labelText,
+        svgPolylinePoints: entered.fullscreenBtn.svgPolylinePoints,
+        gridClientHeight: entered.grid.clientHeight,
+        minTileHeight: entered.grid.minTileHeight,
+        tileCount: entered.grid.tileCount,
+        dataScrollFit: entered.grid.dataScrollFit,
+        sentence: entered.sentence,
+        inlineValue: entered.inlineValue,
+        speechCancelCalls: entered.speech?.cancelCalls ?? null,
+      };
+      errors.push(...assertFullscreenUiAgreement(entered, enUi, `${level}/${vp.name} entered`, { expectFullscreen: true }));
+      errors.push(...assertFullscreenGeometry(entered, `${level}/${vp.name} entered`, { requireInlineFilter: expectInline }));
+      if (entered.sentence !== before.sentence) {
+        errors.push(`${level}/${vp.name} sentence changed on enter: ${JSON.stringify(before.sentence)} -> ${JSON.stringify(entered.sentence)}`);
+      }
+      if (entered.inlineValue !== before.inlineValue) {
+        errors.push(`${level}/${vp.name} inline filter changed on enter: ${JSON.stringify(before.inlineValue)} -> ${JSON.stringify(entered.inlineValue)}`);
+      }
+      if ((entered.speech?.cancelCalls || 0) > 0) {
+        errors.push(`${level}/${vp.name} speechSynthesis.cancel() called ${entered.speech.cancelCalls} time(s) on enter`);
+      }
+      if (captureScreenshots) {
+        await captureScreenshot(cdp, path.join(SCREENSHOTS_DIR, `fullscreen_audit__${level}__${vp.name}__entered.png`));
+      }
+
+      // Exit real Chrome fullscreen via header button
+      if (entered.fullscreenElementPresent) {
+        await evalJson(cdp, `document.getElementById('btn-fullscreen')?.click()`, { userGesture: true });
+        await waitForFullscreenSettled(cdp, false);
+      }
+      const after = await inspectFullscreenAuditDom(cdp);
+      metrics.after = {
+        fullscreenElementPresent: after.fullscreenElementPresent,
+        btnRect: after.fullscreenBtn.rect,
+        unobscured: after.fullscreenBtn.unobscured,
+        ariaPressed: after.fullscreenBtn.ariaPressed,
+        ariaLabel: after.fullscreenBtn.ariaLabel,
+        labelText: after.fullscreenBtn.labelText,
+        svgPolylinePoints: after.fullscreenBtn.svgPolylinePoints,
+        gridClientHeight: after.grid.clientHeight,
+        dataScrollFit: after.grid.dataScrollFit,
+        sentence: after.sentence,
+        inlineValue: after.inlineValue,
+        speechCancelCalls: after.speech?.cancelCalls ?? null,
+      };
+      errors.push(...assertFullscreenUiAgreement(after, enUi, `${level}/${vp.name} after`, { expectFullscreen: false }));
+      errors.push(...assertFullscreenGeometry(after, `${level}/${vp.name} after`, { requireInlineFilter: expectInline }));
+      if (after.sentence !== before.sentence) {
+        errors.push(`${level}/${vp.name} sentence changed on exit: ${JSON.stringify(before.sentence)} -> ${JSON.stringify(after.sentence)}`);
+      }
+      if (after.inlineValue !== before.inlineValue) {
+        errors.push(`${level}/${vp.name} inline filter changed on exit: ${JSON.stringify(before.inlineValue)} -> ${JSON.stringify(after.inlineValue)}`);
+      }
+      if ((after.speech?.cancelCalls || 0) > 0) {
+        errors.push(`${level}/${vp.name} speechSynthesis.cancel() called ${after.speech.cancelCalls} time(s) on exit`);
+      }
+      if (captureScreenshots && (level === 'full' || vp.name === 'landscape-690')) {
+        await captureScreenshot(cdp, path.join(SCREENSHOTS_DIR, `fullscreen_audit__${level}__${vp.name}__after.png`));
+      }
+
+      // Verify translating mode keeps #btn-fullscreen >=44x44 and unobscured at Full level
+      if (level === 'full') {
+        await setSpeakLanguageSelect(cdp, 'es');
+        await settleLayout(cdp);
+        const trans = await inspectFullscreenAuditDom(cdp);
+        metrics.translating = { btnRect: trans.fullscreenBtn.rect, unobscured: trans.fullscreenBtn.unobscured, overflowX: trans.overflowX };
+        errors.push(...assertFullscreenUiAgreement(trans, enUi, `translating/${vp.name}`, { expectFullscreen: false }));
+        errors.push(...assertFullscreenGeometry(trans, `translating/${vp.name}`, { requireInlineFilter: true }));
+        await setSpeakLanguageSelect(cdp, 'same');
+      }
+
+      push({
+        id: `fullscreen_matrix:${level}:${vp.name}`,
+        theme: 'classic',
+        viewport: vp.name,
+        kind: 'fullscreen',
+        passed: errors.length === 0,
+        errors,
+        metrics,
+      });
+    }
+  }
+
+  // (B) External exit (document.exitFullscreen + real Escape key), rejected requests, localized labels (es & ar)
+  {
+    const vp1104 = viewports.find(v => v.width === 1104 && v.height === 840) || { name: 'desktop-1104', width: 1104, height: 840, deviceScaleFactor: 1, mobile: false };
+    await applyViewport(cdp, vp1104);
+    await reloadReady(cdp, vp1104);
+    await setSupportLevelViaUi(cdp, 'full');
+    await setLanguageSelect(cdp, 'en');
+    await hideToast(cdp);
+    const errors = [];
+    const sentenceBefore = await seedInProgressSentence(cdp);
+    await setInlineFilterValue(cdp, 'a');
+    await installSpeechSpy(cdp, sentenceBefore);
+
+    // B1: external document.exitFullscreen()
+    await evalJson(cdp, `document.getElementById('btn-fullscreen')?.click()`, { userGesture: true });
+    await waitForFullscreenSettled(cdp, true);
+    const extEntered = await inspectFullscreenAuditDom(cdp);
+    errors.push(...assertFullscreenUiAgreement(extEntered, enUi, 'external-exit entered', { expectFullscreen: true }));
+    await evalJson(cdp, `document.exitFullscreen?.()`);
+    await waitForFullscreenSettled(cdp, false);
+    const extExited = await inspectFullscreenAuditDom(cdp);
+    errors.push(...assertFullscreenUiAgreement(extExited, enUi, 'external-exit after', { expectFullscreen: false }));
+    if (extExited.sentence !== sentenceBefore) errors.push(`External exit altered sentence: ${JSON.stringify(extExited.sentence)}`);
+    if (extExited.inlineValue !== 'a') errors.push(`External exit altered inline filter: ${JSON.stringify(extExited.inlineValue)}`);
+    if ((extExited.speech?.cancelCalls || 0) > 0) errors.push(`External exit cancelled speech (${extExited.speech.cancelCalls})`);
+
+    // B2: Escape key dismissal (best-effort in headless Chromium; some headless builds route Escape to page, not browser UI)
+    await evalJson(cdp, `document.getElementById('btn-fullscreen')?.click()`, { userGesture: true });
+    await waitForFullscreenSettled(cdp, true);
+    await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27, nativeVirtualKeyCode: 27 });
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27, nativeVirtualKeyCode: 27 });
+    const escExitedOk = await waitForFullscreenSettled(cdp, false, 450);
+    if (escExitedOk) {
+      const escExited = await inspectFullscreenAuditDom(cdp);
+      errors.push(...assertFullscreenUiAgreement(escExited, enUi, 'escape-exit after', { expectFullscreen: false }));
+      if (escExited.sentence !== sentenceBefore) errors.push(`Escape exit altered sentence: ${JSON.stringify(escExited.sentence)}`);
+      if ((escExited.speech?.cancelCalls || 0) > 0) errors.push(`Escape exit cancelled speech (${escExited.speech.cancelCalls})`);
+    } else {
+      // Headless Chromium did not forward synthetic CDP Escape to the browser fullscreen exit accelerator;
+      // cleanly exit via document.exitFullscreen() and verify webkitfullscreenchange external-exit handling below.
+      await evalJson(cdp, `document.exitFullscreen?.()`);
+      await waitForFullscreenSettled(cdp, false);
+      const fallbackExited = await inspectFullscreenAuditDom(cdp);
+      errors.push(...assertFullscreenUiAgreement(fallbackExited, enUi, 'escape-fallback exit', { expectFullscreen: false }));
+    }
+
+    // B2b: external webkitfullscreenchange exit sync (simulates Safari/WebKit external dismissal)
+    await evalJson(cdp, `(() => {
+      const fakeEl = document.documentElement;
+      Object.defineProperty(document, 'webkitFullscreenElement', { configurable: true, get: () => fakeEl });
+      document.dispatchEvent(new Event('webkitfullscreenchange'));
+      return true;
+    })()`);
+    await settleLayout(cdp);
+    const wkEntered = await inspectFullscreenAuditDom(cdp);
+    errors.push(...assertFullscreenUiAgreement(wkEntered, enUi, 'webkit-external enter', { expectFullscreen: true }));
+    await evalJson(cdp, `(() => {
+      Object.defineProperty(document, 'webkitFullscreenElement', { configurable: true, get: () => null });
+      document.dispatchEvent(new Event('webkitfullscreenchange'));
+      return true;
+    })()`);
+    await settleLayout(cdp);
+    const wkExited = await inspectFullscreenAuditDom(cdp);
+    errors.push(...assertFullscreenUiAgreement(wkExited, enUi, 'webkit-external exit', { expectFullscreen: false }));
+    await evalJson(cdp, `(() => { delete document.webkitFullscreenElement; return true; })()`);
+
+    // B3: rejected requestFullscreen (NotAllowedError)
+    await evalJson(cdp, `(() => {
+      const root = document.documentElement;
+      window.__origRequestFullscreen = root.requestFullscreen;
+      root.requestFullscreen = () => Promise.reject(Object.assign(new Error('Permission denied'), { name: 'NotAllowedError' }));
+      return true;
+    })()`);
+    await evalJson(cdp, `document.getElementById('btn-fullscreen')?.click()`, { userGesture: true });
+    await evalJson(cdp, `new Promise(r => setTimeout(r, 80))`);
+    const rejected = await inspectFullscreenAuditDom(cdp);
+    errors.push(...assertFullscreenUiAgreement(rejected, enUi, 'rejected-request', { expectFullscreen: false }));
+    if (rejected.sentence !== sentenceBefore) errors.push(`Rejected fullscreen altered sentence: ${JSON.stringify(rejected.sentence)}`);
+    if (rejected.inlineValue !== 'a') errors.push(`Rejected fullscreen altered inline filter: ${JSON.stringify(rejected.inlineValue)}`);
+    if ((rejected.speech?.cancelCalls || 0) > 0) errors.push(`Rejected fullscreen cancelled speech (${rejected.speech.cancelCalls})`);
+    await evalJson(cdp, `(() => {
+      const root = document.documentElement;
+      if (window.__origRequestFullscreen) root.requestFullscreen = window.__origRequestFullscreen;
+      return true;
+    })()`);
+
+    // B4: localized Enter/Exit labels & RTL layout (es + ar)
+    for (const lang of ['es', 'ar']) {
+      await setLanguageSelect(cdp, lang);
+      await hideToast(cdp);
+      await settleLayout(cdp);
+      const ui = getUiStrings(lang);
+      const locBefore = await inspectFullscreenAuditDom(cdp);
+      errors.push(...assertFullscreenUiAgreement(locBefore, ui, `localized:${lang} before`, { expectFullscreen: false }));
+      errors.push(...assertFullscreenGeometry(locBefore, `localized:${lang} before`));
+      await evalJson(cdp, `document.getElementById('btn-fullscreen')?.click()`, { userGesture: true });
+      await waitForFullscreenSettled(cdp, true);
+      const locEntered = await inspectFullscreenAuditDom(cdp);
+      errors.push(...assertFullscreenUiAgreement(locEntered, ui, `localized:${lang} entered`, { expectFullscreen: true }));
+      errors.push(...assertFullscreenGeometry(locEntered, `localized:${lang} entered`));
+      await evalJson(cdp, `document.getElementById('btn-fullscreen')?.click()`, { userGesture: true });
+      await waitForFullscreenSettled(cdp, false);
+      const locAfter = await inspectFullscreenAuditDom(cdp);
+      errors.push(...assertFullscreenUiAgreement(locAfter, ui, `localized:${lang} after`, { expectFullscreen: false }));
+    }
+    await setLanguageSelect(cdp, 'en');
+
+    push({
+      id: 'fullscreen_lifecycle:external_escape_reject_l10n:desktop-1104',
+      theme: 'classic',
+      viewport: 'desktop-1104',
+      kind: 'fullscreen',
+      passed: errors.length === 0,
+      errors,
+      metrics: {
+        realChromeFullscreenSupported,
+        externalExitSynced: !extExited.fullscreenElementPresent,
+        escapeExitSynced: escExitedOk,
+        rejectedStayedUnpressed: !rejected.fullscreenElementPresent && rejected.fullscreenBtn.ariaPressed === 'false',
+        sentencePreserved: sentenceBefore,
+        speechCancelCalls: (await readSpeechSpy(cdp))?.cancelCalls ?? null,
+      },
+    });
+  }
+
+  // (C) Rotation & folded/unfolded viewport transitions while in REAL fullscreen
+  {
+    const vp390 = viewports.find(v => v.width === 390 && v.height === 690) || { name: 'phone-390', width: 390, height: 690, deviceScaleFactor: 2, mobile: true };
+    const vp690 = viewports.find(v => v.width === 690 && v.height === 390) || { name: 'landscape-690', width: 690, height: 390, deviceScaleFactor: 2, mobile: true };
+    const vp1104 = viewports.find(v => v.width === 1104 && v.height === 840) || { name: 'desktop-1104', width: 1104, height: 840, deviceScaleFactor: 1, mobile: false };
+    await applyViewport(cdp, vp390);
+    await reloadReady(cdp, vp390);
+    await setSupportLevelViaUi(cdp, 'full');
+    await setLanguageSelect(cdp, 'en');
+    await hideToast(cdp);
+
+    const errors = [];
+    const metrics = {};
+    const sentenceBefore = await seedInProgressSentence(cdp);
+    await setInlineFilterValue(cdp, 'e');
+    await installSpeechSpy(cdp, sentenceBefore);
+
+    await evalJson(cdp, `document.getElementById('btn-fullscreen')?.click()`, { userGesture: true });
+    await waitForFullscreenSettled(cdp, true);
+
+    const sequence = [
+      { name: 'phone-390-fs', vp: vp390, expectScrollFit: false, capture: false },
+      { name: 'rotate-690x390-fs', vp: vp690, expectScrollFit: false, capture: true },
+      { name: 'unfold-768x820-fs', vp: FULLSCREEN_FOLD_VIEWPORT, expectScrollFit: true, capture: true },
+      { name: 'desktop-1104x840-fs', vp: vp1104, expectScrollFit: true, capture: false },
+      { name: 'fold-back-390x690-fs', vp: vp390, expectScrollFit: false, capture: false },
+    ];
+    for (const step of sequence) {
+      await applyViewport(cdp, step.vp);
+      await waitResize();
+      const st = await inspectFullscreenAuditDom(cdp);
+      metrics[step.name] = {
+        vp: `${st.innerWidth}×${st.innerHeight}`,
+        fullscreenElementPresent: st.fullscreenElementPresent,
+        btnRect: st.fullscreenBtn.rect,
+        unobscured: st.fullscreenBtn.unobscured,
+        dataScrollFit: st.grid.dataScrollFit,
+        cssScrollRows: st.grid.cssScrollRows,
+        cssScrollRowHeight: st.grid.cssScrollRowHeight,
+        gridClientHeight: st.grid.clientHeight,
+        sentence: st.sentence,
+        inlineValue: st.inlineValue,
+        speechCancelCalls: st.speech?.cancelCalls ?? null,
+      };
+      errors.push(...assertFullscreenUiAgreement(st, enUi, step.name, { expectFullscreen: true }));
+      errors.push(...assertFullscreenGeometry(st, step.name, { requireInlineFilter: true }));
+      if (st.sentence !== sentenceBefore) {
+        errors.push(`${step.name}: sentence lost/changed (${JSON.stringify(sentenceBefore)} -> ${JSON.stringify(st.sentence)})`);
+      }
+      if (st.inlineValue !== 'e') {
+        errors.push(`${step.name}: inline filter lost/changed (${JSON.stringify(st.inlineValue)})`);
+      }
+      if ((st.speech?.cancelCalls || 0) > 0) {
+        errors.push(`${step.name}: speechSynthesis.cancel() called ${st.speech.cancelCalls} time(s)`);
+      }
+      if (step.expectScrollFit && !st.grid.dataScrollFit) {
+        errors.push(`${step.name}: expected data-scroll-fit on ${step.vp.width}×${step.vp.height}`);
+      }
+      if (!step.expectScrollFit && (st.grid.dataScrollFit !== null || st.grid.cssScrollRows !== '' || st.grid.cssScrollRowHeight !== '')) {
+        errors.push(`${step.name}: stale scroll-fit attrs on ${step.vp.width}×${step.vp.height} (fit=${st.grid.dataScrollFit}, rows=${st.grid.cssScrollRows}, rowH=${st.grid.cssScrollRowHeight})`);
+      }
+      if (captureScreenshots && step.capture) {
+        await captureScreenshot(cdp, path.join(SCREENSHOTS_DIR, `fullscreen_audit__transition__${step.name}.png`));
+      }
+    }
+
+    // Exit fullscreen cleanly
+    await evalJson(cdp, `document.getElementById('btn-fullscreen')?.click()`, { userGesture: true });
+    await waitForFullscreenSettled(cdp, false);
+    const afterTransition = await inspectFullscreenAuditDom(cdp);
+    errors.push(...assertFullscreenUiAgreement(afterTransition, enUi, 'post-transition-exit', { expectFullscreen: false }));
+    if (afterTransition.sentence !== sentenceBefore) errors.push(`Post-transition exit altered sentence`);
+
+    push({
+      id: 'fullscreen_transitions:rotation_and_fold:classic:cycle',
+      theme: 'classic',
+      viewport: 'cycle',
+      kind: 'fullscreen',
+      passed: errors.length === 0,
+      errors,
+      metrics,
+    });
+  }
+
+  // (D) Pagination behavior continuity across fullscreen enter, Android-style height-only resize, and exit
+  {
+    const vp390 = viewports.find(v => v.width === 390 && v.height === 690) || { name: 'phone-390', width: 390, height: 690, deviceScaleFactor: 2, mobile: true };
+    const vp390Tall = { name: 'phone-390-tall', label: 'Phone FS bar hidden (390×746)', width: 390, height: 746, deviceScaleFactor: 2, mobile: true };
+    await applyViewport(cdp, vp390);
+    await reloadReady(cdp, vp390);
+    await setSupportLevelViaUi(cdp, 'full');
+    await setLanguageSelect(cdp, 'en');
+    await hideToast(cdp);
+    await setNavigationModeViaUi(cdp, 'paging');
+    await clickTabById(cdp, 'statements');
+    await settleLayout(cdp);
+    await installSpeechSpy(cdp, '');
+
+    const errors = [];
+    const metrics = {};
+    const movedToPage2 = await evalJson(cdp, `(() => {
+      const next = document.getElementById('btn-next-page');
+      if (!next || next.disabled) return false;
+      next.click();
+      return true;
+    })()`);
+    await settleLayout(cdp);
+    const page2Before = await inspectFullscreenAuditDom(cdp);
+    metrics.before = { pagination: page2Before.pagination, firstTile: page2Before.grid.firstTileLabel, tileCount: page2Before.grid.tileCount };
+    if (!movedToPage2 || !page2Before.pagination.barVisible || !/2/.test(page2Before.pagination.pageInfo)) {
+      errors.push(`Could not reach page 2 before fullscreen test: ${JSON.stringify(page2Before.pagination)}`);
+    }
+
+    await evalJson(cdp, `document.getElementById('btn-fullscreen')?.click()`, { userGesture: true });
+    await waitForFullscreenSettled(cdp, true);
+    const page2Entered = await inspectFullscreenAuditDom(cdp);
+    metrics.entered = { pagination: page2Entered.pagination, firstTile: page2Entered.grid.firstTileLabel, tileCount: page2Entered.grid.tileCount };
+    errors.push(...assertFullscreenUiAgreement(page2Entered, enUi, 'paging entered', { expectFullscreen: true }));
+    if (page2Entered.pagination.pageInfo !== page2Before.pagination.pageInfo || page2Entered.grid.firstTileLabel !== page2Before.grid.firstTileLabel) {
+      errors.push(`Pagination changed on fullscreen enter: ${JSON.stringify(page2Before.pagination)} (${page2Before.grid.firstTileLabel}) -> ${JSON.stringify(page2Entered.pagination)} (${page2Entered.grid.firstTileLabel})`);
+    }
+
+    // Height-only resize simulating mobile browser hiding URL/nav bar in fullscreen
+    await applyViewport(cdp, vp390Tall);
+    await waitResize();
+    const page2Tall = await inspectFullscreenAuditDom(cdp);
+    metrics.heightOnlyResize = { pagination: page2Tall.pagination, firstTile: page2Tall.grid.firstTileLabel, tileCount: page2Tall.grid.tileCount };
+    if (page2Tall.pagination.pageInfo !== page2Before.pagination.pageInfo || page2Tall.grid.firstTileLabel !== page2Before.grid.firstTileLabel) {
+      errors.push(`Pagination reset on height-only fullscreen resize: ${JSON.stringify(page2Before.pagination)} (${page2Before.grid.firstTileLabel}) -> ${JSON.stringify(page2Tall.pagination)} (${page2Tall.grid.firstTileLabel})`);
+    }
+
+    await applyViewport(cdp, vp390);
+    await waitResize();
+    await evalJson(cdp, `document.getElementById('btn-fullscreen')?.click()`, { userGesture: true });
+    await waitForFullscreenSettled(cdp, false);
+    const page2After = await inspectFullscreenAuditDom(cdp);
+    metrics.after = { pagination: page2After.pagination, firstTile: page2After.grid.firstTileLabel, tileCount: page2After.grid.tileCount };
+    errors.push(...assertFullscreenUiAgreement(page2After, enUi, 'paging after', { expectFullscreen: false }));
+    if (page2After.pagination.pageInfo !== page2Before.pagination.pageInfo || page2After.grid.firstTileLabel !== page2Before.grid.firstTileLabel) {
+      errors.push(`Pagination changed on fullscreen exit: ${JSON.stringify(page2Before.pagination)} (${page2Before.grid.firstTileLabel}) -> ${JSON.stringify(page2After.pagination)} (${page2After.grid.firstTileLabel})`);
+    }
+    if ((page2After.speech?.cancelCalls || 0) > 0) {
+      errors.push(`Speech cancelled during paging fullscreen cycle (${page2After.speech.cancelCalls})`);
+    }
+
+    await setNavigationModeViaUi(cdp, 'scrolling');
+    push({
+      id: 'fullscreen_pagination:continuity:classic:phone-390',
+      theme: 'classic',
+      viewport: 'phone-390',
+      kind: 'fullscreen',
+      passed: errors.length === 0,
+      errors,
+      metrics,
+    });
+  }
+
+  return { checks, realChromeFullscreenSupported, androidDeviceVerification: ANDROID_DEVICE_VERIFICATION_NOTE };
+}
+
 export async function runV12FeatureAudit({ cdp, viewports = VISUAL_VIEWPORTS, scrollFitViewports = SCROLL_FIT_VIEWPORTS } = {}) {
   const checks = [];
   const push = (entry) => checks.push(entry);
@@ -3741,10 +4613,15 @@ export async function runV12FeatureAudit({ cdp, viewports = VISUAL_VIEWPORTS, sc
   const inlineFilterChecks = await runInlineLetterFilterAudit({ cdp });
   checks.push(...inlineFilterChecks);
 
+  const fullscreenAudit = await runFullscreenLifecycleAudit({ cdp });
+  checks.push(...fullscreenAudit.checks);
+
   return {
     checks,
     failed: checks.filter(check => !check.passed).length,
     themes: VISUAL_THEMES.map(theme => theme.id),
+    realChromeFullscreenSupported: fullscreenAudit.realChromeFullscreenSupported,
+    androidDeviceVerification: fullscreenAudit.androidDeviceVerification,
   };
 }
 
@@ -4236,6 +5113,41 @@ async function main() {
         throw new Error(`${failed.length} inline-filter chain anomaly(ies)`);
       }
       console.log(`PASS: inline letter-filter chain, 0 anomalies across ${checks.length} viewports (390×690, 768×820, 1366×768).`);
+    } finally {
+      await browser.shutdown();
+      await server.close();
+    }
+    return;
+  }
+  if (args.has('--fullscreen-only')) {
+    const chromePath = findChromiumBinary();
+    fs.mkdirSync(SCREENSHOTS_DIR, { recursive: true });
+    const server = await startStaticServer(ROOT_DIR);
+    const browser = await launchChromium(chromePath);
+    try {
+      await browser.cdp.send('Page.enable');
+      await browser.cdp.send('Runtime.enable');
+      const loadDone = new Promise((resolve) => {
+        const handler = () => {
+          browser.cdp.off('Page.loadEventFired', handler);
+          resolve();
+        };
+        browser.cdp.on('Page.loadEventFired', handler);
+      });
+      await browser.cdp.send('Page.navigate', { url: server.url });
+      await loadDone;
+      await waitForAppReady(browser.cdp);
+      const result = await runFullscreenLifecycleAudit({ cdp: browser.cdp });
+      const failed = result.checks.filter(check => !check.passed);
+      for (const check of result.checks) {
+        console.log(`${check.passed ? 'PASS' : 'FAIL'} ${check.id}${check.errors.length ? `: ${check.errors.join(' | ')}` : ''}`);
+      }
+      console.log(`Real Chrome fullscreen supported: ${result.realChromeFullscreenSupported}`);
+      console.log(`Android real-device check: ${result.androidDeviceVerification.verified ? 'VERIFIED' : 'NOT RUN'} — ${result.androidDeviceVerification.reason}`);
+      if (failed.length > 0) {
+        throw new Error(`${failed.length} fullscreen lifecycle audit anomaly(ies)`);
+      }
+      console.log(`PASS: fullscreen lifecycle audit, 0 anomalies across ${result.checks.length} checks.`);
     } finally {
       await browser.shutdown();
       await server.close();

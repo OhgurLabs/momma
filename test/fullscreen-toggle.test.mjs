@@ -716,4 +716,59 @@ describe('toggleFullscreen and updateFullscreenUI (behavioral)', () => {
     assert.equal(hSticky.btnEl.title, EN_UI.fullscreenEnter);
     assert.equal(hSticky.labelEl.textContent, EN_UI.fullscreenEnter);
   });
+
+  it('preserves pagination and active speech across fullscreen and viewport-height resizes', () => {
+    const viewportBlock = extractSection(
+      appJs,
+      'let viewportResizeTimer = null;',
+      'if (typeof window !== \'undefined\' && typeof window.addEventListener === \'function\')'
+    );
+    assert.doesNotMatch(
+      viewportBlock,
+      /resetToFirstPage\s*\(/,
+      'onViewportChange must not reset currentPage to 1 on fullscreen/resize events'
+    );
+    assert.doesNotMatch(viewportBlock, /speechSynthesis\.cancel/);
+
+    const fsBlock = extractSection(
+      appJs,
+      '// ── Fullscreen Capability & Toggle ─────────────────────',
+      '// ── Voices & Language-Aware Speech Synthesis ───────────'
+    );
+    assert.doesNotMatch(fsBlock, /speechSynthesis\.cancel/);
+
+    const fsLayoutBlock = extractSection(
+      appJs,
+      'const onFullscreenLayoutChange = () => {',
+      'document.addEventListener(\'fullscreenchange\', onFullscreenLayoutChange);'
+    );
+    assert.doesNotMatch(fsLayoutBlock, /resetToFirstPage\s*\(/);
+    assert.doesNotMatch(fsLayoutBlock, /speechSynthesis\.cancel/);
+
+    // Behavioral check: invoking onViewportChange preserves currentPage and clamps via renderAll
+    let resetCalls = 0;
+    let renderCalls = 0;
+    let metricsCalls = 0;
+    const timers = [];
+    const sandbox = {
+      currentPage: 2,
+      updateScrollingGridMetrics: () => { metricsCalls += 1; },
+      resetToFirstPage: () => { resetCalls += 1; sandbox.currentPage = 1; },
+      renderAll: () => { renderCalls += 1; },
+      setTimeout: (fn) => { timers.push(fn); return timers.length; },
+      clearTimeout: () => {},
+    };
+    vm.createContext(sandbox);
+    vm.runInContext(viewportBlock, sandbox);
+    vm.runInContext('onViewportChange()', sandbox);
+    assert.equal(metricsCalls, 1);
+    assert.equal(timers.length, 1);
+    timers[0]();
+    assert.equal(resetCalls, 0);
+    assert.equal(renderCalls, 1);
+    assert.equal(sandbox.currentPage, 2);
+
+    // renderTiles still clamps out-of-range currentPage via paginateItems
+    assert.match(appJs, /const paged = paginateItems\(allItems, currentPage, getPageSize\(\)\);\s*currentPage = paged\.page;/);
+  });
 });
