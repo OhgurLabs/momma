@@ -97,6 +97,8 @@ describe('index.html Fullscreen toggle button contract', () => {
   const topActions = extractSection(indexHtml, '<div class="top-actions">', '</div>');
 
   it('places #btn-fullscreen inside .top-actions beside Recent, Type, Night, and Settings', () => {
+    const idMatches = indexHtml.match(/id="btn-fullscreen"/g) || [];
+    assert.equal(idMatches.length, 1, 'Expected exactly one #btn-fullscreen in index.html');
     for (const id of ['btn-history', 'btn-keyboard', 'btn-theme', 'btn-fullscreen', 'btn-settings']) {
       assert.ok(topActions.includes(`id="${id}"`), `Missing #${id} in .top-actions`);
     }
@@ -329,6 +331,93 @@ describe('Fullscreen capability & visibility decision (behavioral)', () => {
     assert.equal(stdReqOnlyOnIPhone.visible, true);
     assert.equal(stdReqOnlyOnIPhone.tip, EN_UI.fullscreenIosFallback);
   });
+
+  it('treats omitted fullscreenEnabled flags as available when matching request/exit pairs exist', () => {
+    const stdOmitted = h.getFullscreenCapability({
+      doc: {
+        fullscreenElement: null,
+        exitFullscreen() {},
+        documentElement: { requestFullscreen() {} },
+      },
+      win: makeWin({ standalone: false }),
+      nav: { userAgent: 'Mozilla/5.0 (Linux; Android 14) Chrome/120.0' },
+    });
+    assert.deepEqual(stdOmitted, { mode: 'api', visible: true, supported: true, isFullscreen: false, tip: '' });
+
+    const webkitOmitted = h.getFullscreenCapability({
+      doc: {
+        webkitFullscreenElement: null,
+        webkitExitFullscreen() {},
+        documentElement: { webkitRequestFullscreen() {} },
+      },
+      win: makeWin({ standalone: false }),
+      nav: { userAgent: 'Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) Safari/605.1' },
+    });
+    assert.deepEqual(webkitOmitted, { mode: 'api', visible: true, supported: true, isFullscreen: false, tip: '' });
+  });
+
+  it('suppresses fullscreen when both standard and WebKit APIs are explicitly disabled even if methods exist', async () => {
+    let calls = [];
+    const disabledDoc = {
+      fullscreenEnabled: false,
+      webkitFullscreenEnabled: false,
+      fullscreenElement: null,
+      webkitFullscreenElement: null,
+      exitFullscreen() { calls.push('exit'); },
+      webkitExitFullscreen() { calls.push('webkitExit'); },
+      documentElement: {
+        requestFullscreen() { calls.push('request'); },
+        webkitRequestFullscreen() { calls.push('webkitRequest'); },
+      },
+    };
+    const win = makeWin({ standalone: false });
+    const ipadNav = { userAgent: 'Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) Safari/605.1' };
+    const androidNav = { userAgent: 'Mozilla/5.0 (Linux; Android 14) Chrome/124.0' };
+    const iphoneNav = { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) Safari/604.1' };
+
+    for (const nav of [ipadNav, androidNav]) {
+      const cap = h.getFullscreenCapability({ doc: disabledDoc, win, nav });
+      assert.deepEqual(cap, { mode: 'hidden', visible: false, supported: false, isFullscreen: false, tip: '' });
+      const res = await h.toggleFullscreen({ doc: disabledDoc, win, nav });
+      assert.equal(res, 'hidden');
+    }
+
+    const iphoneCap = h.getFullscreenCapability({ doc: disabledDoc, win, nav: iphoneNav });
+    assert.equal(iphoneCap.mode, 'tip');
+    assert.equal(iphoneCap.visible, true);
+    assert.equal(iphoneCap.supported, false);
+    const iphoneRes = await h.toggleFullscreen({ doc: disabledDoc, win, nav: iphoneNav });
+    assert.equal(iphoneRes, 'tip');
+    assert.deepEqual(calls, [], 'Must not invoke disabled fullscreen APIs');
+  });
+
+  it('detects standalone mode via both matchMedia and navigator.standalone with strict boolean semantics', () => {
+    const stdMqWin = makeWin({ standalone: true });
+    const browserWin = makeWin({ standalone: false });
+    const throwingWin = makeWin({ throwMatchMedia: true });
+
+    assert.equal(h.isStandaloneMode(browserWin, { standalone: false }), false);
+    assert.equal(h.isStandaloneMode(stdMqWin, { standalone: false }), true);
+    assert.equal(h.isStandaloneMode(browserWin, { standalone: true }), true);
+    assert.equal(h.isStandaloneMode(stdMqWin, { standalone: true }), true);
+    assert.equal(h.isStandaloneMode(throwingWin, { standalone: true }), true);
+    assert.equal(h.isStandaloneMode(throwingWin, { standalone: false }), false);
+    assert.equal(h.isStandaloneMode(browserWin, { standalone: 'true' }), false);
+    assert.equal(h.isStandaloneMode(null, null), false);
+
+    // Standalone takes precedence even if a fullscreenElement is somehow present
+    const cap = h.getFullscreenCapability({
+      doc: {
+        fullscreenEnabled: true,
+        fullscreenElement: {},
+        exitFullscreen() {},
+        documentElement: { requestFullscreen() {} },
+      },
+      win: browserWin,
+      nav: { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) Safari/604.1', standalone: true },
+    });
+    assert.deepEqual(cap, { mode: 'hidden', visible: false, supported: false, isFullscreen: false, tip: '' });
+  });
 });
 
 describe('toggleFullscreen and updateFullscreenUI (behavioral)', () => {
@@ -418,6 +507,41 @@ describe('toggleFullscreen and updateFullscreenUI (behavioral)', () => {
     assert.deepEqual(calls, ['webkitRequest', 'webkitExit']);
   });
 
+  it('prefers standard Fullscreen API over WebKit when both are enabled and supported', async () => {
+    const calls = [];
+    const doc = {
+      fullscreenEnabled: true,
+      webkitFullscreenEnabled: true,
+      fullscreenElement: null,
+      webkitFullscreenElement: null,
+      documentElement: {
+        async requestFullscreen() {
+          calls.push('stdRequest');
+          doc.fullscreenElement = doc.documentElement;
+        },
+        webkitRequestFullscreen() {
+          calls.push('webkitRequest');
+          doc.webkitFullscreenElement = doc.documentElement;
+        },
+      },
+      async exitFullscreen() {
+        calls.push('stdExit');
+        doc.fullscreenElement = null;
+      },
+      webkitExitFullscreen() {
+        calls.push('webkitExit');
+        doc.webkitFullscreenElement = null;
+      },
+    };
+    const nav = { userAgent: 'Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) Safari/605.1' };
+    const win = makeWin({ standalone: false });
+    const h = loadFullscreenHarness({ doc, win, nav });
+
+    assert.equal(await h.toggleFullscreen({ doc, win, nav }), 'enter');
+    assert.equal(await h.toggleFullscreen({ doc, win, nav }), 'exit');
+    assert.deepEqual(calls, ['stdRequest', 'stdExit']);
+  });
+
   it('shows the one-tap iPhone tip instead of failing silently', async () => {
     const doc = { fullscreenEnabled: false, documentElement: {} };
     const win = makeWin({ standalone: false });
@@ -453,6 +577,62 @@ describe('toggleFullscreen and updateFullscreenUI (behavioral)', () => {
     assert.equal(h.getTipCalls().length, 0);
   });
 
+  it('hides the button and no-ops toggle when navigator.standalone is true even if matchMedia is false', async () => {
+    const doc = {
+      fullscreenEnabled: true,
+      fullscreenElement: null,
+      exitFullscreen() { throw new Error('Should not exit in navigator.standalone'); },
+      documentElement: { requestFullscreen() { throw new Error('Should not request in navigator.standalone'); } },
+    };
+    const win = makeWin({ standalone: false });
+    const nav = { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) Safari/604.1', standalone: true };
+    const h = loadFullscreenHarness({ doc, win, nav });
+
+    h.updateFullscreenUI();
+    assert.equal(h.btnEl.hidden, true);
+
+    const res = await h.toggleFullscreen({ doc, win, nav });
+    assert.equal(res, 'hidden');
+    assert.equal(h.getTipCalls().length, 0);
+  });
+
+  it('respects support-level feature gating in updateFullscreenUI even when Fullscreen API is available', () => {
+    const src = extractSection(
+      appJs,
+      '// ── Fullscreen Capability & Toggle ─────────────────────',
+      '// ── Voices & Language-Aware Speech Synthesis ───────────'
+    );
+    let enabled = false;
+    const btnEl = createFakeElement();
+    const sandbox = {
+      document: {
+        fullscreenEnabled: true,
+        fullscreenElement: null,
+        exitFullscreen() {},
+        documentElement: { requestFullscreen() {} },
+      },
+      window: makeWin({ standalone: false }),
+      navigator: { userAgent: 'Mozilla/5.0 (Linux; Android 14) Chrome/124.0' },
+      elBtnFullscreen: btnEl,
+      elFullscreenIcon: createFakeElement(),
+      elLblFullscreen: createFakeElement(),
+      prefs: { lang: 'en' },
+      getUiStrings,
+      isSupportFeatureEnabled: (name) => (name === 'fullscreen' ? enabled : true),
+      showToast: () => {},
+    };
+    vm.createContext(sandbox);
+    vm.runInContext(src, sandbox);
+
+    sandbox.updateFullscreenUI();
+    assert.equal(btnEl.hidden, true);
+
+    enabled = true;
+    sandbox.updateFullscreenUI();
+    assert.equal(btnEl.hidden, false);
+    assert.equal(btnEl.getAttribute('aria-label'), EN_UI.fullscreenEnter);
+  });
+
   it('falls back to iPhone tip if requestFullscreen rejects on iPhone, and returns error on desktop', async () => {
     const doc = {
       fullscreenEnabled: true,
@@ -472,6 +652,202 @@ describe('toggleFullscreen and updateFullscreenUI (behavioral)', () => {
     const r2 = await h.toggleFullscreen({ doc, win, nav: desktopNav });
     assert.equal(r2, 'error');
     assert.equal(h.getTipCalls().length, 1);
+
+    const ipadNav = { userAgent: 'Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) Safari/605.1' };
+    const r3 = await h.toggleFullscreen({ doc, win, nav: ipadNav });
+    assert.equal(r3, 'error');
+    assert.equal(h.getTipCalls().length, 1, 'iPad rejection must not trigger iPhone tip');
+  });
+
+  it('handles rejected or synchronously throwing WebKit fullscreen requests and exits cleanly', async () => {
+    const win = makeWin({ standalone: false });
+    const ipadNav = { userAgent: 'Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) Safari/605.1' };
+    const iphoneNav = { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) Safari/604.1' };
+
+    // Rejected WebKit request on iPad -> error, stays in enter state
+    const rejectDoc = {
+      fullscreenEnabled: false,
+      webkitFullscreenEnabled: true,
+      webkitFullscreenElement: null,
+      webkitExitFullscreen() {},
+      documentElement: { async webkitRequestFullscreen() { throw new Error('WebKit denied'); } },
+    };
+    const hReject = loadFullscreenHarness({ doc: rejectDoc, win, nav: ipadNav });
+    assert.equal(await hReject.toggleFullscreen({ doc: rejectDoc, win, nav: ipadNav }), 'error');
+    assert.equal(hReject.btnEl.getAttribute('aria-pressed'), 'false');
+    assert.equal(hReject.iconEl.innerHTML, hReject.constants.expandSvg);
+    assert.equal(hReject.getTipCalls().length, 0);
+
+    // Synchronously throwing WebKit request on iPhone -> tip
+    const throwDoc = {
+      fullscreenEnabled: false,
+      webkitFullscreenEnabled: true,
+      webkitFullscreenElement: null,
+      webkitExitFullscreen() {},
+      documentElement: { webkitRequestFullscreen() { throw new Error('Not allowed'); } },
+    };
+    const hThrow = loadFullscreenHarness({ doc: throwDoc, win, nav: iphoneNav });
+    assert.equal(await hThrow.toggleFullscreen({ doc: throwDoc, win, nav: iphoneNav }), 'tip');
+    assert.equal(hThrow.getTipCalls().length, 1);
+    assert.equal(hThrow.getTipCalls()[0].msg, EN_UI.fullscreenIosFallback);
+
+    // Synchronously throwing WebKit exit while active -> error, keeps exit state
+    const stickyWebkitDoc = {
+      fullscreenEnabled: false,
+      webkitFullscreenEnabled: true,
+      webkitFullscreenElement: {},
+      webkitExitFullscreen() { throw new Error('Exit blocked'); },
+      documentElement: { webkitRequestFullscreen() {} },
+    };
+    const hSticky = loadFullscreenHarness({ doc: stickyWebkitDoc, win, nav: ipadNav });
+    assert.equal(await hSticky.toggleFullscreen({ doc: stickyWebkitDoc, win, nav: ipadNav }), 'error');
+    assert.equal(hSticky.btnEl.getAttribute('aria-pressed'), 'true');
+    assert.equal(hSticky.iconEl.innerHTML, hSticky.constants.compressSvg);
+    assert.equal(hSticky.btnEl.getAttribute('aria-label'), EN_UI.fullscreenExit);
+  });
+
+  it('syncs UI and layout metrics on native fullscreenchange, webkitfullscreenchange, fullscreenerror, and standalone change events', () => {
+    const fsSrc = extractSection(
+      appJs,
+      '// ── Fullscreen Capability & Toggle ─────────────────────',
+      '// ── Voices & Language-Aware Speech Synthesis ───────────'
+    );
+    const wireSrc = extractSection(
+      appJs,
+      'if (elBtnFullscreen) {',
+      'if (elToast) {'
+    );
+
+    const runEventWiring = ({ useLegacyAddListener = false } = {}) => {
+      const docListeners = new Map();
+      const mqListeners = [];
+      const rafCallbacks = [];
+      let metricUpdates = 0;
+      const btnEl = createFakeElement();
+      const iconEl = createFakeElement();
+      const labelEl = createFakeElement();
+      const doc = {
+        fullscreenEnabled: true,
+        webkitFullscreenEnabled: true,
+        fullscreenElement: null,
+        webkitFullscreenElement: null,
+        documentElement: { requestFullscreen() {}, webkitRequestFullscreen() {} },
+        exitFullscreen() {},
+        webkitExitFullscreen() {},
+        addEventListener(type, fn) {
+          if (!docListeners.has(type)) docListeners.set(type, []);
+          docListeners.get(type).push(fn);
+        },
+        emit(type) {
+          for (const fn of docListeners.get(type) || []) fn({ type });
+        },
+      };
+      const win = {
+        _standalone: false,
+        matchMedia(query) {
+          if (query === '(display-mode: standalone)') {
+            const mql = {
+              get matches() { return win._standalone; },
+            };
+            if (useLegacyAddListener) {
+              mql.addListener = (fn) => { mqListeners.push(fn); };
+            } else {
+              mql.addEventListener = (type, fn) => { if (type === 'change') mqListeners.push(fn); };
+            }
+            return mql;
+          }
+          return { matches: false, addEventListener() {} };
+        },
+        requestAnimationFrame(cb) { rafCallbacks.push(cb); return rafCallbacks.length; },
+      };
+      const nav = { userAgent: 'Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) Safari/605.1', standalone: false };
+      const sandbox = {
+        document: doc,
+        window: win,
+        navigator: nav,
+        elBtnFullscreen: btnEl,
+        elFullscreenIcon: iconEl,
+        elLblFullscreen: labelEl,
+        prefs: { lang: 'en' },
+        getUiStrings,
+        showToast: () => {},
+        updateScrollingGridMetrics: () => { metricUpdates += 1; },
+      };
+      btnEl.addEventListener = () => {};
+      vm.createContext(sandbox);
+      vm.runInContext(`${fsSrc}\n${wireSrc}\nupdateFullscreenUI();`, sandbox);
+      return {
+        doc,
+        win,
+        nav,
+        btnEl,
+        iconEl,
+        labelEl,
+        mqListeners,
+        rafCallbacks,
+        getMetricUpdates: () => metricUpdates,
+        constants: {
+          expandSvg: vm.runInContext('FULLSCREEN_EXPAND_SVG', sandbox),
+          compressSvg: vm.runInContext('FULLSCREEN_COMPRESS_SVG', sandbox),
+        },
+      };
+    };
+
+    const env = runEventWiring({ useLegacyAddListener: false });
+    assert.equal(env.btnEl.hidden, false);
+    assert.equal(env.btnEl.getAttribute('aria-pressed'), 'false');
+
+    // Standard enter then native exit (Escape/OS back)
+    env.doc.fullscreenElement = env.doc.documentElement;
+    env.doc.emit('fullscreenchange');
+    assert.equal(env.btnEl.getAttribute('aria-pressed'), 'true');
+    assert.equal(env.iconEl.innerHTML, env.constants.compressSvg);
+    assert.equal(env.getMetricUpdates(), 1);
+    env.rafCallbacks.pop()();
+    assert.equal(env.getMetricUpdates(), 2);
+
+    env.doc.fullscreenElement = null;
+    env.doc.emit('fullscreenchange');
+    assert.equal(env.btnEl.getAttribute('aria-pressed'), 'false');
+    assert.equal(env.iconEl.innerHTML, env.constants.expandSvg);
+    assert.equal(env.labelEl.textContent, EN_UI.fullscreenEnter);
+
+    // WebKit enter then native exit on iPad
+    env.doc.fullscreenEnabled = false;
+    env.doc.webkitFullscreenElement = env.doc.documentElement;
+    env.doc.emit('webkitfullscreenchange');
+    assert.equal(env.btnEl.getAttribute('aria-pressed'), 'true');
+    assert.equal(env.iconEl.innerHTML, env.constants.compressSvg);
+
+    env.doc.webkitFullscreenElement = null;
+    env.doc.emit('webkitfullscreenchange');
+    assert.equal(env.btnEl.getAttribute('aria-pressed'), 'false');
+    assert.equal(env.iconEl.innerHTML, env.constants.expandSvg);
+
+    // fullscreenerror / webkitfullscreenerror keep UI aligned with actual DOM state
+    env.doc.fullscreenEnabled = true;
+    env.doc.fullscreenElement = env.doc.documentElement;
+    env.doc.emit('fullscreenerror');
+    assert.equal(env.btnEl.getAttribute('aria-pressed'), 'true');
+    env.doc.fullscreenElement = null;
+    env.doc.emit('webkitfullscreenerror');
+    assert.equal(env.btnEl.getAttribute('aria-pressed'), 'false');
+
+    // Dynamic display-mode: standalone change hides and restores #btn-fullscreen
+    assert.equal(env.mqListeners.length, 1);
+    env.win._standalone = true;
+    env.mqListeners[0]({ matches: true });
+    assert.equal(env.btnEl.hidden, true);
+    env.win._standalone = false;
+    env.mqListeners[0]({ matches: false });
+    assert.equal(env.btnEl.hidden, false);
+
+    // Legacy MediaQueryList.addListener fallback
+    const legacy = runEventWiring({ useLegacyAddListener: true });
+    assert.equal(legacy.mqListeners.length, 1);
+    legacy.win._standalone = true;
+    legacy.mqListeners[0]({ matches: true });
+    assert.equal(legacy.btnEl.hidden, true);
   });
 
   it('uses localized fullscreen enter/exit and iPhone fallback strings for all 12 languages', async () => {
