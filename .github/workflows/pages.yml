@@ -56,9 +56,19 @@ jobs:
           copy_app main-src _site
           copy_app beta-src _site/beta
 
-          # Keep beta's Service Worker cache isolated so visiting /beta/ never evicts main's offline cache
+          # Keep main and beta Service Worker caches isolated so neither channel evicts the other
           node - << 'NODE'
           const fs = require('fs');
+          const mainSwPath = '_site/sw.js';
+          if (fs.existsSync(mainSwPath)) {
+            let sw = fs.readFileSync(mainSwPath, 'utf8');
+            sw = sw.replace(
+              /keys\.filter\(\(k\)\s*=>\s*k\s*!==\s*CACHE_NAME\)/g,
+              "keys.filter((k) => k.startsWith('momma-voice-') && !k.endsWith('-beta') && k !== CACHE_NAME)"
+            );
+            fs.writeFileSync(mainSwPath, sw);
+          }
+
           const swPath = '_site/beta/sw.js';
           if (fs.existsSync(swPath)) {
             let sw = fs.readFileSync(swPath, 'utf8');

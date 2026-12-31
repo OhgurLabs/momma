@@ -14,32 +14,105 @@ const BETA = `${MAIN}beta/`;
 
 let work;
 let site;
-const read = (rel) => fs.readFileSync(path.join(site, rel), 'utf8');
+let legacyWork;
+let legacySite;
+const read = (rel, siteDir = site) => fs.readFileSync(path.join(siteDir, rel), 'utf8');
 
-// Run the real assembly script from pages.yml (both channels from this checkout).
-before(() => {
-  work = fs.mkdtempSync(path.join(os.tmpdir(), 'iris-pwa-'));
+// Exact activate/precache behavior deployed on origin/main (9a7db21, v1.1.6):
+// evicts every cache !== CACHE_NAME unless dual-channel assembly scopes it.
+const LEGACY_MAIN_SW = `const CACHE_NAME = 'momma-voice-v24';
+const ASSETS = [
+  './',
+  './index.html',
+  './styles.css',
+  './langs.js',
+  './predictions.js',
+  './search-vocab.js',
+  './tts-neural.js',
+  './app.js',
+  './manifest.webmanifest',
+  './icon.svg',
+];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting())
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys().then((keys) =>
+      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+    ).then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', (event) => {
+  if (event.request.method !== 'GET') return;
+  let isSameOrigin = false;
+  try {
+    isSameOrigin = new URL(event.request.url).origin === self.location.origin;
+  } catch {
+    isSameOrigin = false;
+  }
+  const isNavigation = event.request.mode === 'navigate';
+  if (!isSameOrigin && !isNavigation) return;
+  event.respondWith(
+    fetch(event.request)
+      .then((resp) => {
+        if (isSameOrigin && resp && resp.status === 200 && resp.type === 'basic') {
+          const clone = resp.clone();
+          caches.open(CACHE_NAME).then((c) => c.put(event.request, clone));
+        }
+        return resp;
+      })
+      .catch((err) =>
+        caches.match(event.request).then((cached) => {
+          if (cached) return cached;
+          if (isNavigation || isSameOrigin) return caches.match('./index.html');
+          throw err;
+        })
+      )
+  );
+});
+`;
+
+function assembleDualChannel(prefix, mainSwOverride) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
   for (const src of ['main-src', 'beta-src']) {
-    fs.mkdirSync(path.join(work, src));
+    fs.mkdirSync(path.join(dir, src));
     for (const entry of fs.readdirSync(ROOT, { withFileTypes: true })) {
-      if (entry.isFile()) fs.copyFileSync(path.join(ROOT, entry.name), path.join(work, src, entry.name));
+      if (entry.isFile()) fs.copyFileSync(path.join(ROOT, entry.name), path.join(dir, src, entry.name));
     }
+  }
+  if (mainSwOverride !== undefined) {
+    fs.writeFileSync(path.join(dir, 'main-src', 'sw.js'), mainSwOverride, 'utf8');
   }
   const workflow = fs.readFileSync(path.join(ROOT, '.github/workflows/pages.yml'), 'utf8');
   const block = workflow.match(/- name: Assemble dual-branch site[^\n]*\n\s*run: \|\n([\s\S]*?)\n\s*- name: Setup Pages/);
   assert.ok(block, 'assembly step not found in pages.yml');
-  execFileSync('bash', ['-c', block[1].replace(/^ {10}/gm, '')], { cwd: work });
-  site = path.join(work, '_site');
+  execFileSync('bash', ['-c', block[1].replace(/^ {10}/gm, '')], { cwd: dir });
+  return { dir, siteDir: path.join(dir, '_site') };
+}
+
+// Run the real assembly script from pages.yml for both HEAD+HEAD and legacy origin/main+HEAD.
+before(() => {
+  ({ dir: work, siteDir: site } = assembleDualChannel('iris-pwa-'));
+  ({ dir: legacyWork, siteDir: legacySite } = assembleDualChannel('iris-pwa-legacy-', LEGACY_MAIN_SW));
 });
 
-after(() => fs.rmSync(work, { recursive: true, force: true }));
+after(() => {
+  fs.rmSync(work, { recursive: true, force: true });
+  fs.rmSync(legacyWork, { recursive: true, force: true });
+});
 
 // Minimal service-worker host: real sw.js, in-memory CacheStorage, switchable network.
-function loadWorker(swRel, scope, store = new Map()) {
+function loadWorker(swRel, scope, store = new Map(), siteDir = site) {
   const net = { online: true };
   const respond = (url) => {
     const rel = new URL(url).pathname.replace('/momma-voice/', '').replace(/(^|\/)$/, '$1index.html');
-    const file = path.join(site, rel);
+    const file = path.join(siteDir, rel);
     const ok = fs.existsSync(file);
     const body = ok ? fs.readFileSync(file, 'utf8') : '';
     const resp = { url, status: ok ? 200 : 404, type: 'basic', body, clone: () => resp };
@@ -80,7 +153,7 @@ function loadWorker(swRel, scope, store = new Map()) {
     skipWaiting: async () => {},
     clients: { claim: async () => {} },
   };
-  vm.runInNewContext(read(swRel), { self, caches, fetch, URL });
+  vm.runInNewContext(read(swRel, siteDir), { self, caches, fetch, URL });
 
   const lifecycle = async (type) => {
     let done;
@@ -155,8 +228,10 @@ describe('beta offline launch', () => {
     const store = new Map();
     const main = loadWorker('sw.js', MAIN, store);
     const beta = loadWorker('beta/sw.js', BETA, store);
-    await main.install();
     await beta.install();
+    await beta.activate();
+    await main.install();
+    await main.activate();
     beta.net.online = false;
 
     for (const url of [`${BETA}index.html`, BETA, `${BETA}index.html?source=homescreen`]) {
@@ -196,6 +271,62 @@ describe('beta cache isolation', () => {
     assert.deepEqual(
       [...worker.store.keys()].sort(),
       ['momma-voice-v30', version, `${version}-beta`, 'transformers-cache'].sort(),
+    );
+  });
+
+  it('scopes legacy origin/main (9a7db21) worker during assembly so it cannot delete beta caches', async () => {
+    const assembledMainSw = read('sw.js', legacySite);
+    assert.match(assembledMainSw, /CACHE_NAME = 'momma-voice-v24';/);
+    assert.doesNotMatch(assembledMainSw, /keys\.filter\(\(k\)\s*=>\s*k\s*!==\s*CACHE_NAME\)/);
+
+    const store = new Map(
+      ['momma-voice-v23', 'momma-voice-v24', 'momma-voice-v30-beta', `${version}-beta`, 'transformers-cache']
+        .map((name) => [name, new Map()]),
+    );
+    const legacyMain = loadWorker('sw.js', MAIN, store, legacySite);
+    await legacyMain.activate();
+    assert.deepEqual(
+      [...store.keys()].sort(),
+      ['momma-voice-v24', 'momma-voice-v30-beta', `${version}-beta`, 'transformers-cache'].sort(),
+    );
+  });
+
+  it('keeps beta launching offline after visiting assembled legacy origin/main (9a7db21)', async () => {
+    const store = new Map();
+    const legacyMain = loadWorker('sw.js', MAIN, store, legacySite);
+    const beta = loadWorker('beta/sw.js', BETA, store, legacySite);
+
+    // Install and activate beta first, then visit/activate main on the same origin.
+    await beta.install();
+    await beta.activate();
+    await legacyMain.install();
+    await legacyMain.activate();
+
+    assert.ok(store.has(`${version}-beta`), 'beta cache must survive main activation');
+    assert.ok(store.has('momma-voice-v24'), 'main cache must stay present');
+
+    beta.net.online = false;
+    for (const url of [`${BETA}index.html`, BETA, `${BETA}index.html?source=homescreen`]) {
+      const resp = await beta.request(url, 'navigate');
+      assert.ok(resp, `missing offline response for ${url}`);
+      assert.ok(resp.url.startsWith(BETA), `${url} left beta scope: ${resp.url}`);
+      assert.match(resp.body, /<title>IRIS \(Beta\)<\/title>/);
+    }
+    const script = await beta.request(`${BETA}app.js`);
+    assert.ok(script, 'beta app.js must remain cached offline');
+    assert.equal(script.url, `${BETA}app.js`);
+  });
+
+  it('keeps legacy origin/main cache intact when HEAD beta activates', async () => {
+    const store = new Map(
+      ['momma-voice-v24', 'momma-voice-v30-beta', `${version}-beta`, 'transformers-cache']
+        .map((name) => [name, new Map()]),
+    );
+    const beta = loadWorker('beta/sw.js', BETA, store, legacySite);
+    await beta.activate();
+    assert.deepEqual(
+      [...store.keys()].sort(),
+      ['momma-voice-v24', `${version}-beta`, 'transformers-cache'].sort(),
     );
   });
 });
