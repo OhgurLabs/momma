@@ -2733,6 +2733,23 @@ function handleTilePress(item) {
   renderTiles();
 }
 
+// Enter in either letter input selects the top match: 1-tap add by default,
+// highlight in Preview mode, and a second Enter confirms the highlighted word.
+function handleFilterEnter() {
+  if (!isFilterActive()) return;
+  const first = getCurrentTiles()[0];
+  if (!first) return;
+  const firstKey = first.insertText || first.text;
+  const currentKey = selectedPreviewItem ? (selectedPreviewItem.insertText || selectedPreviewItem.text) : null;
+  if (currentKey && currentKey === firstKey && shouldHighlightBeforeAdd(first)) {
+    const chosen = selectedPreviewItem;
+    selectedPreviewItem = null;
+    handleTileTap(chosen);
+    return;
+  }
+  handleTilePress(first);
+}
+
 function renderWordPreview() {
   if (!elWordPreviewBar) return;
   const previewAllowed = typeof isSupportFeatureEnabled === 'function'
@@ -2853,7 +2870,7 @@ if (elSearchLetters) {
     b.textContent = ch;
     b.setAttribute('aria-label', `Letter ${ch}`);
     b.addEventListener('click', () => {
-      const nextChar = searchQuery.length === 0 ? ch : ch.toLowerCase();
+      const nextChar = ch.toLowerCase();
       onSearchQueryInput(searchQuery + nextChar);
     });
     elSearchLetters.appendChild(b);
@@ -2954,9 +2971,7 @@ elInlineLetterInput?.addEventListener('keydown', (e) => {
     try { elInlineLetterInput.blur(); } catch {}
   } else if (e.key === 'Enter') {
     e.preventDefault();
-    if (!isFilterActive()) return;
-    const first = getCurrentTiles()[0];
-    if (first) handleTileTap(first);
+    handleFilterEnter();
   } else if (e.key === 'Backspace' && (elInlineLetterInput.value || '') === '') {
     // Do not corrupt sentence tokens when Backspace is pressed on an empty filter.
     return;
@@ -2976,8 +2991,7 @@ elSearchInput?.addEventListener('keydown', (e) => {
     setSearchOpen(false, false);
   } else if (e.key === 'Enter') {
     e.preventDefault();
-    const first = getCurrentTiles()[0];
-    if (first) handleTileTap(first);
+    handleFilterEnter();
   }
 });
 

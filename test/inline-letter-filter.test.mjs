@@ -297,6 +297,10 @@ function loadInlineFilterHarness({
       now += 400;
       return elInlineLetterInput.dispatch('keydown', { key });
     },
+    keydownSearch(key) {
+      now += 400;
+      return elSearchInput.dispatch('keydown', { key });
+    },
     tapTileAt(index) {
       now += 400;
       const btn = elGrid.children[index];
@@ -508,6 +512,94 @@ describe('app.js inline letter filter behavioral tests', () => {
     assert.equal(h.getActiveTab(), 'next');
   });
 
+  it('adds the top match on Enter with Preview off at Full support and clears the filter', () => {
+    const h = loadInlineFilterHarness({ supportLevel: 'full', previewMode: false, withWordPreview: true });
+    h.type('e');
+    const topLabel = h.getTileLabels()[0];
+    assert.ok(topLabel, 'Expected a top match for "e"');
+    assert.equal(h.sandbox.shouldHighlightBeforeAdd({ text: topLabel, role: 'next' }), false);
+
+    const { prevented } = h.keydown('Enter');
+    assert.equal(prevented, true);
+    assert.deepEqual(h.getTokenTexts(), [topLabel]);
+    assert.equal(h.getSearchQuery(), '');
+    assert.equal(h.elInlineLetterInput.value, '');
+    assert.equal(h.elSearchInput.value, '');
+    assert.equal(h.elBtnInlineFilterClear.hidden, true);
+    assert.equal(h.bodyClassList.contains('is-filtering'), false);
+    assert.equal(h.elWordPreviewBar.hidden, true);
+    assert.equal(h.getActiveTab(), 'next');
+  });
+
+  it('Enter with Preview on highlights the top match without adding, and a second Enter adds it', () => {
+    const h = loadInlineFilterHarness({ supportLevel: 'full', previewMode: true, withWordPreview: true });
+    h.type('ma');
+    const topLabel = h.getTileLabels()[0];
+    assert.ok(topLabel, 'Expected a top match for "ma"');
+    const topTile = h.elGrid.children[0];
+    assert.equal(topTile.dataset.role === 'urgent', false, 'Top "ma" match must be previewable');
+
+    h.keydown('Enter');
+    assert.deepEqual(h.getTokenTexts(), [], 'Preview ON must not append on the first Enter');
+    assert.equal(h.getSearchQuery(), 'ma');
+    assert.equal(h.elInlineLetterInput.value, 'ma');
+    assert.equal(h.elWordPreviewBar.hidden, false);
+    assert.equal(h.bodyClassList.contains('has-word-preview'), true);
+    const selected = h.elGrid.children.filter(btn => btn.classList.contains('is-selected'));
+    assert.equal(selected.length, 1);
+    assert.equal(selected[0].children[0].textContent, topLabel);
+
+    h.keydown('Enter');
+    assert.deepEqual(h.getTokenTexts(), [topLabel], 'Second Enter confirms the highlighted word');
+    assert.equal(h.getSearchQuery(), '');
+    assert.equal(h.elInlineLetterInput.value, '');
+    assert.equal(h.elSearchInput.value, '');
+    assert.equal(h.elBtnInlineFilterClear.hidden, true);
+    assert.equal(h.bodyClassList.contains('is-filtering'), false);
+    assert.equal(h.elWordPreviewBar.hidden, true);
+    assert.equal(h.bodyClassList.contains('has-word-preview'), false);
+    assert.equal(h.getActiveTab(), 'next');
+  });
+
+  it('applies the same Enter Preview rule to the #word-search-input handler', () => {
+    const instant = loadInlineFilterHarness({ supportLevel: 'full', previewMode: false, withWordPreview: true });
+    instant.sandbox.searchOpen = true;
+    instant.elSearchBar.hidden = false;
+    instant.sandbox.onSearchQueryInput('e');
+    const topLabel = instant.getTileLabels()[0];
+    assert.ok(topLabel, 'Expected a top match for "e"');
+
+    const { prevented } = instant.keydownSearch('Enter');
+    assert.equal(prevented, true);
+    assert.deepEqual(instant.getTokenTexts(), [topLabel]);
+    assert.equal(instant.getSearchQuery(), '');
+    assert.equal(instant.getSearchOpen(), false);
+    assert.equal(instant.elSearchBar.hidden, true);
+    assert.equal(instant.elInlineLetterInput.value, '');
+    assert.equal(instant.elWordPreviewBar.hidden, true);
+
+    const preview = loadInlineFilterHarness({ supportLevel: 'full', previewMode: true, withWordPreview: true });
+    preview.sandbox.searchOpen = true;
+    preview.elSearchBar.hidden = false;
+    preview.sandbox.onSearchQueryInput('ma');
+    const topPreviewLabel = preview.getTileLabels()[0];
+    assert.ok(topPreviewLabel, 'Expected a top match for "ma"');
+
+    preview.keydownSearch('Enter');
+    assert.deepEqual(preview.getTokenTexts(), [], 'Preview ON must not append on the first Enter');
+    assert.equal(preview.getSearchQuery(), 'ma');
+    assert.equal(preview.elWordPreviewBar.hidden, false);
+    assert.equal(preview.bodyClassList.contains('has-word-preview'), true);
+
+    preview.keydownSearch('Enter');
+    assert.deepEqual(preview.getTokenTexts(), [topPreviewLabel]);
+    assert.equal(preview.getSearchQuery(), '');
+    assert.equal(preview.elSearchInput.value, '');
+    assert.equal(preview.elInlineLetterInput.value, '');
+    assert.equal(preview.elWordPreviewBar.hidden, true);
+    assert.equal(preview.getActiveTab(), 'next');
+  });
+
   it('does not corrupt tokenObjects when pressing Backspace on an empty inline filter', () => {
     const h = loadInlineFilterHarness();
     h.type('ma');
@@ -518,6 +610,8 @@ describe('app.js inline letter filter behavioral tests', () => {
     h.elInlineLetterInput.value = '';
     h.keydown('Backspace');
     assert.deepEqual(h.getTokenTexts(), before);
+    assert.equal(h.getSearchQuery(), '');
+    assert.equal(h.elInlineLetterInput.value, '');
     assert.equal(h.getActiveTab(), 'next');
   });
 
@@ -744,7 +838,24 @@ describe('A–Z chooser collapse through 820px and shared 1-tap searchQuery', ()
 
   it('letter taps and #word-search-input write the same searchQuery as #inline-letter-input, and tiles add in 1 tap unless Preview', () => {
     const letterTap = extractSection(appJs, "b.addEventListener('click', () => {", 'if (elSearchLetterGroups)');
+    assert.match(letterTap, /const nextChar = ch\.toLowerCase\(\);/);
     assert.match(letterTap, /onSearchQueryInput\(searchQuery \+ nextChar\)/);
+
+    const inlineKeydown = extractSection(
+      appJs,
+      "elInlineLetterInput?.addEventListener('keydown'",
+      "elBtnInlineFilterClear?.addEventListener('click'"
+    );
+    assert.match(inlineKeydown, /handleFilterEnter\(\)/);
+    assert.doesNotMatch(inlineKeydown, /handleTileTap\(first\)/);
+
+    const searchKeydown = extractSection(
+      appJs,
+      "elSearchInput?.addEventListener('keydown'",
+      "elBtnSearchBack?.addEventListener('click'"
+    );
+    assert.match(searchKeydown, /handleFilterEnter\(\)/);
+    assert.doesNotMatch(searchKeydown, /handleTileTap\(first\)/);
 
     const searchInput = extractSection(
       appJs,
