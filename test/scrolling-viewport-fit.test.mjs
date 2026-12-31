@@ -675,6 +675,12 @@ describe('scripts/audit-chains.mjs scroll_fit viewport exports and thresholds', 
 });
 
 describe('bottom safe-area consolidation, zero-inset minimum, and viewport-fit accounting', () => {
+  it('disables pinch zoom while keeping scrolling', () => {
+    assert.match(indexHtml, /name="viewport"\s+content="[^"]*maximum-scale=1, user-scalable=no/);
+    assert.match(stylesCss, /html,\nbody \{\n  touch-action: pan-x pan-y;\n\}/);
+    assert.match(appJs, /\['gesturestart', 'gesturechange'\][\s\S]{0,120}preventDefault\(\), \{ passive: false \}/);
+  });
+
   it('preserves viewport-fit=cover in index.html', () => {
     assert.match(indexHtml, /<meta\s+name="viewport"\s+content="[^"]*viewport-fit=cover[^"]*"\s*\/>/);
   });
