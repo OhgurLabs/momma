@@ -3223,8 +3223,7 @@ body[data-support-level="standard"] #btn-preview-mode,
 body[data-support-level="standard"] #word-preview-bar,
 body[data-support-level="standard"] #btn-flip-langs,
 body[data-support-level="standard"] #speak-language-group,
-body[data-support-level="standard"] #pinned-topics-group,
-body[data-support-level="standard"] #grid-cols-row {
+body[data-support-level="standard"] #pinned-topics-group {
   display: none !important;
 }
 

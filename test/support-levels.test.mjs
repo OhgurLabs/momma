@@ -569,13 +569,21 @@ describe('Progressive disclosure DOM visibility, tabs & column clamping', () => 
     h.setTab('people');
     assert.equal(h.els.get('btn-quick-edit-people').hidden, false);
 
-    // Smart auto columns ignore custom 8-col pref in Standard
+    // Standard honors a saved column choice, still clamped to what fits the screen
+    h.setTab('starters');
+    assert.equal(h.sandbox.getActiveCols(), 8);
+    h.setTab('momma');
+    assert.equal(h.sandbox.getActiveCols(), 8);
+    h.setViewport(390, 690);
+    assert.equal(h.sandbox.getActiveCols(), 4);
+
+    // Auto keeps the smart defaults
+    h.sandbox.prefs.cols = 'auto';
+    assert.equal(h.sandbox.getActiveCols(), 2);
+    h.setViewport(1104, 840);
+    assert.equal(h.sandbox.getActiveCols(), 5);
     h.setTab('starters');
     assert.equal(h.sandbox.getActiveCols(), 4);
-    h.setTab('momma');
-    assert.equal(h.sandbox.getActiveCols(), 5);
-    h.setViewport(390, 690);
-    assert.equal(h.sandbox.getActiveCols(), 2);
   });
 
   it('Level 3 (Full): unlocks all buttons, tabs, Topics, pinned topics, flip pill, and 1-10 custom columns', () => {
@@ -637,8 +645,8 @@ describe('Progressive disclosure DOM visibility, tabs & column clamping', () => 
         assert.equal(supported.els.get('btn-flip-langs').hidden, true, `${level}: #btn-flip-langs restriction unchanged`);
         assert.equal(supported.elSpeakLanguageGroup.hidden, true, `${level}: #speak-language-group hidden`);
         assert.equal(supported.elPinnedTopicsGroup.hidden, true, `${level}: #pinned-topics-group hidden`);
-        assert.equal(supported.elGridColsRow.hidden, level === 'standard', `${level}: #grid-cols-row visibility unchanged`);
-        assert.equal(supported.elGridColsSelect.hidden, true, `${level}: #grid-cols-select hidden`);
+        assert.equal(supported.elGridColsRow.hidden, false, `${level}: #grid-cols-row shown`);
+        assert.equal(supported.elGridColsSelect.hidden, level === 'essential', `${level}: #grid-cols-select locked only in Essential`);
       } else {
         assert.equal(supported.elSpeakLanguageGroup.hidden, false, `${level}: #speak-language-group shown`);
         assert.equal(supported.elPinnedTopicsGroup.hidden, false, `${level}: #pinned-topics-group shown`);
@@ -1000,7 +1008,6 @@ describe('Settings Interface Level selector, gating & backup persistence', () =>
       'body[data-support-level="essential"] #grid-cols-select',
       'body[data-support-level="standard"] #speak-language-group',
       'body[data-support-level="standard"] #pinned-topics-group',
-      'body[data-support-level="standard"] #grid-cols-row',
       '#speak-language-group[hidden]',
       '#pinned-topics-group[hidden]',
       '#grid-cols-row[hidden]',
@@ -1010,6 +1017,7 @@ describe('Settings Interface Level selector, gating & backup persistence', () =>
       assert.ok(stylesCss.includes(sel), `Missing Settings CSS guard: ${sel}`);
     }
     assert.doesNotMatch(stylesCss, /body\[data-support-level="(?:essential|standard|full)"\]\s+#support-level-group/);
+    assert.doesNotMatch(stylesCss, /body\[data-support-level="standard"\]\s+#grid-cols-/);
   });
 
   it('syncs radios in openSettingsModal(), switches live, gates Full-only Settings controls, and preserves saved prefs', () => {
@@ -1075,10 +1083,19 @@ describe('Settings Interface Level selector, gating & backup persistence', () =>
     assert.deepEqual(h.getTabIds(), ['starters', 'urgent', 'people', 'momma']);
     assert.equal(h.elSpeakLanguageGroup.hidden, true);
     assert.equal(h.elPinnedTopicsGroup.hidden, true);
-    assert.equal(h.elGridColsRow.hidden, true);
+    assert.equal(h.elGridColsRow.hidden, false);
     assert.equal(h.elGridColsLockPill.hidden, true);
-    assert.equal(h.elGridColsSelect.hidden, true);
-    assert.equal(h.elGridColsSelect.disabled, true);
+    assert.equal(h.elGridColsSelect.hidden, false);
+    assert.equal(h.elGridColsSelect.disabled, false);
+
+    // Caregivers can change columns in Standard, and the choice is saved
+    h.elGridColsSelect.value = '3';
+    h.elGridColsSelect.dispatchEvent('change');
+    assert.equal(h.sandbox.prefs.cols, 3);
+    assert.equal(JSON.parse(h.localStorage.getItem('momma-voice-state-v2')).cols, 3);
+    h.elGridColsSelect.value = '6';
+    h.elGridColsSelect.dispatchEvent('change');
+    assert.equal(h.sandbox.prefs.cols, 6);
 
     // Switch live Standard -> Full via radio change listener: everything restored intact
     h.supportLevelRadios.full.checked = true;
@@ -1199,7 +1216,7 @@ describe('Settings Interface Level selector, gating & backup persistence', () =>
     assert.equal(h.body.dataset.supportLevel, 'standard');
     assert.equal(h.elSpeakLanguageGroup.hidden, true);
     assert.equal(h.elPinnedTopicsGroup.hidden, true);
-    assert.equal(h.elGridColsRow.hidden, true);
+    assert.equal(h.elGridColsRow.hidden, false);
     assert.equal(JSON.parse(h.localStorage.getItem('momma-voice-state-v2')).supportLevel, 'standard');
     assert.deepEqual(Array.from(h.sandbox.prefs.peopleList), ['Grandma', 'Nurse Lee']);
     assert.deepEqual(JSON.parse(JSON.stringify(h.sandbox.prefs.customBoardWords)), exported.customBoardWords);

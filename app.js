@@ -194,7 +194,7 @@ const SUPPORT_LEVEL_CONFIG = {
       topics: false,
       mommaTab: true,
       quickEditPeople: true,
-      customCols: false,
+      customCols: true,
     },
   },
   full: {
@@ -452,8 +452,6 @@ function getActiveCols() {
   let requested;
   if (level === 'essential') {
     requested = pref === 'auto' ? 2 : Math.max(1, Math.min(pref, 2));
-  } else if (level === 'standard') {
-    requested = getAutoCols(w, activeTab);
   } else {
     requested = pref === 'auto' ? getAutoCols(w, activeTab) : pref;
   }
@@ -499,9 +497,7 @@ function updateGridColsNote() {
     : 'full';
   const effective = getActiveCols();
   if (level === 'essential') {
-    note.textContent = `Essential level locks buttons to giant 1–2 columns (showing ${effective} ${effective === 1 ? 'column' : 'columns'}). Switch to Full for 1–10 columns.`;
-  } else if (level === 'standard') {
-    note.textContent = `Standard level uses smart auto sizing (showing ${effective} columns on this screen; switch to Full for 1–10 custom columns)`;
+    note.textContent = `Essential level locks buttons to giant 1–2 columns (showing ${effective} ${effective === 1 ? 'column' : 'columns'}). Switch to Standard or Full for 1–10 columns.`;
   } else if (pref === 'auto') {
     note.textContent = `Auto mode: showing ${effective} columns on this screen (max ${maxSafe} here, up to 10 on wide tablets)`;
   } else if (pref > maxSafe) {
@@ -1373,7 +1369,7 @@ function renderSupportLevelSettings(level = normalizeSupportLevel(prefs.supportL
   if (pinnedTopicsGroup) pinnedTopicsGroup.hidden = !isFull;
 
   const gridColsRow = getEl('grid-cols-row');
-  if (gridColsRow) gridColsRow.hidden = normalized === 'standard';
+  if (gridColsRow) gridColsRow.hidden = false;
 
   const gridColsTitle = getEl('grid-cols-title');
   if (gridColsTitle) {
@@ -1390,8 +1386,8 @@ function renderSupportLevelSettings(level = normalizeSupportLevel(prefs.supportL
 
   const gridColsSelect = getEl('grid-cols-select');
   if (gridColsSelect) {
-    gridColsSelect.hidden = !isFull;
-    gridColsSelect.disabled = !isFull;
+    gridColsSelect.hidden = isEssential;
+    gridColsSelect.disabled = isEssential;
   }
 
   if (typeof updateGridColsNote === 'function') {
