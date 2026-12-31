@@ -168,8 +168,10 @@ describe('IRIS Brand Metadata, Iris Icon, Large Letter Scroller & Word Preview W
     assert.ok(app.includes("if (item.role === 'urgent') return false;"));
   });
 
-  it('preserves v1.2 #btn-fullscreen and #btn-back-topics alongside #btn-search and #btn-preview-mode', () => {
-    assert.match(html, /id="btn-search"/);
+  it('preserves v1.2 #btn-fullscreen and #btn-back-topics and puts #btn-preview-mode where Find was', () => {
+    assert.doesNotMatch(html, /id="btn-search"|id="lbl-find"/);
+    assert.match(html, /<div class="top-actions">\s*<button type="button" class="icon-btn" id="btn-preview-mode"/);
+    assert.equal(html.match(/id="btn-preview-mode"/g).length, 1);
     assert.match(html, /id="btn-fullscreen"/);
     assert.match(html, /id="btn-preview-mode"/);
     assert.match(html, /id="btn-back-topics"/);

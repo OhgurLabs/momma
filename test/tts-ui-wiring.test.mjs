@@ -385,6 +385,69 @@ describe('app.js BCP-47 voice matching (pt-BR/pt-PT) & missing-OS-voice handling
     assert.equal(hChosen.pickBestLocalVoice('pt').name, 'Joana');
   });
 
+  it('on iPhone and iPad, Automatic English prefers Samantha over novelty voices that sort first', () => {
+    const voices = [
+      { name: 'Albert', lang: 'en-US', localService: true, voiceURI: 'com.apple.voice.compact.en-US.Albert' },
+      { name: 'Alex', lang: 'en-US', localService: true, voiceURI: 'com.apple.voice.compact.en-US.Alex' },
+      { name: 'Bad News', lang: 'en-US', localService: true, voiceURI: 'com.apple.voice.compact.en-US.BadNews' },
+      { name: 'Fred', lang: 'en-US', localService: true, voiceURI: 'com.apple.voice.compact.en-US.Fred' },
+      { name: 'Samantha', lang: 'en-US', localService: true, voiceURI: 'com.apple.voice.compact.en-US.Samantha' },
+      { name: 'Samantha (Enhanced)', lang: 'en-US', localService: true, voiceURI: 'com.apple.voice.enhanced.en-US.Samantha' },
+      { name: 'Zarvox', lang: 'en-US', localService: true, voiceURI: 'com.apple.voice.compact.en-US.Zarvox' },
+      { name: 'Mónica', lang: 'es-ES', localService: true, voiceURI: 'com.apple.voice.compact.es-ES.Monica' },
+    ];
+    const iphone = { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X)', maxTouchPoints: 5 };
+    const ipadDesktop = { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/17.0 Safari/605.1.15', maxTouchPoints: 5 };
+    const mac = { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/17.0 Safari/605.1.15', maxTouchPoints: 0 };
+    const android = { userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel Tablet)', maxTouchPoints: 5 };
+
+    const hPhone = createVoiceHarness({ lang: 'en', voices });
+    hPhone.sandbox.navigator = iphone;
+    assert.equal(hPhone.pickBestLocalVoice('en').name, 'Samantha (Enhanced)');
+    hPhone.renderVoiceSelect();
+    assert.match(hPhone.els['voice-select'].innerHTML, /Automatic \(Samantha \(Enhanced\)\)/);
+
+    const hPad = createVoiceHarness({ lang: 'en', voices });
+    hPad.sandbox.navigator = ipadDesktop;
+    assert.equal(hPad.pickBestLocalVoice('en').name, 'Samantha (Enhanced)');
+
+    const compactOnly = voices.filter((v) => v.name !== 'Samantha (Enhanced)');
+    const hCompact = createVoiceHarness({ lang: 'en', voices: compactOnly });
+    hCompact.sandbox.navigator = iphone;
+    assert.equal(hCompact.pickBestLocalVoice('en').name, 'Samantha');
+
+    const uriOnly = [
+      { name: 'Albert', lang: 'en-US', localService: true, voiceURI: 'com.apple.voice.compact.en-US.Albert' },
+      { name: 'English (United States)', lang: 'en-US', localService: false, voiceURI: 'com.apple.ttsbundle.Samantha-compact' },
+    ];
+    const hUri = createVoiceHarness({ lang: 'en', voices: uriOnly });
+    hUri.sandbox.navigator = iphone;
+    assert.equal(hUri.pickBestLocalVoice('en').voiceURI, 'com.apple.ttsbundle.Samantha-compact');
+
+    const noSamantha = voices.filter((v) => !/samantha/i.test(`${v.name} ${v.voiceURI}`));
+    const hAlex = createVoiceHarness({ lang: 'en', voices: noSamantha });
+    hAlex.sandbox.navigator = iphone;
+    assert.equal(hAlex.pickBestLocalVoice('en').name, 'Alex');
+
+    const hChosen = createVoiceHarness({ lang: 'en', voiceName: 'Zarvox', voices });
+    hChosen.sandbox.navigator = iphone;
+    assert.equal(hChosen.pickBestLocalVoice('en').name, 'Zarvox');
+
+    const hEs = createVoiceHarness({ lang: 'es', voices });
+    hEs.sandbox.navigator = iphone;
+    assert.equal(hEs.pickBestLocalVoice('es').name, 'Mónica');
+
+    const hAndroid = createVoiceHarness({ lang: 'en', voices });
+    hAndroid.sandbox.navigator = android;
+    assert.equal(hAndroid.pickBestLocalVoice('en').name, 'Albert');
+    hAndroid.renderVoiceSelect();
+    assert.match(hAndroid.els['voice-select'].innerHTML, /Automatic \(English On-Device Voice\)/);
+
+    const hMac = createVoiceHarness({ lang: 'en', voices });
+    hMac.sandbox.navigator = mac;
+    assert.equal(hMac.pickBestLocalVoice('en').name, 'Albert');
+  });
+
   it('shows non-blocking missing-OS-voice notice & throttled toast for hmn/hy and hides it in Two-Way Translation Mode', () => {
     const enOnly = [{ name: 'Samantha', lang: 'en-US', localService: true }];
 

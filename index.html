@@ -52,9 +52,9 @@
         </button>
       </div>
       <div class="top-actions">
-        <button type="button" class="icon-btn icon-btn-search" id="btn-search" aria-label="Find a word or name" aria-expanded="false">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          <span class="btn-label" id="lbl-find">Find</span>
+        <button type="button" class="icon-btn" id="btn-preview-mode" aria-pressed="false" aria-label="Preview next words before adding">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>
+          <span class="btn-label" id="lbl-preview-mode">Preview</span>
         </button>
         <button type="button" class="icon-btn" id="btn-history" aria-label="Recent sentences">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
@@ -132,10 +132,6 @@
       <div class="tab-scroll">
         <div class="tab-row" id="category-tabs" role="tablist"></div>
       </div>
-      <button type="button" class="preview-toggle-btn" id="btn-preview-mode" aria-pressed="false" aria-label="Preview next words before adding">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>
-        <span id="lbl-preview-mode">Preview</span>
-      </button>
       <button type="button" class="quick-edit-btn" id="btn-quick-edit-people" hidden aria-label="Quick Edit People">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
         <span id="lbl-quick-edit-people">Quick Edit People</span>
@@ -232,7 +228,7 @@
               <input type="radio" id="support-level-full" name="support-level" value="full" />
               <span class="support-level-copy">
                 <span class="support-level-title">Full — All Options</span>
-                <span class="support-level-desc">Unlocks all boards, Topics, Preview, A–Z Find, Recent, Type, and translation.</span>
+                <span class="support-level-desc">Unlocks all boards, Topics, Preview, Recent, Type, and translation.</span>
               </span>
             </label>
           </div>

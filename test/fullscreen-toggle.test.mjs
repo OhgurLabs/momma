@@ -167,8 +167,8 @@ describe('styles.css Fullscreen toggle styling contract', () => {
     assert.match(stylesCss, /body\.is-translating \.top-bar #btn-fullscreen \.btn-label\s*\{\s*display:\s*none;\s*\}/);
   });
 
-  it('styles tip mode distinctly from the fullscreen toggle', () => {
-    assert.match(stylesCss, /\.icon-btn\.is-tip,\s*#btn-fullscreen\[data-mode="tip"\]\s*\{[^}]*border-style:\s*dashed;[^}]*border-color:\s*var\(--focus\);/);
+  it('gives tip mode the same border as other buttons, so it does not look like a glitch', () => {
+    assert.doesNotMatch(stylesCss, /is-tip[^{]*\{[^}]*dashed/);
     assert.match(stylesCss, /\.icon-btn\.is-tip \.btn-label,\s*#btn-fullscreen\[data-mode="tip"\] \.btn-label\s*\{[^}]*text-overflow:\s*ellipsis;/);
   });
 
@@ -262,7 +262,7 @@ describe('Fullscreen capability & visibility decision (behavioral)', () => {
     assert.equal(cap.mode, 'tip');
     assert.equal(cap.visible, true);
     assert.equal(cap.supported, false);
-    assert.equal(cap.tip, 'Tap Share → Add to Home Screen');
+    assert.equal(cap.tip, 'For full screen: tap your browser\'s Share button → Add to Home Screen');
   });
 
   it('returns tip mode on iPhone Chrome (CriOS), Firefox (FxiOS), and Edge (EdgiOS) without Fullscreen API', () => {
@@ -287,7 +287,7 @@ describe('Fullscreen capability & visibility decision (behavioral)', () => {
     }
   });
 
-  it('returns hidden mode when running in standalone PWA mode via matchMedia', () => {
+  it('still offers fullscreen in the installed Android app, where the taskbar remains', () => {
     const cap = h.getFullscreenCapability({
       doc: {
         fullscreenEnabled: true,
@@ -297,7 +297,7 @@ describe('Fullscreen capability & visibility decision (behavioral)', () => {
       win: makeWin({ standalone: true }),
       nav: { userAgent: 'Mozilla/5.0 (Linux; Android 14) Chrome/120.0' },
     });
-    assert.deepEqual(cap, { mode: 'hidden', visible: false, supported: false, isFullscreen: false, tip: '' });
+    assert.deepEqual(cap, { mode: 'api', visible: true, supported: true, isFullscreen: false, tip: '' });
   });
 
   it('returns hidden mode on iPhone when navigator.standalone is true', () => {
@@ -454,7 +454,7 @@ describe('Fullscreen capability & visibility decision (behavioral)', () => {
     assert.equal(h.isStandaloneMode(browserWin, { standalone: 'true' }), false);
     assert.equal(h.isStandaloneMode(null, null), false);
 
-    // Standalone takes precedence even if a fullscreenElement is somehow present
+    // Exit stays available whenever something is fullscreen, even when standalone
     const cap = h.getFullscreenCapability({
       doc: {
         fullscreenEnabled: true,
@@ -465,7 +465,7 @@ describe('Fullscreen capability & visibility decision (behavioral)', () => {
       win: browserWin,
       nav: { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) Safari/604.1', standalone: true },
     });
-    assert.deepEqual(cap, { mode: 'hidden', visible: false, supported: false, isFullscreen: false, tip: '' });
+    assert.deepEqual(cap, { mode: 'api', visible: true, supported: true, isFullscreen: true, tip: '' });
   });
 });
 
@@ -610,8 +610,12 @@ describe('toggleFullscreen and updateFullscreenUI (behavioral)', () => {
       assert.equal(h.btnEl.getAttribute('aria-label'), EN_UI.fullscreenIosFallback);
       assert.equal(h.btnEl.title, EN_UI.fullscreenIosFallback);
       assert.equal(h.labelEl.textContent, EN_UI.fullscreenIosFallback);
-      assert.doesNotMatch(h.btnEl.getAttribute('aria-label'), /full\s*screen/i);
-      assert.doesNotMatch(h.labelEl.textContent, /full\s*screen/i);
+      // The tip explains how to get full screen; it must never read as a working toggle.
+      for (const text of [h.btnEl.getAttribute('aria-label'), h.labelEl.textContent]) {
+        assert.notEqual(text, EN_UI.fullscreenEnter);
+        assert.notEqual(text, EN_UI.fullscreenExit);
+        assert.match(text, /^For full screen: .*→/);
+      }
       assert.equal(h.iconEl.innerHTML, h.constants.tipSvg);
       assert.notEqual(h.iconEl.innerHTML, h.constants.expandSvg);
       assert.notEqual(h.iconEl.innerHTML, h.constants.compressSvg);
@@ -621,6 +625,27 @@ describe('toggleFullscreen and updateFullscreenUI (behavioral)', () => {
       assert.equal(h.getTipCalls().length, 1);
       assert.equal(h.getTipCalls()[0].msg, EN_UI.fullscreenIosFallback);
       assert.ok(h.getTipCalls()[0].durationMs >= 4000);
+    }
+  });
+
+  it('offers fullscreen in the installed Android app and never hides Exit while fullscreen', () => {
+    const root = { requestFullscreen() {} };
+    const android = { userAgent: 'Mozilla/5.0 (Linux; Android 14) Chrome/125.0' };
+    const desktop = { userAgent: 'Mozilla/5.0 (X11; Linux x86_64) Chrome/125.0' };
+    const render = (nav, standalone, fullscreenElement) => {
+      const doc = { fullscreenEnabled: true, exitFullscreen() {}, documentElement: root, fullscreenElement };
+      const h = loadFullscreenHarness({ doc, win: makeWin({ standalone }), nav });
+      h.updateFullscreenUI();
+      return h.btnEl;
+    };
+    assert.equal(render(android, true, null).hidden, false);
+    assert.equal(render(desktop, true, null).hidden, true);
+    for (const nav of [android, desktop]) {
+      for (const standalone of [true, false]) {
+        const btn = render(nav, standalone, root);
+        assert.equal(btn.hidden, false);
+        assert.equal(btn.getAttribute('aria-label'), EN_UI.fullscreenExit);
+      }
     }
   });
 
@@ -960,11 +985,12 @@ describe('toggleFullscreen and updateFullscreenUI (behavioral)', () => {
       assert.notEqual(ui.fullscreenEnter, ui.fullscreenExit, `${code}: enter and exit labels must differ`);
       assert.doesNotMatch(ui.fullscreenIosFallback, /gesture.*disable|disable.*gesture|lock.*screen|prevent.*swipe/i, `${code}: fallback must not promise disabled OS gestures`);
       assert.match(ui.fullscreenIosFallback, /[→←]/, `${code}: Share → Add to Home Screen tip must include directional arrow`);
-      assert.doesNotMatch(
-        ui.fullscreenIosFallback,
-        /full\s*screen|pantalla completa|全屏|पूर्ण स्क्रीन|ملء الشاشة|plein écran|tela cheia|vollbild|全画面|전체 화면|puv qhov saib|լիաէկրան/i,
-        `${code}: tip must not use misleading fullscreen wording`
-      );
+      for (const tip of [ui.fullscreenIosFallback, ui.fullscreenAndroidFallback]) {
+        // The tip says it is for full screen, but must not read as the working toggle.
+        assert.match(tip, /full\s*screen|pantalla completa|全屏|पूर्ण स्क्रीन|ملء الشاشة|plein écran|tela cheia|vollbild|全画面|전체 화면|puv qhov saib|լիաէկրան/i, `${code}: tip must say what it is for`);
+        assert.notEqual(tip, ui.fullscreenEnter);
+        assert.notEqual(tip, ui.fullscreenExit);
+      }
 
       assert.match(ui.fullscreenAndroidFallback, /[→←]/, `${code}: Android tip must include directional arrow`);
       assert.notEqual(ui.fullscreenAndroidFallback, ui.fullscreenIosFallback, `${code}: Android tip must not tell users to tap Share`);

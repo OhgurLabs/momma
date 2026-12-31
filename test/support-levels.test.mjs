@@ -139,7 +139,6 @@ function loadSupportLevelHarness({
   const elModeBadge = register('mode-badge', 'span');
   const elBtnQuickEditPeople = register('btn-quick-edit-people');
   const elBtnBackTopics = register('btn-back-topics');
-  const elBtnSearch = register('btn-search');
   const elSearchBar = register('search-bar', 'section');
   const elInlineLetterInput = register('inline-letter-input', 'input');
   const elBtnInlineFilterClear = register('btn-inline-filter-clear', 'button');
@@ -292,7 +291,6 @@ function loadSupportLevelHarness({
     elModeBadge,
     elBtnQuickEditPeople,
     elBtnBackTopics,
-    elBtnSearch,
     elSearchBar,
     elBtnNativeKeyboard: null,
     usesOnScreenKeyboard: () => false,
@@ -442,9 +440,7 @@ describe('index.html & styles.css progressive disclosure contracts', () => {
   });
 
   it('guards disallowed controls and inline letter filter hooks across support levels in styles.css', () => {
-    assert.match(stylesCss, /\.preview-toggle-btn\[hidden\]\s*\{\s*display:\s*none\s*!important;\s*\}/);
     for (const sel of [
-      'body[data-support-level="essential"] #btn-search',
       'body[data-support-level="essential"] #search-bar',
       'body[data-support-level="essential"] #btn-history',
       'body[data-support-level="essential"] #btn-keyboard',
@@ -457,7 +453,6 @@ describe('index.html & styles.css progressive disclosure contracts', () => {
       'body[data-support-level="essential"] [data-inline-filter]',
       'body[data-support-level="essential"] .inline-filter-row',
       'body[data-support-level="essential"] #sentence-filter-input',
-      'body[data-support-level="standard"] #btn-search',
       'body[data-support-level="standard"] #btn-history',
       'body[data-support-level="standard"] #btn-keyboard',
       'body[data-support-level="standard"] #btn-preview-mode',
@@ -512,7 +507,6 @@ describe('Progressive disclosure DOM visibility, tabs & column clamping', () => 
     });
 
     assert.equal(h.body.dataset.supportLevel, 'essential');
-    assert.equal(h.els.get('btn-search').hidden, true);
     assert.equal(h.els.get('search-bar').hidden, true);
     assert.equal(h.els.get('btn-history').hidden, true);
     assert.equal(h.els.get('btn-keyboard').hidden, true);
@@ -552,7 +546,6 @@ describe('Progressive disclosure DOM visibility, tabs & column clamping', () => 
     });
 
     assert.equal(h.body.dataset.supportLevel, 'standard');
-    assert.equal(h.els.get('btn-search').hidden, true);
     assert.equal(h.els.get('btn-history').hidden, true);
     assert.equal(h.els.get('btn-keyboard').hidden, true);
     assert.equal(h.els.get('btn-preview-mode').hidden, true);
@@ -595,7 +588,6 @@ describe('Progressive disclosure DOM visibility, tabs & column clamping', () => 
     });
 
     assert.equal(h.body.dataset.supportLevel, 'full');
-    assert.equal(h.els.get('btn-search').hidden, false);
     assert.equal(h.els.get('btn-history').hidden, false);
     assert.equal(h.els.get('btn-keyboard').hidden, false);
     assert.equal(h.els.get('btn-preview-mode').hidden, false);
@@ -637,7 +629,6 @@ describe('Progressive disclosure DOM visibility, tabs & column clamping', () => 
       assert.equal(supported.els.get('btn-fullscreen').hidden, false, `${level}: #btn-fullscreen visible when supported`);
 
       const isFull = level === 'full';
-      assert.equal(supported.els.get('btn-search').hidden, !isFull, `${level}: #btn-search restriction unchanged`);
       assert.equal(supported.els.get('btn-history').hidden, !isFull, `${level}: #btn-history restriction unchanged`);
       assert.equal(supported.els.get('btn-keyboard').hidden, !isFull, `${level}: #btn-keyboard restriction unchanged`);
       assert.equal(supported.els.get('btn-preview-mode').hidden, !isFull, `${level}: #btn-preview-mode restriction unchanged`);
@@ -681,7 +672,7 @@ describe('Progressive disclosure DOM visibility, tabs & column clamping', () => 
       standalonePwa.els.get('btn-fullscreen').hidden = false;
       standalonePwa.sandbox.prefs.supportLevel = level;
       standalonePwa.sandbox.applySupportLevel();
-      assert.equal(standalonePwa.els.get('btn-fullscreen').hidden, true, `${level}: hidden in standalone mode`);
+      assert.equal(standalonePwa.els.get('btn-fullscreen').hidden, false, `${level}: visible in the installed Android app`);
     }
   });
 });
@@ -871,7 +862,6 @@ describe('Downgrade active state cleanup', () => {
     h.sandbox.searchQuery = 'wa';
     h.body.classList.add('is-searching');
     h.els.get('search-bar').hidden = false;
-    h.els.get('btn-search').setAttribute('aria-expanded', 'true');
 
     h.sandbox.previewMode = true;
     h.sandbox.selectedPreviewItem = { text: 'Water', role: 'need' };
@@ -887,7 +877,6 @@ describe('Downgrade active state cleanup', () => {
     assert.equal(h.sandbox.searchQuery, '');
     assert.equal(h.body.classList.contains('is-searching'), false);
     assert.equal(h.els.get('search-bar').hidden, true);
-    assert.equal(h.els.get('btn-search').getAttribute('aria-expanded'), 'false');
 
     assert.equal(h.sandbox.previewMode, false);
     assert.equal(h.sandbox.selectedPreviewItem, null);
@@ -929,7 +918,6 @@ describe('Downgrade active state cleanup', () => {
     h.els.get('search-bar').hidden = false;
     h.els.get('inline-letter-input').value = 'ma';
     h.els.get('btn-inline-filter-clear').hidden = false;
-    h.els.get('btn-search').setAttribute('aria-expanded', 'true');
 
     h.setLevel('standard');
 
@@ -940,8 +928,6 @@ describe('Downgrade active state cleanup', () => {
     assert.equal(h.els.get('search-bar').hidden, true);
     assert.equal(h.els.get('inline-letter-input').value, '');
     assert.equal(h.els.get('btn-inline-filter-clear').hidden, true);
-    assert.equal(h.els.get('btn-search').getAttribute('aria-expanded'), 'false');
-    assert.equal(h.els.get('btn-search').hidden, true);
   });
 
   it('keeps unpinned topic boards accessible in Full mode', () => {
@@ -1255,7 +1241,6 @@ describe('Progressive-disclosure translation & inline-filter state transitions',
     const elModeBadge = register('mode-badge', 'span');
     const elBtnQuickEditPeople = register('btn-quick-edit-people', 'button');
     const elBtnBackTopics = register('btn-back-topics', 'button');
-    const elBtnSearch = register('btn-search', 'button');
     const elSearchBar = register('search-bar', 'section');
     const elInlineLetterInput = register('inline-letter-input', 'input');
     const elBtnInlineFilterClear = register('btn-inline-filter-clear', 'button');
@@ -1378,7 +1363,6 @@ describe('Progressive-disclosure translation & inline-filter state transitions',
       elLblPrevPage,
       elLblNextPage,
       elPageIndicator,
-      elBtnSearch,
       elSearchBar,
       elBtnNativeKeyboard: null,
       usesOnScreenKeyboard: () => false,

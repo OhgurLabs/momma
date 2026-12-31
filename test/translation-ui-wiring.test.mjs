@@ -1298,7 +1298,7 @@ describe('v1.2 topic hub, pin labels, and fullscreen chrome', () => {
 });
 
 describe('sw.js cache version', () => {
-  it('bumps CACHE_NAME to momma-voice-v35', () => {
-    assert.match(swJs, /const CACHE_NAME = 'momma-voice-v35';/);
+  it('bumps CACHE_NAME to momma-voice-v38', () => {
+    assert.match(swJs, /const CACHE_NAME = 'momma-voice-v38';/);
   });
 });

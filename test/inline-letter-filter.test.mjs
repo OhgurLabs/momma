@@ -129,8 +129,6 @@ function loadInlineFilterHarness({
   const elModeBadge = createFakeEl('span', 'mode-badge');
   const elSearchBar = createFakeEl('section', 'search-bar');
   elSearchBar.hidden = true;
-  const elBtnSearch = createFakeEl('button', 'btn-search');
-  elBtnSearch.setAttribute('aria-expanded', 'false');
   const elSearchLetters = createFakeEl('div', 'search-letters');
   const elBtnSearchBack = createFakeEl('button', 'btn-search-back');
   const elBtnSearchClose = createFakeEl('button', 'btn-search-close');
@@ -226,7 +224,6 @@ function loadInlineFilterHarness({
     elTabs,
     elModeBadge,
     elSearchBar,
-    elBtnSearch,
     elSearchLetters,
     elSearchLetterGroups: null,
     elBtnSearchBack,
@@ -288,7 +285,6 @@ function loadInlineFilterHarness({
     elTabs,
     elModeBadge,
     elSearchBar,
-    elBtnSearch,
     elSearchLetters,
     elBtnSearchBack,
     elBtnSearchClose,

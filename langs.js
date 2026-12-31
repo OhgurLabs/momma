@@ -55,8 +55,8 @@ export const LANGUAGE_PACKS = {
       pinnedCount: '{count} fijados',
       fullscreenEnter: 'Entrar en pantalla completa',
       fullscreenExit: 'Salir de pantalla completa',
-      fullscreenIosFallback: 'Toca Compartir → Añadir a pantalla de inicio',
-      fullscreenAndroidFallback: 'Abre el menú del navegador → Añadir a pantalla de inicio',
+      fullscreenIosFallback: 'Para pantalla completa: botón Compartir del navegador → Añadir a pantalla de inicio',
+      fullscreenAndroidFallback: 'Para pantalla completa: menú del navegador → Añadir a pantalla de inicio',
     },
     starters: [
       // Page 1 (12 tiles)
@@ -388,8 +388,8 @@ export const LANGUAGE_PACKS = {
       pinnedCount: '已固定 {count} 个',
       fullscreenEnter: '进入全屏',
       fullscreenExit: '退出全屏',
-      fullscreenIosFallback: '点击分享 → 添加到主屏幕',
-      fullscreenAndroidFallback: '打开浏览器菜单 → 添加到主屏幕',
+      fullscreenIosFallback: '全屏显示：点击浏览器的分享按钮 → 添加到主屏幕',
+      fullscreenAndroidFallback: '全屏显示：打开浏览器菜单 → 添加到主屏幕',
     },
     starters: [
       // Page 1 (12 tiles)
@@ -704,8 +704,8 @@ export const LANGUAGE_PACKS = {
       pinnedCount: '{count} लगे हुए',
       fullscreenEnter: 'पूर्ण स्क्रीन चालू करें',
       fullscreenExit: 'पूर्ण स्क्रीन बंद करें',
-      fullscreenIosFallback: 'शेयर → होम स्क्रीन पर जोड़ें टैप करें',
-      fullscreenAndroidFallback: 'ब्राउज़र मेनू → होम स्क्रीन पर जोड़ें टैप करें',
+      fullscreenIosFallback: 'पूर्ण स्क्रीन के लिए: ब्राउज़र का शेयर बटन → होम स्क्रीन पर जोड़ें',
+      fullscreenAndroidFallback: 'पूर्ण स्क्रीन के लिए: ब्राउज़र मेनू → होम स्क्रीन पर जोड़ें',
     },
     starters: [
       // Page 1 (12 tiles)
@@ -1014,8 +1014,8 @@ export const LANGUAGE_PACKS = {
       pinnedCount: '{count} مثبّت',
       fullscreenEnter: 'دخول ملء الشاشة',
       fullscreenExit: 'إنهاء ملء الشاشة',
-      fullscreenIosFallback: 'اضغط على مشاركة ← إضافة إلى الشاشة الرئيسية',
-      fullscreenAndroidFallback: 'افتح قائمة المتصفح ← إضافة إلى الشاشة الرئيسية',
+      fullscreenIosFallback: 'لملء الشاشة: زر المشاركة في المتصفح ← إضافة إلى الشاشة الرئيسية',
+      fullscreenAndroidFallback: 'لملء الشاشة: قائمة المتصفح ← إضافة إلى الشاشة الرئيسية',
     },
     starters: [
       // Page 1 (12 tiles)
@@ -1326,8 +1326,8 @@ export const LANGUAGE_PACKS = {
       pinnedCount: '{count} épinglés',
       fullscreenEnter: 'Passer en plein écran',
       fullscreenExit: 'Quitter le plein écran',
-      fullscreenIosFallback: 'Touchez Partager → Sur l\'écran d\'accueil',
-      fullscreenAndroidFallback: 'Menu du navigateur → Ajouter à l\'écran d\'accueil',
+      fullscreenIosFallback: 'Pour le plein écran : bouton Partager du navigateur → Sur l\'écran d\'accueil',
+      fullscreenAndroidFallback: 'Pour le plein écran : menu du navigateur → Ajouter à l\'écran d\'accueil',
     },
     starters: [
       // Page 1 (12 tiles)
@@ -1636,8 +1636,8 @@ export const LANGUAGE_PACKS = {
       pinnedCount: '{count} fixados',
       fullscreenEnter: 'Entrar em tela cheia',
       fullscreenExit: 'Sair da tela cheia',
-      fullscreenIosFallback: 'Toque em Compartilhar → Adicionar à Tela de Início',
-      fullscreenAndroidFallback: 'Abra o menu do navegador → Adicionar à tela inicial',
+      fullscreenIosFallback: 'Para tela cheia: botão Compartilhar do navegador → Adicionar à Tela de Início',
+      fullscreenAndroidFallback: 'Para tela cheia: menu do navegador → Adicionar à tela inicial',
     },
     starters: [
       // Page 1 (12 tiles)
@@ -1969,8 +1969,8 @@ export const LANGUAGE_PACKS = {
       pinnedCount: '{count} angeheftet',
       fullscreenEnter: 'Vollbild aktivieren',
       fullscreenExit: 'Vollbild beenden',
-      fullscreenIosFallback: 'Teilen → Zum Startbildschirm hinzufügen',
-      fullscreenAndroidFallback: 'Browsermenü → Zum Startbildschirm hinzufügen',
+      fullscreenIosFallback: 'Für Vollbild: Teilen-Taste des Browsers → Zum Startbildschirm hinzufügen',
+      fullscreenAndroidFallback: 'Für Vollbild: Browsermenü → Zum Startbildschirm hinzufügen',
     },
     starters: [
       // Page 1 (12 tiles)
@@ -2283,8 +2283,8 @@ export const LANGUAGE_PACKS = {
       pinnedCount: '{count}件固定',
       fullscreenEnter: '全画面にする',
       fullscreenExit: '全画面を終了',
-      fullscreenIosFallback: '共有 → ホーム画面に追加をタップ',
-      fullscreenAndroidFallback: 'ブラウザのメニュー → ホーム画面に追加をタップ',
+      fullscreenIosFallback: '全画面にするには：ブラウザの共有ボタン → ホーム画面に追加',
+      fullscreenAndroidFallback: '全画面にするには：ブラウザのメニュー → ホーム画面に追加',
     },
     starters: [
       // Page 1 (12 tiles)
@@ -2592,8 +2592,8 @@ export const LANGUAGE_PACKS = {
       pinnedCount: '{count}개 고정',
       fullscreenEnter: '전체 화면 시작',
       fullscreenExit: '전체 화면 종료',
-      fullscreenIosFallback: '공유 → 홈 화면에 추가를 누르세요',
-      fullscreenAndroidFallback: '브라우저 메뉴 → 홈 화면에 추가를 누르세요',
+      fullscreenIosFallback: '전체 화면으로 보려면: 브라우저의 공유 버튼 → 홈 화면에 추가',
+      fullscreenAndroidFallback: '전체 화면으로 보려면: 브라우저 메뉴 → 홈 화면에 추가',
     },
     starters: [
       // Page 1 (12 tiles)
@@ -2902,8 +2902,8 @@ export const LANGUAGE_PACKS = {
       pinnedCount: 'Khawm {count}',
       fullscreenEnter: 'Nkag puv qhov saib',
       fullscreenExit: 'Tawm puv qhov saib',
-      fullscreenIosFallback: 'Nias Qhia → Ntxiv rau nplooj pib',
-      fullscreenAndroidFallback: 'Nias ntawv qhia → Ntxiv rau nplooj pib',
+      fullscreenIosFallback: 'Rau puv qhov saib: nias Qhia → Ntxiv rau nplooj pib',
+      fullscreenAndroidFallback: 'Rau puv qhov saib: nias ntawv qhia → Ntxiv rau nplooj pib',
     },
     starters: [
       // Page 1 (12 tiles)
@@ -3283,8 +3283,8 @@ export const LANGUAGE_PACKS = {
       pinnedCount: '{count} ամրացված',
       fullscreenEnter: 'Մտնել լիաէկրան',
       fullscreenExit: 'Դուրս գալ լիաէկրանից',
-      fullscreenIosFallback: 'Սեղմեք Կիսվել → Ավելացնել հիմնական էկրանին',
-      fullscreenAndroidFallback: 'Բացեք դիտարկիչի ընտրացանկը → Ավելացնել հիմնական էկրանին',
+      fullscreenIosFallback: 'Լիաէկրանի համար՝ դիտարկիչի Կիսվել կոճակը → Ավելացնել հիմնական էկրանին',
+      fullscreenAndroidFallback: 'Լիաէկրանի համար՝ դիտարկիչի ընտրացանկը → Ավելացնել հիմնական էկրանին',
     },
     starters: [
       // Page 1 (12 tiles)

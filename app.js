@@ -373,7 +373,6 @@ const elBtnNextPage = document.getElementById('btn-next-page');
 const elLblPrevPage = document.getElementById('lbl-prev-page');
 const elLblNextPage = document.getElementById('lbl-next-page');
 const elPageIndicator = document.getElementById('page-indicator');
-const elBtnSearch = document.getElementById('btn-search');
 const elSearchBar = document.getElementById('search-bar');
 const elInlineLetterInput = document.getElementById('inline-letter-input');
 const elBtnInlineFilterClear = document.getElementById('btn-inline-filter-clear');
@@ -709,7 +708,7 @@ function showToast(msg, durationMs = 2400) {
 // ── Fullscreen Capability & Toggle ─────────────────────
 const FULLSCREEN_EXPAND_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>';
 const FULLSCREEN_COMPRESS_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>';
-const HOME_SCREEN_TIP_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>';
+const HOME_SCREEN_TIP_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>';
 
 let standaloneMediaQuery = null;
 try {
@@ -785,12 +784,15 @@ function getFullscreenCapability({ doc, win, nav } = {}) {
   const w = win !== undefined ? win : (typeof window !== 'undefined' ? window : null);
   const n = nav !== undefined ? nav : (typeof navigator !== 'undefined' ? navigator : null);
 
-  if (isStandaloneMode(w, n)) {
-    return { mode: 'hidden', visible: false, supported: false, isFullscreen: false, tip: '' };
-  }
-
   const isFullscreen = Boolean(getFullscreenElement(d));
   const { canStandard, canWebkit } = getFullscreenApiSupport(d);
+
+  // Installed: Android still shows its taskbar, so offer fullscreen there. Elsewhere there is
+  // nothing left to hide. While fullscreen, the button always stays so the user can exit.
+  const canHideTaskbar = isAndroidDevice(n) && (canStandard || canWebkit);
+  if (isStandaloneMode(w, n) && !isFullscreen && !canHideTaskbar) {
+    return { mode: 'hidden', visible: false, supported: false, isFullscreen: false, tip: '' };
+  }
 
   if (canStandard || canWebkit || isFullscreen) {
     return { mode: 'api', visible: true, supported: true, isFullscreen, tip: '' };
@@ -1017,21 +1019,84 @@ function getVoicesForCurrentLang(langCode = getEffectiveSpeakLang()) {
   return matched.length > 0 ? sortVoicesForLocale(matched, meta) : allVoices;
 }
 
+// iOS lists novelty voices (Albert, Zarvox, Fred, …) as local en-US voices.
+// sortVoicesForLocale then picks Albert, the first name. Samantha is the
+// normal English voice on iPhone/iPad. Android is not gated through this.
+const IOS_NOVELTY_VOICE_NAMES = [
+  'albert', 'bad news', 'bahh', 'bells', 'boing', 'bubbles', 'cellos',
+  'deranged', 'fred', 'good news', 'hysterical', 'jester', 'organ',
+  'superstar', 'trinoids', 'whisper', 'wobble', 'zarvox',
+];
+
+function isAppleTouchVoiceDevice(nav = (typeof navigator !== 'undefined' ? navigator : null)) {
+  if (!nav) return false;
+  const ua = String(nav.userAgent || '');
+  if (/iPhone|iPad|iPod/i.test(ua)) return true;
+  // iPadOS 13+ desktop mode, same signal as isIPadDevice.
+  return /Macintosh/i.test(ua) && Number(nav.maxTouchPoints) > 1;
+}
+
+function iosVoiceIdentity(v) {
+  return `${v?.name || ''} ${v?.voiceURI || ''}`.toLowerCase();
+}
+
+function isIosNoveltyVoice(v) {
+  const name = String(v?.name || '').trim().toLowerCase();
+  const uri = String(v?.voiceURI || '').toLowerCase();
+  return IOS_NOVELTY_VOICE_NAMES.some((n) => {
+    const compact = n.replace(/ /g, '');
+    return name === n || name.startsWith(`${n} `) || name.startsWith(`${n}(`) || uri.includes(compact);
+  });
+}
+
+function isSamanthaVoice(v) {
+  if (/\bsamantha\b/i.test(String(v?.name || ''))) return true;
+  return /samantha/i.test(String(v?.voiceURI || ''));
+}
+
+function samanthaQualityRank(v) {
+  const id = iosVoiceIdentity(v);
+  // Web Speech does not drive Siri neural voices; they come out robotic.
+  if (id.includes('siri')) return 9;
+  if (id.includes('premium')) return 0;
+  if (id.includes('enhanced')) return 1;
+  return 2;
+}
+
+function pickIosSamantha(voices) {
+  const found = voices.filter(isSamanthaVoice);
+  found.sort((a, b) => samanthaQualityRank(a) - samanthaQualityRank(b)
+    || String(a?.name || '').localeCompare(String(b?.name || '')));
+  return found[0] || null;
+}
+
+function pickAutomaticLocalVoice(langCode = getEffectiveSpeakLang()) {
+  const meta = getLanguageMeta(langCode);
+  const matched = getMatchingOSVoices(langCode);
+  if (matched.length === 0) return null;
+  const localMatched = matched.filter(v => v.localService);
+  const pool = localMatched.length > 0 ? localMatched : matched;
+  if (normalizeBcp47(meta.code) === 'en' && isAppleTouchVoiceDevice()) {
+    const samantha = pickIosSamantha(matched);
+    if (samantha) return samantha;
+    const natural = pool.filter(v => !isIosNoveltyVoice(v));
+    if (natural.length) return sortVoicesForLocale(natural, meta)[0];
+  }
+  return sortVoicesForLocale(pool, meta)[0] || null;
+}
+
 function pickBestLocalVoice(langCode = getEffectiveSpeakLang()) {
   if (!allVoices.length && 'speechSynthesis' in window) {
     const list = window.speechSynthesis.getVoices() || [];
     if (list.length > 0) allVoices = list;
   }
-  const meta = getLanguageMeta(langCode);
   const matched = getMatchingOSVoices(langCode);
   if (matched.length === 0) return null;
   if (prefs.voiceName) {
     const exact = matched.find(v => v.name === prefs.voiceName);
     if (exact) return exact;
   }
-  const localMatched = matched.filter(v => v.localService);
-  const pool = localMatched.length > 0 ? localMatched : matched;
-  return sortVoicesForLocale(pool, meta)[0] || null;
+  return pickAutomaticLocalVoice(langCode);
 }
 
 function speakWithOS(text, { lang = getEffectiveSpeakLang(), rate = prefs.rate, volume = prefs.volume, isFullSentence = false } = {}) {
@@ -1237,7 +1302,7 @@ function applySupportLevel() {
   const fullscreenAllowed = isSupportFeatureEnabled('fullscreen', level);
   const translationAllowed = isSupportFeatureEnabled('translation', level);
 
-  // The A–Z picker belongs to "Type letter…" (Standard + Full), not only to the Full 🔍 button.
+  // The A–Z picker belongs to "Type letter…" (Standard + Full), not only to Full.
   const letterPickerAllowed = searchAllowed || inlineFilterAllowed;
   const levelChanged = Boolean(previousLevel) && previousLevel !== level;
   if ((!letterPickerAllowed || levelChanged) && typeof searchOpen !== 'undefined' && searchOpen) {
@@ -1283,7 +1348,6 @@ function applySupportLevel() {
     if (hasDoc && document.body?.classList) document.body.classList.remove('has-word-preview');
   }
 
-  const btnSearchEl = typeof elBtnSearch !== 'undefined' ? elBtnSearch : getEl('btn-search');
   const searchBarEl = typeof elSearchBar !== 'undefined' ? elSearchBar : getEl('search-bar');
   const btnHistoryEl = getEl('btn-history');
   const btnKeyboardEl = getEl('btn-keyboard');
@@ -1292,13 +1356,8 @@ function applySupportLevel() {
   const btnFullscreenEl = typeof elBtnFullscreen !== 'undefined' ? elBtnFullscreen : getEl('btn-fullscreen');
   const btnFlipLangsEl = typeof elBtnFlipLangs !== 'undefined' ? elBtnFlipLangs : getEl('btn-flip-langs');
 
-  if (btnSearchEl) {
-    btnSearchEl.hidden = !searchAllowed;
-    if (!searchAllowed) btnSearchEl.setAttribute?.('aria-expanded', 'false');
-  }
   if (searchBarEl && (!letterPickerAllowed || typeof searchOpen === 'undefined' || !searchOpen)) {
     searchBarEl.hidden = true;
-    if (btnSearchEl) btnSearchEl.setAttribute?.('aria-expanded', 'false');
   }
   if (btnHistoryEl) {
     btnHistoryEl.hidden = !historyAllowed;
@@ -1678,7 +1737,6 @@ function renderTabs() {
           document.body.classList.remove('is-filtering');
         }
         if (typeof elSearchBar !== 'undefined' && elSearchBar) elSearchBar.hidden = true;
-        if (typeof elBtnSearch !== 'undefined' && elBtnSearch) elBtnSearch.setAttribute('aria-expanded', 'false');
         if (typeof elInlineLetterInput !== 'undefined' && elInlineLetterInput) elInlineLetterInput.value = '';
         if (typeof elBtnInlineFilterClear !== 'undefined' && elBtnInlineFilterClear) elBtnInlineFilterClear.hidden = true;
       }
@@ -1935,7 +1993,6 @@ function closeSearchDrawerAndClearFilter() {
       document.body.classList.remove('is-searching');
     }
     if (typeof elSearchBar !== 'undefined' && elSearchBar) elSearchBar.hidden = true;
-    if (typeof elBtnSearch !== 'undefined' && elBtnSearch) elBtnSearch.setAttribute('aria-expanded', 'false');
     if (typeof releaseInlineKeyboard === 'function') releaseInlineKeyboard();
   }
   clearSearchQueryAndInputs();
@@ -1964,7 +2021,6 @@ function handleTileTap(item, opts = {}) {
         document.body.classList.remove('is-searching');
       }
       if (typeof elSearchBar !== 'undefined' && elSearchBar) elSearchBar.hidden = true;
-      if (typeof elBtnSearch !== 'undefined' && elBtnSearch) elBtnSearch.setAttribute('aria-expanded', 'false');
     }
   }
 
@@ -2154,9 +2210,13 @@ function renderVoiceSelect() {
   const speakLang = getEffectiveSpeakLang();
   const meta = getLanguageMeta(speakLang);
   const matched = getMatchingOSVoices(speakLang);
-  sel.innerHTML = `<option value="">${matched.length === 0 && allVoices.length > 0
+  const autoVoice = pickAutomaticLocalVoice(speakLang);
+  const autoLabel = matched.length === 0 && allVoices.length > 0
     ? `Automatic (No built-in ${meta.name} voice found)`
-    : `Automatic (${meta.name} On-Device Voice)`}</option>`;
+    : (isAppleTouchVoiceDevice() && autoVoice?.name
+      ? `Automatic (${autoVoice.name})`
+      : `Automatic (${meta.name} On-Device Voice)`);
+  sel.innerHTML = `<option value="">${autoLabel}</option>`;
   for (const v of getVoicesForCurrentLang(speakLang)) {
     const opt = document.createElement('option');
     opt.value = v.name;
@@ -3036,7 +3096,6 @@ function setSearchOpen(open, focusInput = true) {
     document.body.classList.remove('has-word-preview');
   }
   if (elSearchBar) elSearchBar.hidden = !searchOpen;
-  if (elBtnSearch) elBtnSearch.setAttribute('aria-expanded', searchOpen ? 'true' : 'false');
   if (searchOpen && elGrid) elGrid.classList.remove('is-topics-hub');
   if (searchOpen && elBtnBackTopics) elBtnBackTopics.hidden = true;
   resetToFirstPage();
@@ -3128,11 +3187,6 @@ elBtnPreviewNext?.addEventListener('click', () => {
   if (!elWordPreviewOptions) return;
   const step = Math.max(160, Math.floor(elWordPreviewOptions.clientWidth * 0.75));
   elWordPreviewOptions.scrollBy({ left: step, behavior: 'smooth' });
-});
-
-elBtnSearch?.addEventListener('click', () => {
-  if (!isSupportFeatureEnabled('search')) return;
-  setSearchOpen(!searchOpen, true);
 });
 
 elInlineLetterInput?.addEventListener('input', () => {

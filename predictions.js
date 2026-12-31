@@ -6269,8 +6269,8 @@ export const EN_UI = {
   pinnedCount: '{count} pinned',
   fullscreenEnter: 'Enter full screen',
   fullscreenExit: 'Exit full screen',
-  fullscreenIosFallback: 'Tap Share → Add to Home Screen',
-  fullscreenAndroidFallback: 'Open browser menu → Add to Home screen',
+  fullscreenIosFallback: 'For full screen: tap your browser\'s Share button → Add to Home Screen',
+  fullscreenAndroidFallback: 'For full screen: open your browser menu → Add to Home screen',
 };
 
 export function getUiStrings(langCode = 'en') {
