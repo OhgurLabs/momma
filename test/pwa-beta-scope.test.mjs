@@ -78,7 +78,7 @@ self.addEventListener('fetch', (event) => {
 });
 `;
 
-function assembleDualChannel(prefix, mainSwOverride) {
+function assembleDualChannel(prefix, mainSwOverride, workflowText) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
   for (const src of ['main-src', 'beta-src']) {
     fs.mkdirSync(path.join(dir, src));
@@ -89,7 +89,7 @@ function assembleDualChannel(prefix, mainSwOverride) {
   if (mainSwOverride !== undefined) {
     fs.writeFileSync(path.join(dir, 'main-src', 'sw.js'), mainSwOverride, 'utf8');
   }
-  const workflow = fs.readFileSync(path.join(ROOT, '.github/workflows/pages.yml'), 'utf8');
+  const workflow = workflowText ?? fs.readFileSync(path.join(ROOT, '.github/workflows/pages.yml'), 'utf8');
   const block = workflow.match(/- name: Assemble dual-branch site[^\n]*\n\s*run: \|\n([\s\S]*?)\n\s*- name: Setup Pages/);
   assert.ok(block, 'assembly step not found in pages.yml');
   try {
@@ -330,6 +330,19 @@ describe('beta cache isolation', () => {
     assert.throws(
       () => assembleDualChannel('iris-pwa-unsafe-', unrecognized),
       /can delete beta caches/,
+    );
+  });
+
+  it('refuses to assemble when matrix.js is omitted from the copy list', () => {
+    const workflow = fs.readFileSync(path.join(ROOT, '.github/workflows/pages.yml'), 'utf8');
+    const copy = workflow.match(/for f in [^;\n]+/);
+    assert.ok(copy, 'copy list not found');
+    assert.match(copy[0], /\bmatrix\.js\b/);
+    const stripped = workflow.replace(copy[0], copy[0].replace(/\s*\bmatrix\.js\b/, ''));
+    assert.doesNotMatch(stripped, /for f in [^;\n]*\bmatrix\.js\b/);
+    assert.throws(
+      () => assembleDualChannel('iris-pwa-omit-matrix-', undefined, stripped),
+      /refusing to deploy: precached assets missing:[\s\S]*matrix\.js/,
     );
   });
 
