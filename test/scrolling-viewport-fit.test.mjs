@@ -496,7 +496,7 @@ describe('updateScrollingGridMetrics behavioral matrix across viewports', () => 
     // Guaranteed touch-scrollable tile grid, tappable >= 54px tiles, and scrollable Topics hub
     assert.match(
       landscapeSection,
-      /\.tile-grid,\s*\.tile-grid\.is-scrolling:not\(\.is-topics-hub\)[\s\S]*?min-height:\s*180px;[\s\S]*?overflow-y:\s*auto;[\s\S]*?-webkit-overflow-scrolling:\s*touch;[\s\S]*?touch-action:\s*pan-y;[\s\S]*?overscroll-behavior-y:\s*contain;[\s\S]*?grid-template-rows:\s*none\s*!important;[\s\S]*?grid-auto-rows:\s*minmax\(58px,\s*auto\);[\s\S]*?align-content:\s*start;[\s\S]*?gap:\s*7px;/
+      /\.tile-grid,\s*\.tile-grid\.is-scrolling:not\(\.is-topics-hub\)[\s\S]*?min-height:\s*180px;[\s\S]*?overflow-y:\s*auto;[\s\S]*?-webkit-overflow-scrolling:\s*touch;[\s\S]*?touch-action:\s*pan-y;[\s\S]*?overscroll-behavior-y:\s*auto;[\s\S]*?grid-template-rows:\s*none\s*!important;[\s\S]*?grid-auto-rows:\s*minmax\(58px,\s*auto\);[\s\S]*?align-content:\s*start;[\s\S]*?gap:\s*7px;/
     );
     assert.match(landscapeSection, /\.word-tile\s*\{[^}]*min-height:\s*54px;/);
     assert.match(
@@ -662,6 +662,11 @@ describe('scripts/audit-chains.mjs scroll_fit viewport exports and thresholds', 
       Number.isFinite(SCROLL_FIT_MIN_ROW_HEIGHT_PX) && SCROLL_FIT_MIN_ROW_HEIGHT_PX >= 110,
       `Expected SCROLL_FIT_MIN_ROW_HEIGHT_PX >= 110, got ${SCROLL_FIT_MIN_ROW_HEIGHT_PX}`
     );
+  });
+
+  it('lets swipes on tiles chain to the page in phone landscape (no overscroll containment)', () => {
+    const landscapeSection = extractSection(stylesCss, '@media (max-height: 520px) and (orientation: landscape)', null);
+    assert.doesNotMatch(landscapeSection, /overscroll-behavior(?:-y)?:\s*(?:contain|none)/);
   });
 
   it('wires runScrollFitAudit into runV12FeatureAudit using #word-search-input and non-urgent preview taps', () => {

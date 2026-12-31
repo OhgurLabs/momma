@@ -3673,7 +3673,8 @@ body[data-support-level="essential"] .word-tile.is-xlong .word-tile-label {
     font-size: 12px;
   }
 
-  /* Guaranteed touch-scrollable tile grid with tappable >= 54px tiles */
+  /* Guaranteed touch-scrollable tile grid with tappable >= 54px tiles.
+     The page (not the grid) scrolls here, so swipes must chain out: never use overscroll contain. */
   .tile-grid,
   .tile-grid.is-scrolling:not(.is-topics-hub),
   .tile-grid.is-scrolling:not(.is-topics-hub)[data-scroll-fit="stretch"],
@@ -3686,7 +3687,7 @@ body[data-support-level="essential"] .word-tile.is-xlong .word-tile-label {
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
     touch-action: pan-y;
-    overscroll-behavior-y: contain;
+    overscroll-behavior-y: auto;
     grid-template-rows: none !important;
     grid-auto-rows: minmax(58px, auto);
     align-content: start;
@@ -3729,7 +3730,7 @@ body[data-support-level="essential"] .word-tile.is-xlong .word-tile-label {
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
     touch-action: pan-y;
-    overscroll-behavior-y: contain;
+    overscroll-behavior-y: auto;
     grid-template-rows: none !important;
     grid-auto-rows: minmax(76px, auto);
     align-content: start;
@@ -3843,7 +3844,7 @@ body[data-support-level="essential"] .word-tile.is-xlong .word-tile-label {
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
     touch-action: pan-y;
-    overscroll-behavior-y: contain;
+    overscroll-behavior-y: auto;
     grid-template-rows: none !important;
     grid-auto-rows: minmax(68px, auto);
     align-content: start;
