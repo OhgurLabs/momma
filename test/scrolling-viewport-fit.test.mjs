@@ -578,37 +578,10 @@ describe('updateScrollingGridMetrics behavioral matrix across viewports', () => 
   });
 });
 
-describe('A–Z chooser collapse through 820px and shared 1-tap searchQuery', () => {
-  it('hides #search-bar .search-input-row and .search-letter-groups at max-width 820px and does not hide #inline-letter-input', () => {
-    const foldChooser = extractSection(
-      stylesCss,
-      '@media (max-width: 820px)',
-      '/* Phone: optional A–Z chooser is one letter-scroller row'
-    );
-    assert.match(
-      foldChooser,
-      /#search-bar \.search-input-row,\s*#search-bar \.search-letter-groups \{\s*display:\s*none;/
-    );
-    assert.doesNotMatch(foldChooser, /#inline-letter-input/);
-    assert.doesNotMatch(foldChooser, /\.search-letter-scroller\s*\{[^}]*display:\s*none/);
-    assert.doesNotMatch(foldChooser, /\.search-ctrl-btn\s*\{[^}]*display:\s*none/);
-    // Phones (≤720) still hide prev/next arrows; Z Fold (768) keeps the large letter scroller.
-    assert.match(
-      stylesCss,
-      /@media \(max-width:\s*720px\) \{\s*#search-bar \.search-input-row,\s*#search-bar \.search-letter-groups \{\s*display: none;/
-    );
-  });
-
-  it('keeps letter taps and #word-search-input on the same searchQuery, with 1-tap add unless previewMode', () => {
+describe('Shared 1-tap searchQuery', () => {
+  it('keeps letter taps and #inline-letter-input on the same searchQuery, with 1-tap add unless previewMode', () => {
     const letterTap = extractSection(appJs, "b.addEventListener('click', () => {", 'if (elSearchLetterGroups)');
     assert.match(letterTap, /onSearchQueryInput\(searchQuery \+ nextChar\)/);
-
-    const searchInput = extractSection(
-      appJs,
-      "elSearchInput?.addEventListener('input'",
-      "elInlineLetterInput?.addEventListener('input'"
-    );
-    assert.match(searchInput, /onSearchQueryInput\(elSearchInput\.value \|\| ''\)/);
 
     const inlineInput = extractSection(
       appJs,
@@ -618,7 +591,6 @@ describe('A–Z chooser collapse through 820px and shared 1-tap searchQuery', ()
     assert.match(inlineInput, /onSearchQueryInput\(elInlineLetterInput\.value \|\| ''\)/);
 
     const sync = extractSection(appJs, 'function syncSearchInputs()', 'function clearSearchQueryAndInputs()');
-    assert.match(sync, /elSearchInput\.value = value/);
     assert.match(sync, /elInlineLetterInput\.value = value/);
 
     const onInput = extractSection(appJs, 'function onSearchQueryInput(', 'function handleTileTap(');
@@ -669,11 +641,11 @@ describe('scripts/audit-chains.mjs scroll_fit viewport exports and thresholds', 
     assert.doesNotMatch(landscapeSection, /overscroll-behavior(?:-y)?:\s*(?:contain|none)/);
   });
 
-  it('wires runScrollFitAudit into runV12FeatureAudit using #word-search-input and non-urgent preview taps', () => {
+  it('wires runScrollFitAudit into runV12FeatureAudit using #inline-letter-input and non-urgent preview taps', () => {
     const auditSrc = fs.readFileSync(path.join(rootDir, 'scripts', 'audit-chains.mjs'), 'utf8');
     assert.match(auditSrc, /runScrollFitAudit\(\{\s*cdp,\s*viewports:\s*scrollFitViewports\s*\}\)/);
     assert.match(auditSrc, /kind:\s*'scroll_fit'/);
-    assert.match(auditSrc, /getElementById\('word-search-input'\)/);
+    assert.match(auditSrc, /getElementById\('inline-letter-input'\)/);
     assert.doesNotMatch(auditSrc, /getElementById\('search-input'\)/);
     assert.match(auditSrc, /#tile-grid \.word-tile:not\(\[data-role="urgent"\]\)/);
   });

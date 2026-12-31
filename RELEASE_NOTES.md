@@ -4,7 +4,7 @@
 
 ### What’s New
 - **Three Interface Levels:** In Settings, choose **Essential** (simplest: urgent needs, Yes/No, and People), **Standard** (the guided default), or **Full** (every board and option).
-- **Letter Filter in the Sentence Bar:** In Standard and Full, type a letter such as **e** beside the sentence to see large matching word buttons, then tap once to add.
+- **Letter Filter in the Sentence Bar:** In Standard and Full, tap **Type letter…** beside the sentence to open big A–Z buttons, tap (or type) a letter such as **e** to see large matching word buttons, then tap once to add. On phones the small **⌨** button switches to the phone’s own keyboard.
 - **Better Fit on Every Screen:** Big buttons fill the screen height on laptops, and phones held sideways get a compact layout that scrolls when you swipe on the word buttons.
 - **IRIS:** The app is now **IRIS — Intuitive Recovery Interface for Speech** (originally Momma’s Voice), with the enlarged Iris flower emblem on the home bar, watermark, and app icon.
 - **Semantic-Grammar Matrix:** Next-word suggestions follow grammar and topic, not only memorized phrases. A brand-new custom word tagged as a sport or a food continues naturally four or five words deep — no hand-written rule for that exact word. Exact phrases still win when they exist, and private on-device learning still boosts words this device has already used. Everything stays offline.

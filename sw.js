@@ -1,4 +1,4 @@
-const CACHE_NAME = 'momma-voice-v29';
+const CACHE_NAME = 'momma-voice-v30';
 const ASSETS = [
   './',
   './index.html',

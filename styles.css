@@ -2536,34 +2536,11 @@ html[dir="rtl"] .back-topics-arrow {
   display: none !important;
 }
 
-.search-input-row {
+.search-picker-head {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   gap: 8px;
-}
-
-.search-input {
-  flex: 1 1 auto;
   min-width: 0;
-  min-height: 48px;
-  padding: 6px 14px;
-  font-size: 19px;
-  font-weight: 700;
-  border-radius: 12px;
-  border: 2px solid var(--tile-border);
-  background: var(--tile-bg);
-  color: var(--tile-text);
-  outline: none;
-}
-.search-input:focus {
-  border-color: var(--focus);
-}
-.search-input::placeholder {
-  color: #6B5D5F;
-  font-weight: 600;
-}
-body.theme-night .search-input::placeholder {
-  color: var(--text-muted);
 }
 
 .search-ctrl-btn {
@@ -2589,7 +2566,21 @@ body.theme-night .search-input::placeholder {
   border-color: var(--clear-border);
 }
 
+.search-ctrl-btn[hidden] {
+  display: none !important;
+}
+#btn-native-keyboard {
+  font-size: 22px;
+}
+#btn-native-keyboard[aria-pressed="true"] {
+  background: var(--select-bg);
+  color: var(--select-text);
+  border-color: var(--select-border);
+}
+
 .search-letter-groups {
+  flex: 1 1 auto;
+  min-width: 0;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
@@ -2621,10 +2612,6 @@ body.theme-night .search-input::placeholder {
   align-items: stretch;
   gap: 6px;
   min-width: 0;
-}
-.search-letter-scroller .search-ctrl-btn {
-  align-self: stretch;
-  min-height: 56px;
 }
 
 .letter-scroll-btn {
@@ -2837,30 +2824,29 @@ body.theme-night .word-tile.is-selected {
     padding: 8px;
     gap: 6px;
   }
-  .search-input {
-    min-height: 44px;
-    font-size: 17px;
-    padding: 6px 10px;
-  }
   .search-ctrl-btn {
     min-height: 44px;
     min-width: 46px;
     font-size: 15px;
     padding: 0 10px;
   }
+  .search-picker-head {
+    gap: 5px;
+  }
+  .search-letter-groups {
+    gap: 5px;
+  }
   .letter-group-btn {
-    min-height: 42px;
+    min-height: 46px;
+    padding: 0 2px;
     font-size: 16px;
+    letter-spacing: 0;
+    white-space: nowrap;
   }
   .letter-scroll-btn {
     min-width: 44px;
     min-height: 52px;
     font-size: 19px;
-  }
-  .search-letter-btn {
-    min-width: 54px;
-    min-height: 52px;
-    font-size: 22px;
   }
   .preview-toggle-btn {
     min-height: 42px;
@@ -3127,38 +3113,6 @@ body.has-word-preview .tile-grid:not(.is-topics-hub) {
   }
 }
 
-/* Phone + Z Fold (768×820): hide the stacked Find row and A–I / J–R / S–Z strip.
-   Keep the large letter scroller plus ⌫ / Done. Do not hide #inline-letter-input. */
-@media (max-width: 820px) {
-  #search-bar .search-input-row,
-  #search-bar .search-letter-groups {
-    display: none;
-  }
-}
-
-/* Phone: optional A–Z chooser is one letter-scroller row (⌫ / Done live in the scroller). */
-@media (max-width: 720px) {
-  #search-bar .search-input-row,
-  #search-bar .search-letter-groups {
-    display: none;
-  }
-
-  /* Prev/next arrows eat the only row and hide the large letters. The strip still scrolls. */
-  #search-bar .letter-scroll-btn {
-    display: none;
-  }
-
-  #search-bar .search-letter-strip {
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-
-  #search-bar .search-ctrl-btn {
-    min-width: 44px;
-    padding: 0 10px;
-  }
-}
-
 /* ── Clinical Recovery Support Levels (Progressive Disclosure) ── */
 body[data-support-level="essential"] #btn-search,
 body[data-support-level="essential"] #search-bar,
@@ -3180,7 +3134,6 @@ body[data-support-level="essential"] #speak-language-group,
 body[data-support-level="essential"] #pinned-topics-group,
 body[data-support-level="essential"] #grid-cols-select,
 body[data-support-level="standard"] #btn-search,
-body[data-support-level="standard"] #search-bar,
 body[data-support-level="standard"] #btn-history,
 body[data-support-level="standard"] #btn-keyboard,
 body[data-support-level="standard"] #btn-preview-mode,
@@ -3620,37 +3573,45 @@ body[data-support-level="essential"] .word-tile.is-xlong .word-tile-label {
     border-radius: 12px;
   }
 
-  #search-bar .search-input {
-    min-height: 36px;
-    padding: 4px 10px;
-    font-size: 15px;
-  }
-
   #search-bar .letter-group-btn {
-    min-height: 34px;
-    font-size: 14px;
-  }
-
-  #search-bar .letter-scroll-btn,
-  #search-bar .search-letter-btn,
-  #search-bar .search-ctrl-btn {
-    min-height: 40px;
+    min-height: 44px;
+    padding: 0 6px;
+    font-size: 15px;
+    white-space: nowrap;
   }
 
   #search-bar .letter-scroll-btn {
-    min-width: 40px;
-    font-size: 16px;
-  }
-
-  #search-bar .search-letter-btn {
     min-width: 44px;
     font-size: 18px;
   }
 
   #search-bar .search-ctrl-btn {
-    min-width: 42px;
+    min-width: 44px;
     padding: 0 8px;
-    font-size: 14px;
+    font-size: 15px;
+  }
+
+  /* Height is scarce: groups, controls, and the 56×54 letters share one row. */
+  @media (min-width: 720px) {
+    #search-bar {
+      flex-direction: row;
+      align-items: stretch;
+    }
+
+    #search-bar .search-picker-head {
+      flex: 0 0 auto;
+      order: 2;
+      gap: 5px;
+    }
+
+    #search-bar .search-letter-groups {
+      grid-template-columns: repeat(3, 46px);
+      gap: 4px;
+    }
+
+    #search-bar .search-letter-scroller {
+      flex: 1 1 auto;
+    }
   }
 
   #word-preview-bar {

@@ -110,7 +110,7 @@ function createFakeEl(tag = 'div', id = '') {
     click() {
       return this.dispatch('click');
     },
-    focus() { this.focused = true; },
+    focus() { this.focused = true; this.dispatch('focus'); },
     blur() { this.blurred = true; },
   };
 }
@@ -121,6 +121,7 @@ function loadInlineFilterHarness({
   supportLevel = 'standard',
   previewMode = false,
   withWordPreview = false,
+  onScreenKeyboard = true,
 } = {}) {
   const bodyClassList = createClassList();
   const elGrid = createFakeEl('main', 'tile-grid');
@@ -130,7 +131,10 @@ function loadInlineFilterHarness({
   elSearchBar.hidden = true;
   const elBtnSearch = createFakeEl('button', 'btn-search');
   elBtnSearch.setAttribute('aria-expanded', 'false');
-  const elSearchInput = createFakeEl('input', 'word-search-input');
+  const elSearchLetters = createFakeEl('div', 'search-letters');
+  const elBtnSearchBack = createFakeEl('button', 'btn-search-back');
+  const elBtnSearchClose = createFakeEl('button', 'btn-search-close');
+  const elBtnNativeKeyboard = createFakeEl('button', 'btn-native-keyboard');
   const elInlineLetterInput = createFakeEl('input', 'inline-letter-input');
   const elBtnInlineFilterClear = createFakeEl('button', 'btn-inline-filter-clear');
   elBtnInlineFilterClear.hidden = true;
@@ -165,6 +169,7 @@ function loadInlineFilterHarness({
   const previewSrc = withWordPreview
     ? extractSection(appJs, 'function renderWordPreview()', 'function updateActiveLetterGroup(')
     : '';
+  const pickerSrc = extractSection(appJs, 'function updateActiveLetterGroup(', 'elBtnLettersPrev?.addEventListener');
   const inlineWiringSrc = extractSection(
     appJs,
     "elInlineLetterInput?.addEventListener('input'",
@@ -222,9 +227,13 @@ function loadInlineFilterHarness({
     elModeBadge,
     elSearchBar,
     elBtnSearch,
-    elSearchInput,
-    elBtnSearchBack: null,
-    elBtnSearchClose: null,
+    elSearchLetters,
+    elSearchLetterGroups: null,
+    elBtnSearchBack,
+    elBtnSearchClose,
+    elBtnNativeKeyboard,
+    usesOnScreenKeyboard: () => onScreenKeyboard,
+    setTimeout: (fn) => fn(),
     elInlineLetterInput,
     elBtnInlineFilterClear,
     elBtnQuickEditPeople,
@@ -264,7 +273,7 @@ function loadInlineFilterHarness({
   sandbox.PREDICTION_SEARCH_WORDS = ['email', 'everyone', 'everything', 'make', 'maybe', 'ready', 'really', 'restroom'];
 
   vm.runInContext(
-    `${supportLevelSrc}\n${getTokenTextsSrc}\n${colsSrc}\n${pageSizeSrc}\n${tabAndTileSrc}\n${undoClearSrc}\n${finderHelpersSrc}\n${previewSrc}\n${inlineWiringSrc}`,
+    `${supportLevelSrc}\n${getTokenTextsSrc}\n${colsSrc}\n${pageSizeSrc}\n${tabAndTileSrc}\n${undoClearSrc}\n${finderHelpersSrc}\n${previewSrc}\n${pickerSrc}\n${inlineWiringSrc}`,
     sandbox
   );
   if (withWordPreview && !String(sandbox.renderWordPreview).includes('elWordPreviewBar')) {
@@ -280,7 +289,10 @@ function loadInlineFilterHarness({
     elModeBadge,
     elSearchBar,
     elBtnSearch,
-    elSearchInput,
+    elSearchLetters,
+    elBtnSearchBack,
+    elBtnSearchClose,
+    elBtnNativeKeyboard,
     elInlineLetterInput,
     elBtnInlineFilterClear,
     elBtnQuickEditPeople,
@@ -297,9 +309,17 @@ function loadInlineFilterHarness({
       now += 400;
       return elInlineLetterInput.dispatch('keydown', { key });
     },
-    keydownSearch(key) {
+    tapInlineInput() {
       now += 400;
-      return elSearchInput.dispatch('keydown', { key });
+      elInlineLetterInput.dispatch('pointerdown');
+      elInlineLetterInput.focus();
+      elInlineLetterInput.click();
+    },
+    tapLetter(letter) {
+      now += 400;
+      const btn = elSearchLetters.children.find(b => b.dataset.letter === letter);
+      assert.ok(btn, `Expected big ${letter} button`);
+      btn.click();
     },
     tapTileAt(index) {
       now += 400;
@@ -442,7 +462,7 @@ describe('app.js inline letter filter behavioral tests', () => {
     );
   });
 
-  it('live-filters #tile-grid via searchVocabulary() for e, ma, and re without opening #search-bar', () => {
+  it('live-filters #tile-grid via searchVocabulary() for e, ma, and re while the A–Z picker is open', () => {
     const h = loadInlineFilterHarness();
 
     assert.equal(h.bodyClassList.contains('is-filtering'), false);
@@ -451,8 +471,8 @@ describe('app.js inline letter filter behavioral tests', () => {
 
     for (const q of ['e', 'ma', 're']) {
       h.type(q);
-      assert.equal(h.getSearchOpen(), false, `#search-bar must stay closed while typing "${q}"`);
-      assert.equal(h.elSearchBar.hidden, true);
+      assert.equal(h.getSearchOpen(), true, `A–Z picker must be open while typing "${q}"`);
+      assert.equal(h.elSearchBar.hidden, false);
       assert.equal(h.bodyClassList.contains('is-filtering'), true);
       assert.equal(h.elBtnInlineFilterClear.hidden, false);
       assert.equal(h.elModeBadge.textContent, `Find: "${q}"`);
@@ -486,7 +506,6 @@ describe('app.js inline letter filter behavioral tests', () => {
     assert.deepEqual(h.getTokenTexts(), [labels[makeIdx]]);
     assert.equal(h.getSearchQuery(), '');
     assert.equal(h.elInlineLetterInput.value, '');
-    assert.equal(h.elSearchInput.value, '');
     assert.equal(h.elBtnInlineFilterClear.hidden, true);
     assert.equal(h.bodyClassList.contains('is-filtering'), false);
     assert.equal(h.getActiveTab(), 'next');
@@ -524,7 +543,6 @@ describe('app.js inline letter filter behavioral tests', () => {
     assert.deepEqual(h.getTokenTexts(), [topLabel]);
     assert.equal(h.getSearchQuery(), '');
     assert.equal(h.elInlineLetterInput.value, '');
-    assert.equal(h.elSearchInput.value, '');
     assert.equal(h.elBtnInlineFilterClear.hidden, true);
     assert.equal(h.bodyClassList.contains('is-filtering'), false);
     assert.equal(h.elWordPreviewBar.hidden, true);
@@ -553,51 +571,11 @@ describe('app.js inline letter filter behavioral tests', () => {
     assert.deepEqual(h.getTokenTexts(), [topLabel], 'Second Enter confirms the highlighted word');
     assert.equal(h.getSearchQuery(), '');
     assert.equal(h.elInlineLetterInput.value, '');
-    assert.equal(h.elSearchInput.value, '');
     assert.equal(h.elBtnInlineFilterClear.hidden, true);
     assert.equal(h.bodyClassList.contains('is-filtering'), false);
     assert.equal(h.elWordPreviewBar.hidden, true);
     assert.equal(h.bodyClassList.contains('has-word-preview'), false);
     assert.equal(h.getActiveTab(), 'next');
-  });
-
-  it('applies the same Enter Preview rule to the #word-search-input handler', () => {
-    const instant = loadInlineFilterHarness({ supportLevel: 'full', previewMode: false, withWordPreview: true });
-    instant.sandbox.searchOpen = true;
-    instant.elSearchBar.hidden = false;
-    instant.sandbox.onSearchQueryInput('e');
-    const topLabel = instant.getTileLabels()[0];
-    assert.ok(topLabel, 'Expected a top match for "e"');
-
-    const { prevented } = instant.keydownSearch('Enter');
-    assert.equal(prevented, true);
-    assert.deepEqual(instant.getTokenTexts(), [topLabel]);
-    assert.equal(instant.getSearchQuery(), '');
-    assert.equal(instant.getSearchOpen(), false);
-    assert.equal(instant.elSearchBar.hidden, true);
-    assert.equal(instant.elInlineLetterInput.value, '');
-    assert.equal(instant.elWordPreviewBar.hidden, true);
-
-    const preview = loadInlineFilterHarness({ supportLevel: 'full', previewMode: true, withWordPreview: true });
-    preview.sandbox.searchOpen = true;
-    preview.elSearchBar.hidden = false;
-    preview.sandbox.onSearchQueryInput('ma');
-    const topPreviewLabel = preview.getTileLabels()[0];
-    assert.ok(topPreviewLabel, 'Expected a top match for "ma"');
-
-    preview.keydownSearch('Enter');
-    assert.deepEqual(preview.getTokenTexts(), [], 'Preview ON must not append on the first Enter');
-    assert.equal(preview.getSearchQuery(), 'ma');
-    assert.equal(preview.elWordPreviewBar.hidden, false);
-    assert.equal(preview.bodyClassList.contains('has-word-preview'), true);
-
-    preview.keydownSearch('Enter');
-    assert.deepEqual(preview.getTokenTexts(), [topPreviewLabel]);
-    assert.equal(preview.getSearchQuery(), '');
-    assert.equal(preview.elSearchInput.value, '');
-    assert.equal(preview.elInlineLetterInput.value, '');
-    assert.equal(preview.elWordPreviewBar.hidden, true);
-    assert.equal(preview.getActiveTab(), 'next');
   });
 
   it('does not corrupt tokenObjects when pressing Backspace on an empty inline filter', () => {
@@ -635,6 +613,9 @@ describe('app.js inline letter filter behavioral tests', () => {
     assert.equal(h.getSearchQuery(), '');
     assert.equal(h.elInlineLetterInput.value, '');
     assert.equal(h.elBtnInlineFilterClear.hidden, true);
+    assert.equal(h.getSearchOpen(), true, '✕ clears the letters; ✕ Done closes the picker');
+    h.elBtnSearchClose.click();
+    assert.equal(h.getSearchOpen(), false);
     assert.equal(h.bodyClassList.contains('is-filtering'), false);
     assert.equal(h.getActiveTab(), 'questions');
 
@@ -667,7 +648,7 @@ describe('app.js inline letter filter behavioral tests', () => {
     assert.deepEqual(h.getTokenTexts(), []);
   });
 
-  it('clears active tab highlight and hides/restores #btn-quick-edit-people on input and Backspace-to-empty', () => {
+  it('clears active tab highlight and hides/restores #btn-quick-edit-people on input and Done', () => {
     const h = loadInlineFilterHarness({ activeTab: 'people' });
 
     // Initial state on People tab
@@ -683,8 +664,8 @@ describe('app.js inline letter filter behavioral tests', () => {
     assert.equal(h.elTabs.children.filter(b => b.classList.contains('is-active')).length, 0);
     assert.equal(h.elTabs.children.filter(b => b.getAttribute('aria-selected') === 'true').length, 0);
 
-    // Backspace back to empty restores Quick Edit People and People tab highlight
-    h.type('');
+    // Closing the picker restores Quick Edit People and People tab highlight
+    h.elBtnSearchClose.click();
     assert.equal(h.elBtnQuickEditPeople.hidden, false);
     const activeAfter = h.elTabs.children.filter(b => b.classList.contains('is-active'));
     assert.equal(activeAfter.length, 1);
@@ -692,7 +673,7 @@ describe('app.js inline letter filter behavioral tests', () => {
     assert.equal(activeAfter[0].getAttribute('aria-selected'), 'true');
   });
 
-  it('clears active tab highlight and hides/restores #btn-back-topics on a Topic board across input and Backspace-to-empty', () => {
+  it('clears active tab highlight and hides/restores #btn-back-topics on a Topic board across input and Done', () => {
     const topicId = TOPIC_BOARD_IDS[0];
     const h = loadInlineFilterHarness({ activeTab: topicId, supportLevel: 'full' });
 
@@ -709,8 +690,8 @@ describe('app.js inline letter filter behavioral tests', () => {
     assert.equal(h.elTabs.children.filter(b => b.classList.contains('is-active')).length, 0);
     assert.equal(h.elTabs.children.filter(b => b.getAttribute('aria-selected') === 'true').length, 0);
 
-    // Backspace back to empty restores Back to Topics and Topics tab highlight
-    h.type('');
+    // Closing the picker restores Back to Topics and Topics tab highlight
+    h.elBtnSearchClose.click();
     assert.equal(h.elBtnBackTopics.hidden, false);
     const activeAfter = h.elTabs.children.filter(b => b.classList.contains('is-active'));
     assert.equal(activeAfter.length, 1);
@@ -718,7 +699,7 @@ describe('app.js inline letter filter behavioral tests', () => {
     assert.equal(activeAfter[0].getAttribute('aria-selected'), 'true');
   });
 
-  it('on Topics Hub, Preview mode opens the preview bar for an inline match, and Backspace-to-empty clears body.is-filtering', () => {
+  it('on Topics Hub, Preview mode opens the preview bar for an inline match, and Done clears body.is-filtering', () => {
     const h = loadInlineFilterHarness({
       activeTab: 'topics',
       supportLevel: 'full',
@@ -734,8 +715,8 @@ describe('app.js inline letter filter behavioral tests', () => {
     assert.equal(h.elSearchBar.hidden, true);
 
     h.type('e');
-    assert.equal(h.getSearchOpen(), false);
-    assert.equal(h.elSearchBar.hidden, true);
+    assert.equal(h.getSearchOpen(), true);
+    assert.equal(h.elSearchBar.hidden, false);
     assert.equal(h.bodyClassList.contains('is-filtering'), true);
     assert.equal(h.elBtnInlineFilterClear.hidden, false);
     assert.equal(h.elGrid.classList.contains('is-topics-hub'), false);
@@ -754,9 +735,9 @@ describe('app.js inline letter filter behavioral tests', () => {
     assert.equal(h.getSearchQuery(), 'e');
     assert.equal(h.elWordPreviewBar.hidden, false, '#word-preview-bar must open so the word can be confirmed');
     assert.equal(h.bodyClassList.contains('has-word-preview'), true);
-    assert.equal(h.elSearchBar.hidden, true);
+    assert.equal(h.elSearchBar.hidden, false);
 
-    h.type('');
+    h.elBtnSearchClose.click();
     assert.equal(h.getSearchQuery(), '');
     assert.equal(h.elInlineLetterInput.value, '');
     assert.equal(h.elBtnInlineFilterClear.hidden, true);
@@ -778,7 +759,6 @@ describe('app.js inline letter filter behavioral tests', () => {
     instant.bodyClassList.add('is-searching');
     instant.type('ma');
     assert.equal(instant.getSearchOpen(), true);
-    assert.equal(instant.elSearchInput.value, 'ma');
     assert.equal(instant.elInlineLetterInput.value, 'ma');
     assert.equal(instant.sandbox.shouldHighlightBeforeAdd({ text: 'make', role: 'next' }), false);
 
@@ -819,24 +799,105 @@ describe('app.js inline letter filter behavioral tests', () => {
   });
 });
 
-describe('A–Z chooser collapse through 820px and shared 1-tap searchQuery', () => {
-  it('hides stacked #search-bar chrome at max-width 820px without hiding #inline-letter-input', () => {
-    const foldChooser = extractSection(
-      stylesCss,
-      '@media (max-width: 820px)',
-      '/* Phone: optional A–Z chooser is one letter-scroller row'
-    );
-    assert.match(
-      foldChooser,
-      /#search-bar \.search-input-row,\s*#search-bar \.search-letter-groups \{\s*display:\s*none;/
-    );
-    assert.doesNotMatch(foldChooser, /#inline-letter-input/);
-    assert.doesNotMatch(foldChooser, /\.search-letter-scroller\s*\{[^}]*display:\s*none/);
-    assert.doesNotMatch(foldChooser, /\.search-ctrl-btn\s*\{[^}]*display:\s*none/);
-    assert.doesNotMatch(foldChooser, /\.letter-scroll-btn\s*\{[^}]*display:\s*none/);
+describe('Tapping "Type letter…" opens the big A–Z picker', () => {
+  for (const supportLevel of ['standard', 'full']) {
+    it(`${supportLevel}: tap box -> picker opens -> E filters -> 1 tile tap adds and closes the picker`, () => {
+      const h = loadInlineFilterHarness({ supportLevel });
+      assert.equal(h.elSearchBar.hidden, true);
+
+      h.tapInlineInput();
+      assert.equal(h.getSearchOpen(), true);
+      assert.equal(h.elSearchBar.hidden, false);
+      assert.equal(h.elSearchLetters.children.length, 26);
+      assert.equal(h.elInlineLetterInput.getAttribute('inputmode'), 'none');
+
+      h.tapLetter('E');
+      assert.equal(h.elInlineLetterInput.value, 'e');
+      const labels = h.getTileLabels();
+      assert.ok(labels.length > 0 && labels.every(l => l.toLowerCase().startsWith('e')), labels.join(', '));
+
+      h.tapTileAt(0);
+      assert.deepEqual(h.getTokenTexts(), [labels[0]]);
+      assert.equal(h.getSearchOpen(), false);
+      assert.equal(h.elSearchBar.hidden, true);
+      assert.equal(h.elInlineLetterInput.value, '');
+      assert.equal(h.getActiveTab(), 'next');
+      assert.equal(h.bodyClassList.contains('is-searching'), false);
+    });
+  }
+
+  it('⌫ removes one letter and ✕ Done closes the picker', () => {
+    const h = loadInlineFilterHarness();
+    h.tapInlineInput();
+    h.tapLetter('M');
+    h.tapLetter('A');
+    assert.equal(h.elInlineLetterInput.value, 'ma');
+    h.elBtnSearchBack.click();
+    assert.equal(h.elInlineLetterInput.value, 'm');
+    assert.equal(h.getSearchOpen(), true);
+    h.elBtnSearchClose.click();
+    assert.equal(h.getSearchOpen(), false);
+    assert.equal(h.elInlineLetterInput.value, '');
+    assert.equal(h.bodyClassList.contains('is-filtering'), false);
   });
 
-  it('letter taps and #word-search-input write the same searchQuery as #inline-letter-input, and tiles add in 1 tap unless Preview', () => {
+  it('desktop typing filters live with no ⌨ step, and typing after Enter reopens the picker', () => {
+    const h = loadInlineFilterHarness({ onScreenKeyboard: false });
+    assert.equal(h.elBtnNativeKeyboard.hidden, true);
+    assert.equal(h.elInlineLetterInput.getAttribute('inputmode'), 'search');
+    h.tapInlineInput();
+    h.type('m');
+    assert.equal(h.getSearchOpen(), true);
+    assert.ok(h.getTileLabels().every(l => l.toLowerCase().startsWith('m')));
+    h.keydown('Enter');
+    assert.equal(h.getTokenTexts().length, 1);
+    assert.equal(h.getSearchOpen(), false);
+    h.type('e');
+    assert.equal(h.getSearchOpen(), true);
+    assert.equal(h.elInlineLetterInput.value, 'e', 'opening the picker must not drop the typed letter');
+  });
+
+  it('⌨ opts in to the native keyboard and resets to inputmode=none when the picker closes', () => {
+    const h = loadInlineFilterHarness();
+    assert.equal(h.elBtnNativeKeyboard.hidden, false);
+    h.tapInlineInput();
+    h.elInlineLetterInput.focused = false;
+    h.elBtnNativeKeyboard.click();
+    assert.equal(h.elInlineLetterInput.getAttribute('inputmode'), 'search');
+    assert.equal(h.elInlineLetterInput.focused, true);
+    assert.equal(h.elBtnNativeKeyboard.getAttribute('aria-pressed'), 'true');
+    h.type('e');
+    h.tapTileAt(0);
+    assert.equal(h.elInlineLetterInput.getAttribute('inputmode'), 'none');
+    assert.equal(h.elBtnNativeKeyboard.getAttribute('aria-pressed'), 'false');
+  });
+
+  it('stays closed in Essential', () => {
+    const h = loadInlineFilterHarness({ supportLevel: 'essential' });
+    h.tapInlineInput();
+    assert.equal(h.getSearchOpen(), false);
+    assert.equal(h.elSearchBar.hidden, true);
+  });
+
+  it('has one letter box: the picker sits between the sentence bar and the tabs with no second input', () => {
+    assert.doesNotMatch(indexHtml, /word-search-input/);
+    assert.doesNotMatch(appJs, /word-search-input|elSearchInput/);
+    const picker = extractSection(indexHtml, '<section class="search-bar"', '</section>');
+    assert.doesNotMatch(picker, /<input/);
+    for (const id of ['search-letter-groups', 'search-letters', 'btn-letters-prev', 'btn-letters-next', 'btn-search-back', 'btn-native-keyboard', 'btn-search-close']) {
+      assert.ok(picker.includes(`id="${id}"`), `Missing #${id}`);
+    }
+    assert.ok(indexHtml.indexOf('class="sentence-bar"') < indexHtml.indexOf('id="search-bar"'));
+    assert.ok(indexHtml.indexOf('id="search-bar"') < indexHtml.indexOf('id="nav-strip"'));
+    assert.doesNotMatch(stylesCss, /body\[data-support-level="standard"\] #search-bar/);
+    assert.match(stylesCss, /body\[data-support-level="essential"\] #search-bar/);
+    assert.doesNotMatch(stylesCss, /\.search-letter-groups \{\s*display:\s*none/);
+    assert.doesNotMatch(stylesCss, /\.letter-scroll-btn \{\s*display:\s*none/);
+  });
+});
+
+describe('shared 1-tap searchQuery', () => {
+  it('letter taps write the same searchQuery as #inline-letter-input, and tiles add in 1 tap unless Preview', () => {
     const letterTap = extractSection(appJs, "b.addEventListener('click', () => {", 'if (elSearchLetterGroups)');
     assert.match(letterTap, /const nextChar = ch\.toLowerCase\(\);/);
     assert.match(letterTap, /onSearchQueryInput\(searchQuery \+ nextChar\)/);
@@ -849,21 +910,6 @@ describe('A–Z chooser collapse through 820px and shared 1-tap searchQuery', ()
     assert.match(inlineKeydown, /handleFilterEnter\(\)/);
     assert.doesNotMatch(inlineKeydown, /handleTileTap\(first\)/);
 
-    const searchKeydown = extractSection(
-      appJs,
-      "elSearchInput?.addEventListener('keydown'",
-      "elBtnSearchBack?.addEventListener('click'"
-    );
-    assert.match(searchKeydown, /handleFilterEnter\(\)/);
-    assert.doesNotMatch(searchKeydown, /handleTileTap\(first\)/);
-
-    const searchInput = extractSection(
-      appJs,
-      "elSearchInput?.addEventListener('input'",
-      "elInlineLetterInput?.addEventListener('input'"
-    );
-    assert.match(searchInput, /onSearchQueryInput\(elSearchInput\.value \|\| ''\)/);
-
     const inlineInput = extractSection(
       appJs,
       "elInlineLetterInput?.addEventListener('input'",
@@ -872,7 +918,6 @@ describe('A–Z chooser collapse through 820px and shared 1-tap searchQuery', ()
     assert.match(inlineInput, /onSearchQueryInput\(elInlineLetterInput\.value \|\| ''\)/);
 
     const sync = extractSection(appJs, 'function syncSearchInputs()', 'function clearSearchQueryAndInputs()');
-    assert.match(sync, /elSearchInput\.value = value/);
     assert.match(sync, /elInlineLetterInput\.value = value/);
 
     const onInput = extractSection(appJs, 'function onSearchQueryInput(', 'function handleTileTap(');
@@ -889,7 +934,6 @@ describe('A–Z chooser collapse through 820px and shared 1-tap searchQuery', ()
     const shared = loadInlineFilterHarness({ supportLevel: 'full', previewMode: false, withWordPreview: true });
     shared.sandbox.onSearchQueryInput('e');
     assert.equal(shared.getSearchQuery(), 'e');
-    assert.equal(shared.elSearchInput.value, 'e');
     assert.equal(shared.elInlineLetterInput.value, 'e');
     assert.equal(shared.elBtnInlineFilterClear.hidden, false);
     assert.equal(shared.sandbox.shouldHighlightBeforeAdd({ text: 'eat', role: 'next' }), false);
@@ -903,12 +947,10 @@ describe('A–Z chooser collapse through 820px and shared 1-tap searchQuery', ()
     assert.deepEqual(shared.getTokenTexts(), [added]);
     assert.equal(shared.getSearchQuery(), '');
     assert.equal(shared.elInlineLetterInput.value, '');
-    assert.equal(shared.elSearchInput.value, '');
     assert.equal(shared.elWordPreviewBar.hidden, true);
 
     const preview = loadInlineFilterHarness({ supportLevel: 'full', previewMode: true, withWordPreview: true });
     preview.sandbox.onSearchQueryInput('ma');
-    assert.equal(preview.elSearchInput.value, 'ma');
     assert.equal(preview.elInlineLetterInput.value, 'ma');
     assert.equal(preview.sandbox.shouldHighlightBeforeAdd({ text: 'make', role: 'next' }), true);
     const makeIdx = preview.getTileLabels().findIndex(l => l.toLowerCase() === 'make');
