@@ -168,7 +168,7 @@ const SUPPORT_LEVEL_CONFIG = {
       history: false,
       keyboard: false,
       preview: false,
-      fullscreen: false,
+      fullscreen: true,
       translation: false,
       inlineFilter: false,
       nextWordsTab: false,
@@ -186,7 +186,7 @@ const SUPPORT_LEVEL_CONFIG = {
       history: false,
       keyboard: false,
       preview: false,
-      fullscreen: false,
+      fullscreen: true,
       translation: false,
       inlineFilter: true,
       nextWordsTab: true,
@@ -1182,8 +1182,14 @@ function applySupportLevel() {
   if (previewBarEl && !previewAllowed) {
     previewBarEl.hidden = true;
   }
-  if (btnFullscreenEl && !fullscreenAllowed) {
-    btnFullscreenEl.hidden = true;
+  if (btnFullscreenEl) {
+    if (!fullscreenAllowed) {
+      btnFullscreenEl.hidden = true;
+    } else if (typeof updateFullscreenUI === 'function') {
+      updateFullscreenUI();
+    } else if (typeof getFullscreenCapability === 'function') {
+      btnFullscreenEl.hidden = !getFullscreenCapability().visible;
+    }
   }
   if (btnFlipLangsEl && !translationAllowed) {
     btnFlipLangsEl.hidden = true;

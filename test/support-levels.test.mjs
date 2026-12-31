@@ -117,6 +117,9 @@ function loadSupportLevelHarness({
   width = 390,
   height = 690,
   translating = false,
+  standalone = false,
+  fullscreenSupported = true,
+  userAgent = 'Mozilla/5.0 (Linux; Android 14) Chrome/124.0',
 } = {}) {
   const storageMap = new Map();
   const localStorage = {
@@ -224,7 +227,10 @@ function loadSupportLevelHarness({
   const win = {
     innerWidth: width,
     innerHeight: height,
-    matchMedia: () => ({ matches: width <= 720, addEventListener() {} }),
+    matchMedia: (query) => ({
+      matches: query === '(display-mode: standalone)' ? standalone : width <= 720,
+      addEventListener() {},
+    }),
   };
 
   let now = 1000;
@@ -238,7 +244,7 @@ function loadSupportLevelHarness({
     SUPPORTED_LANGUAGES,
     localStorage,
     window: win,
-    navigator: { userAgent: 'Mozilla/5.0 (Linux; Android 14) Chrome/124.0', standalone: false },
+    navigator: { userAgent, standalone },
     Date: { now: () => now },
     Blob: class FakeBlob {
       constructor(parts, opts) { this.text = parts.join(''); this.type = opts?.type || ''; }
@@ -358,9 +364,9 @@ function loadSupportLevelHarness({
     document: {
       body,
       documentElement: docEl,
-      fullscreenEnabled: true,
+      fullscreenEnabled: fullscreenSupported,
       fullscreenElement: null,
-      exitFullscreen() {},
+      exitFullscreen: fullscreenSupported ? () => {} : undefined,
       createElement: (tag) => (tag === 'a' ? anchorEl : createFakeElement(tag)),
       getElementById: (id) => els.get(id) || null,
       querySelector: () => null,
@@ -368,8 +374,10 @@ function loadSupportLevelHarness({
     },
   };
 
-  // Allow documentElement to support requestFullscreen for Full-mode fullscreen visibility check
-  docEl.requestFullscreen = () => {};
+  // Allow documentElement to support requestFullscreen for fullscreen visibility checks
+  if (fullscreenSupported) {
+    docEl.requestFullscreen = () => {};
+  }
 
   vm.createContext(sandbox);
   vm.runInContext(
@@ -442,7 +450,6 @@ describe('index.html & styles.css progressive disclosure contracts', () => {
       'body[data-support-level="essential"] #btn-keyboard',
       'body[data-support-level="essential"] #btn-preview-mode',
       'body[data-support-level="essential"] #word-preview-bar',
-      'body[data-support-level="essential"] #btn-fullscreen',
       'body[data-support-level="essential"] #btn-flip-langs',
       'body[data-support-level="essential"] .inline-filter-wrap',
       'body[data-support-level="essential"] #inline-letter-input',
@@ -456,11 +463,15 @@ describe('index.html & styles.css progressive disclosure contracts', () => {
       'body[data-support-level="standard"] #btn-keyboard',
       'body[data-support-level="standard"] #btn-preview-mode',
       'body[data-support-level="standard"] #word-preview-bar',
-      'body[data-support-level="standard"] #btn-fullscreen',
       'body[data-support-level="standard"] #btn-flip-langs',
     ]) {
       assert.ok(stylesCss.includes(sel), `Missing CSS guard: ${sel}`);
     }
+    // Fullscreen toggle must NOT be hidden by Essential or Standard CSS guards,
+    // while [hidden] remains guarded for unsupported/standalone browsers.
+    assert.doesNotMatch(stylesCss, /body\[data-support-level="essential"\]\s+#btn-fullscreen\b/);
+    assert.doesNotMatch(stylesCss, /body\[data-support-level="standard"\]\s+#btn-fullscreen\b/);
+    assert.ok(stylesCss.includes('#btn-fullscreen[hidden]'), 'Missing #btn-fullscreen[hidden] CSS guard');
     // Inline letter filter must NOT be hidden in Standard or Full
     assert.doesNotMatch(stylesCss, /body\[data-support-level="standard"\]\s+(?:\.inline-filter-wrap|#inline-letter-input|#btn-inline-filter-clear|\[data-inline-filter\]|\.inline-filter-row|#sentence-filter-input)/);
     assert.doesNotMatch(stylesCss, /body\[data-support-level="full"\]\s+(?:\.inline-filter-wrap|#inline-letter-input|#btn-inline-filter-clear|\[data-inline-filter\]|\.inline-filter-row|#sentence-filter-input)/);
@@ -508,7 +519,7 @@ describe('Progressive disclosure DOM visibility, tabs & column clamping', () => 
     assert.equal(h.els.get('btn-keyboard').hidden, true);
     assert.equal(h.els.get('btn-preview-mode').hidden, true);
     assert.equal(h.els.get('word-preview-bar').hidden, true);
-    assert.equal(h.els.get('btn-fullscreen').hidden, true);
+    assert.equal(h.els.get('btn-fullscreen').hidden, false);
     assert.equal(h.els.get('btn-flip-langs').hidden, true);
     assert.equal(h.body.classList.contains('is-translating'), false);
 
@@ -546,7 +557,7 @@ describe('Progressive disclosure DOM visibility, tabs & column clamping', () => 
     assert.equal(h.els.get('btn-history').hidden, true);
     assert.equal(h.els.get('btn-keyboard').hidden, true);
     assert.equal(h.els.get('btn-preview-mode').hidden, true);
-    assert.equal(h.els.get('btn-fullscreen').hidden, true);
+    assert.equal(h.els.get('btn-fullscreen').hidden, false);
     assert.equal(h.els.get('btn-flip-langs').hidden, true);
     assert.equal(h.sandbox.isSupportFeatureEnabled('inlineFilter'), true);
 
@@ -598,6 +609,73 @@ describe('Progressive disclosure DOM visibility, tabs & column clamping', () => 
     h.sandbox.prefs.cols = 10;
     h.setViewport(1280, 800);
     assert.equal(h.sandbox.getActiveCols(), 10);
+  });
+
+  it('keeps #btn-fullscreen governed by capability detection across level switches without unlocking other advanced tools', () => {
+    const supported = loadSupportLevelHarness({
+      initialPrefs: { supportLevel: 'full', cols: 7, pinnedTopics: ['sports'] },
+      width: 390,
+      height: 690,
+      translating: true,
+      fullscreenSupported: true,
+      standalone: false,
+    });
+
+    for (const level of ['essential', 'standard', 'full', 'standard', 'essential']) {
+      supported.els.get('btn-fullscreen').hidden = true;
+      supported.sandbox.prefs.supportLevel = level;
+      supported.sandbox.applySupportLevel();
+
+      assert.equal(supported.sandbox.isSupportFeatureEnabled('fullscreen', level), true, `${level}: fullscreen feature enabled`);
+      assert.equal(supported.els.get('btn-fullscreen').hidden, false, `${level}: #btn-fullscreen visible when supported`);
+
+      const isFull = level === 'full';
+      assert.equal(supported.els.get('btn-search').hidden, !isFull, `${level}: #btn-search restriction unchanged`);
+      assert.equal(supported.els.get('btn-history').hidden, !isFull, `${level}: #btn-history restriction unchanged`);
+      assert.equal(supported.els.get('btn-keyboard').hidden, !isFull, `${level}: #btn-keyboard restriction unchanged`);
+      assert.equal(supported.els.get('btn-preview-mode').hidden, !isFull, `${level}: #btn-preview-mode restriction unchanged`);
+      if (!isFull) {
+        assert.equal(supported.els.get('btn-flip-langs').hidden, true, `${level}: #btn-flip-langs restriction unchanged`);
+        assert.equal(supported.elSpeakLanguageGroup.hidden, true, `${level}: #speak-language-group hidden`);
+        assert.equal(supported.elPinnedTopicsGroup.hidden, true, `${level}: #pinned-topics-group hidden`);
+        assert.equal(supported.elGridColsRow.hidden, level === 'standard', `${level}: #grid-cols-row visibility unchanged`);
+        assert.equal(supported.elGridColsSelect.hidden, true, `${level}: #grid-cols-select hidden`);
+      } else {
+        assert.equal(supported.elSpeakLanguageGroup.hidden, false, `${level}: #speak-language-group shown`);
+        assert.equal(supported.elPinnedTopicsGroup.hidden, false, `${level}: #pinned-topics-group shown`);
+        assert.equal(supported.elGridColsRow.hidden, false, `${level}: #grid-cols-row shown`);
+        assert.equal(supported.elGridColsSelect.hidden, false, `${level}: #grid-cols-select shown`);
+      }
+    }
+
+    const unsupported = loadSupportLevelHarness({
+      initialPrefs: { supportLevel: 'full' },
+      width: 390,
+      height: 690,
+      fullscreenSupported: false,
+      standalone: false,
+      userAgent: 'Mozilla/5.0 (X11; Linux x86_64) CustomBrowser/1.0',
+    });
+    for (const level of ['essential', 'standard', 'full']) {
+      unsupported.els.get('btn-fullscreen').hidden = false;
+      unsupported.sandbox.prefs.supportLevel = level;
+      unsupported.sandbox.applySupportLevel();
+      assert.equal(unsupported.els.get('btn-fullscreen').hidden, true, `${level}: hidden on unsupported browser`);
+    }
+
+    const standalonePwa = loadSupportLevelHarness({
+      initialPrefs: { supportLevel: 'full' },
+      width: 390,
+      height: 690,
+      fullscreenSupported: true,
+      standalone: true,
+    });
+    for (const level of ['essential', 'standard', 'full']) {
+      standalonePwa.els.get('btn-fullscreen').hidden = false;
+      standalonePwa.sandbox.prefs.supportLevel = level;
+      standalonePwa.sandbox.applySupportLevel();
+      assert.equal(standalonePwa.els.get('btn-fullscreen').hidden, true, `${level}: hidden in standalone mode`);
+    }
   });
 });
 
