@@ -104,6 +104,40 @@ jobs:
             html = html.replace(/<title>[^<]*<\/title>/, '<title>IRIS (Beta)</title>');
             fs.writeFileSync(htmlPath, html);
           }
+
+          // copy_app skips names that are absent, so a precached file left off the
+          // copy list would still deploy. Refuse unless every local ASSETS entry
+          // exists. This check must stay on main and beta: a push runs that ref.
+          const path = require('path');
+          const missingPrecached = (swFile, dir) => {
+            if (!fs.existsSync(swFile)) return [swFile + ' (service worker missing)'];
+            const src = fs.readFileSync(swFile, 'utf8');
+            const block = src.match(/const ASSETS\s*=\s*\[([\s\S]*?)\]/);
+            if (!block) return [swFile + ' (ASSETS list missing)'];
+            const missing = [];
+            const root = path.resolve(dir);
+            for (const quoted of block[1].match(/['"][^'"]+['"]/g) || []) {
+              const spec = quoted.slice(1, -1);
+              if (/^[a-z][a-z0-9+.-]*:/i.test(spec)) continue;
+              let rel = spec.replace(/^\.\//, '').split(/[?#]/)[0];
+              if (rel === '' || rel === '.' || rel.endsWith('/')) continue;
+              const file = path.resolve(dir, rel);
+              if (file !== root && !file.startsWith(root + path.sep)) {
+                missing.push(spec);
+                continue;
+              }
+              if (!fs.existsSync(file) || !fs.statSync(file).isFile()) missing.push(spec);
+            }
+            return missing.map((spec) => dir + ': ' + spec);
+          };
+          const missing = [
+            ...missingPrecached('_site/sw.js', '_site'),
+            ...missingPrecached('_site/beta/sw.js', '_site/beta'),
+          ];
+          if (missing.length) {
+            console.error('refusing to deploy: precached assets missing: ' + missing.join(', '));
+            process.exit(1);
+          }
           NODE
 
           touch _site/.nojekyll
