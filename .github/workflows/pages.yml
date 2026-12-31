@@ -46,7 +46,7 @@ jobs:
           copy_app() {
             local src="$1"
             local dst="$2"
-            for f in index.html styles.css langs.js predictions.js search-vocab.js app.js tts-neural.js manifest.webmanifest icon.svg sw.js; do
+            for f in index.html styles.css langs.js matrix.js predictions.js search-vocab.js app.js tts-neural.js manifest.webmanifest icon.svg sw.js LICENSE ADDITIONAL-PERMISSIONS.md NOTICE; do
               if [ -f "$src/$f" ]; then
                 cp "$src/$f" "$dst/$f"
               fi
@@ -93,15 +93,15 @@ jobs:
           const mfPath = '_site/beta/manifest.webmanifest';
           if (fs.existsSync(mfPath)) {
             const mf = JSON.parse(fs.readFileSync(mfPath, 'utf8'));
-            mf.name = "Momma\u2019s Voice (Beta)";
-            mf.short_name = "Momma Beta";
+            mf.name = "IRIS (Beta)";
+            mf.short_name = "IRIS Beta";
             fs.writeFileSync(mfPath, JSON.stringify(mf, null, 2) + '\n');
           }
 
           const htmlPath = '_site/beta/index.html';
           if (fs.existsSync(htmlPath)) {
             let html = fs.readFileSync(htmlPath, 'utf8');
-            html = html.replace(/<title>[^<]*<\/title>/, '<title>Momma\u2019s Voice (Beta)</title>');
+            html = html.replace(/<title>[^<]*<\/title>/, '<title>IRIS (Beta)</title>');
             fs.writeFileSync(htmlPath, html);
           }
           NODE
