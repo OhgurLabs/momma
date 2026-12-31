@@ -521,6 +521,27 @@ const SCROLL_MIN_COMFORT_ROW_PX = 110;
 const SCROLL_MAX_ROW_PX = 148;
 const SCROLL_STRETCH_PAD_BOTTOM_PX = 6;
 const SCROLL_FALLBACK_CHROME_PX = 244;
+const BASE_SAFE_TOP_MIN_PX = 10;
+const BASE_SAFE_BOTTOM_MIN_PX = 12;
+
+function getReservedSafeAreaExtraPx() {
+  if (typeof window === 'undefined' || typeof window.getComputedStyle !== 'function') return 0;
+  if (typeof document === 'undefined' || !document.documentElement) return 0;
+  try {
+    const cs = window.getComputedStyle(document.documentElement);
+    const parsePx = (name) => {
+      const val = parseFloat(cs?.getPropertyValue?.(name) || '');
+      return Number.isFinite(val) && val > 0 ? val : 0;
+    };
+    const safeTop = parsePx('--safe-top');
+    const safeBottom = parsePx('--safe-bottom');
+    const topMin = parsePx('--safe-top-min') || BASE_SAFE_TOP_MIN_PX;
+    const bottomMin = parsePx('--safe-bottom-min') || BASE_SAFE_BOTTOM_MIN_PX;
+    return Math.max(0, safeTop - topMin) + Math.max(0, safeBottom - bottomMin);
+  } catch {
+    return 0;
+  }
+}
 
 function getGridGapPx(cols) {
   if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function' && elGrid) {
@@ -607,6 +628,7 @@ function updateScrollingGridMetrics(itemCount) {
   const padTop = getGridPaddingTopPx();
 
   let availableHeight = Number(elGrid.clientHeight) || 0;
+  let fallbackSafeAreaExtra = 0;
   if (availableHeight <= 0) {
     const hasPreview = typeof selectedPreviewItem !== 'undefined' && Boolean(selectedPreviewItem);
     let chromeHeight = SCROLL_FALLBACK_CHROME_PX;
@@ -617,6 +639,10 @@ function updateScrollingGridMetrics(itemCount) {
     if (hasPreview) {
       chromeHeight += 110;
     }
+    // Only subtract safe-area inset beyond baseline minimums in the unmeasured fallback.
+    // When elGrid.clientHeight > 0, flex layout already excludes .app-shell safe-area padding.
+    fallbackSafeAreaExtra = getReservedSafeAreaExtraPx();
+    chromeHeight += fallbackSafeAreaExtra;
     availableHeight = Math.max(220, h - chromeHeight);
   }
 
@@ -657,6 +683,7 @@ function updateScrollingGridMetrics(itemCount) {
     availableHeight,
     innerHeight,
     gap,
+    safeAreaExtraPx: fallbackSafeAreaExtra,
   };
 }
 
@@ -2688,6 +2715,17 @@ const onViewportChange = () => {
 if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
   window.addEventListener('resize', onViewportChange);
   window.addEventListener('orientationchange', onViewportChange);
+}
+const onVisualViewportResize = () => {
+  if (typeof updateScrollingGridMetrics === 'function') updateScrollingGridMetrics();
+  if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+    window.requestAnimationFrame(() => {
+      if (typeof updateScrollingGridMetrics === 'function') updateScrollingGridMetrics();
+    });
+  }
+};
+if (typeof window !== 'undefined' && window.visualViewport && typeof window.visualViewport.addEventListener === 'function') {
+  window.visualViewport.addEventListener('resize', onVisualViewportResize);
 }
 if (typeof ResizeObserver === 'function' && elGrid) {
   const gridResizeObserver = new ResizeObserver(() => {

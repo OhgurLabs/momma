@@ -54,6 +54,15 @@
   --accent-next: #4F7396;
 
   --cols: 4;
+
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-top-min: 10px;
+  --safe-right-min: 12px;
+  --safe-bottom-min: 12px;
+  --safe-left-min: 12px;
 }
 
 body.theme-night {
@@ -141,16 +150,20 @@ html, body {
 }
 
 .app-shell {
+  --app-pad-top: max(var(--safe-top-min), var(--safe-top));
+  --app-pad-right: max(var(--safe-right-min), var(--safe-right));
+  --app-pad-bottom: max(var(--safe-bottom-min), var(--safe-bottom));
+  --app-pad-left: max(var(--safe-left-min), var(--safe-left));
   display: flex;
   flex-direction: column;
   height: 100vh;
   height: 100dvh;
   width: 100%;
   padding:
-    max(10px, env(safe-area-inset-top))
-    max(12px, env(safe-area-inset-right))
-    max(12px, env(safe-area-inset-bottom))
-    max(12px, env(safe-area-inset-left));
+    var(--app-pad-top)
+    var(--app-pad-right)
+    var(--app-pad-bottom)
+    var(--app-pad-left);
   gap: 10px;
 }
 
@@ -1240,7 +1253,11 @@ body.theme-night .topic-card-icon {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 14px;
+  padding:
+    max(14px, var(--safe-top))
+    max(14px, var(--safe-right))
+    max(14px, max(var(--safe-bottom-min), var(--safe-bottom)))
+    max(14px, var(--safe-left));
   z-index: 100;
 }
 
@@ -1251,6 +1268,7 @@ body.theme-night .topic-card-icon {
 .modal-card {
   width: min(760px, 100%);
   max-height: 90dvh;
+  max-height: calc(100dvh - max(14px, var(--safe-top)) - max(14px, max(var(--safe-bottom-min), var(--safe-bottom))));
   display: flex;
   flex-direction: column;
   background: var(--surface);
@@ -1815,9 +1833,9 @@ body.theme-night .topic-card-icon {
 
 .toast {
   position: fixed;
-  bottom: 84px;
-  left: 12px;
-  right: 12px;
+  bottom: calc(max(var(--safe-bottom-min), var(--safe-bottom)) + 72px);
+  left: max(12px, var(--safe-left));
+  right: max(12px, var(--safe-right));
   width: auto;
   max-width: calc(100vw - 24px);
   transform: none;
@@ -1841,12 +1859,14 @@ body.theme-night .topic-card-icon {
 
 /* ── Phone Portrait (390x844 etc.) — 2 GIANT COLUMNS! ─── */
 @media (max-width: 720px) {
+  :root {
+    --safe-top-min: 8px;
+    --safe-right-min: 10px;
+    --safe-bottom-min: 12px;
+    --safe-left-min: 10px;
+  }
+
   .app-shell {
-    padding:
-      max(8px, env(safe-area-inset-top))
-      max(10px, env(safe-area-inset-right))
-      max(10px, env(safe-area-inset-bottom))
-      max(10px, env(safe-area-inset-left));
     gap: 8px;
   }
 
@@ -2210,12 +2230,12 @@ body.theme-night .topic-card-icon {
 
 /* ── Short Phone Viewport (e.g. iOS Safari/Chrome ~390x690) ── */
 @media (max-width: 720px) and (max-height: 740px) {
+  :root {
+    --safe-top-min: 6px;
+    --safe-bottom-min: 12px;
+  }
+
   .app-shell {
-    padding:
-      max(6px, env(safe-area-inset-top))
-      max(10px, env(safe-area-inset-right))
-      max(6px, env(safe-area-inset-bottom))
-      max(10px, env(safe-area-inset-left));
     gap: 6px;
   }
 
@@ -2408,7 +2428,7 @@ body.theme-night .topic-card-icon {
   }
 
   .toast {
-    bottom: 64px;
+    bottom: calc(max(var(--safe-bottom-min), var(--safe-bottom)) + 56px);
   }
 }
 
@@ -2508,8 +2528,8 @@ html[dir="rtl"] .back-topics-arrow {
 
 .iris-watermark {
   position: fixed;
-  right: -18px;
-  bottom: 52px;
+  right: calc(-18px + var(--safe-right));
+  bottom: calc(52px + max(var(--safe-bottom-min), var(--safe-bottom)));
   width: 230px;
   height: 230px;
   opacity: 0.06;
@@ -2954,12 +2974,11 @@ body.theme-night .word-tile.is-selected {
 }
 
 @media (max-width: 380px) {
-  .app-shell {
-    padding:
-      max(6px, env(safe-area-inset-top))
-      max(6px, env(safe-area-inset-right))
-      max(6px, env(safe-area-inset-bottom))
-      max(6px, env(safe-area-inset-left));
+  :root {
+    --safe-top-min: 6px;
+    --safe-right-min: 6px;
+    --safe-bottom-min: 12px;
+    --safe-left-min: 6px;
   }
   .top-bar {
     gap: 3px;
@@ -3430,6 +3449,13 @@ body[data-support-level="essential"] .word-tile.is-xlong .word-tile-label {
 
 /* ── Phone Landscape / Short-Height Sideways Layout (<= 520px tall) ── */
 @media (max-height: 520px) and (orientation: landscape) {
+  :root {
+    --safe-top-min: 4px;
+    --safe-right-min: 10px;
+    --safe-bottom-min: 10px;
+    --safe-left-min: 10px;
+  }
+
   html,
   body {
     height: auto;
@@ -3443,18 +3469,13 @@ body[data-support-level="essential"] .word-tile.is-xlong .word-tile-label {
   html:-webkit-full-screen .app-shell {
     height: auto;
     min-height: 100dvh;
-    padding:
-      max(4px, env(safe-area-inset-top))
-      max(8px, env(safe-area-inset-right))
-      max(6px, env(safe-area-inset-bottom))
-      max(8px, env(safe-area-inset-left));
     gap: 4px;
   }
 
   .iris-watermark {
     width: 150px;
     height: 150px;
-    bottom: 16px;
+    bottom: calc(16px + max(var(--safe-bottom-min), var(--safe-bottom)));
   }
 
   /* Compact single-row header (>= 44px tap targets) */
@@ -3592,7 +3613,7 @@ body[data-support-level="essential"] .word-tile.is-xlong .word-tile-label {
     }
 
     .sentence-display {
-      min-height: 42px;
+      min-height: 44px;
       padding: 4px 10px;
       border-radius: 12px;
     }
@@ -3632,7 +3653,7 @@ body[data-support-level="essential"] .word-tile.is-xlong .word-tile-label {
 
     .inline-filter-wrap {
       flex: 0 0 clamp(112px, 18vw, 172px);
-      min-height: 42px;
+      min-height: 44px;
       padding: 2px 4px 2px 8px;
       border-radius: 12px;
     }
@@ -3658,7 +3679,7 @@ body[data-support-level="essential"] .word-tile.is-xlong .word-tile-label {
 
     .action-btn {
       flex: 0 0 auto;
-      min-height: 42px;
+      min-height: 44px;
       min-width: 68px;
       padding: 0 10px;
       border-radius: 12px;
@@ -3763,6 +3784,13 @@ body[data-support-level="essential"] .word-tile.is-xlong .word-tile-label {
     padding-bottom: 10px;
   }
 
+  .tile-grid.is-paging:not(.is-topics-hub) {
+    min-height: 170px;
+    grid-auto-rows: minmax(54px, auto);
+    gap: 5px;
+    padding-bottom: 4px;
+  }
+
   .word-tile {
     min-height: 54px;
     padding: 6px 8px;
@@ -3841,18 +3869,18 @@ body[data-support-level="essential"] .word-tile.is-xlong .word-tile-label {
   /* Compact pagination & toast */
   .pagination-bar {
     gap: 6px;
-    padding-top: 2px;
+    padding-top: 0;
   }
 
   .page-btn,
   .page-indicator {
-    min-height: 40px;
+    min-height: 44px;
     font-size: 14px;
     border-radius: 11px;
   }
 
   .toast {
-    bottom: 12px;
+    bottom: calc(max(var(--safe-bottom-min), var(--safe-bottom)) + 48px);
     padding: 8px 16px;
     font-size: 14px;
   }

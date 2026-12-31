@@ -71,6 +71,30 @@ export const FULLSCREEN_AUDIT_VIEWPORTS = [
   { name: 'landscape-690', label: 'Landscape (690×390)', width: 690, height: 390, deviceScaleFactor: 2, mobile: true },
   { name: 'desktop-1104', label: 'Desktop (1104×840)', width: 1104, height: 840, deviceScaleFactor: 1, mobile: false },
 ];
+export const SAFE_AREA_VIEWPORTS = [
+  {
+    name: 'phone-390',
+    label: 'Phone (390×690)',
+    width: 390,
+    height: 690,
+    deviceScaleFactor: 2,
+    mobile: true,
+    chromeHiddenHeight: 756,
+    minZeroBottomPx: 12,
+    nonzeroInsets: { top: 47, right: 0, bottom: 34, left: 0 },
+  },
+  {
+    name: 'landscape-690',
+    label: 'Landscape (690×390)',
+    width: 690,
+    height: 390,
+    deviceScaleFactor: 2,
+    mobile: true,
+    chromeHiddenHeight: 430,
+    minZeroBottomPx: 10,
+    nonzeroInsets: { top: 0, right: 44, bottom: 21, left: 44 },
+  },
+];
 export const FULLSCREEN_FOLD_VIEWPORT = { name: 'zfold-768', label: 'Z Fold (768×820)', width: 768, height: 820, deviceScaleFactor: 1, mobile: false };
 export const FULLSCREEN_SUPPORT_LEVELS = ['essential', 'standard', 'full'];
 export const FULLSCREEN_MIN_TARGET_PX = 44;
@@ -2902,6 +2926,471 @@ export async function runScrollFitAudit({ cdp, viewports = SCROLL_FIT_VIEWPORTS,
   return checks;
 }
 
+async function setSimulatedSafeAreaInsets(cdp, insets) {
+  await evalJson(cdp, `(() => {
+    const root = document.documentElement;
+    if (!${insets ? 'true' : 'false'}) {
+      root.style.removeProperty('--safe-top');
+      root.style.removeProperty('--safe-right');
+      root.style.removeProperty('--safe-bottom');
+      root.style.removeProperty('--safe-left');
+      return true;
+    }
+    const vals = ${JSON.stringify(insets || {})};
+    root.style.setProperty('--safe-top', (vals.top || 0) + 'px');
+    root.style.setProperty('--safe-right', (vals.right || 0) + 'px');
+    root.style.setProperty('--safe-bottom', (vals.bottom || 0) + 'px');
+    root.style.setProperty('--safe-left', (vals.left || 0) + 'px');
+    return true;
+  })()`);
+  await settleLayout(cdp);
+}
+
+async function setSimulatedStandalone(cdp, enabled) {
+  await evalJson(cdp, `(() => {
+    const enable = ${enabled ? 'true' : 'false'};
+    if (enable) {
+      if (!window.__irisOrigMatchMedia) {
+        window.__irisOrigMatchMedia = window.matchMedia.bind(window);
+      }
+      window.matchMedia = (q) => {
+        if (String(q).includes('display-mode: standalone')) {
+          return {
+            matches: true,
+            media: q,
+            onchange: null,
+            addListener() {},
+            removeListener() {},
+            addEventListener() {},
+            removeEventListener() {},
+            dispatchEvent() { return false; },
+          };
+        }
+        return window.__irisOrigMatchMedia(q);
+      };
+      if (!Object.getOwnPropertyDescriptor(window, '__irisOrigStandaloneDesc')) {
+        const desc = Object.getOwnPropertyDescriptor(navigator, 'standalone') || null;
+        window.__irisOrigStandaloneDesc = desc;
+      }
+      try {
+        Object.defineProperty(navigator, 'standalone', { configurable: true, get: () => true });
+      } catch {}
+    } else {
+      if (window.__irisOrigMatchMedia) {
+        window.matchMedia = window.__irisOrigMatchMedia;
+        delete window.__irisOrigMatchMedia;
+      }
+      if ('__irisOrigStandaloneDesc' in window) {
+        try {
+          if (window.__irisOrigStandaloneDesc) {
+            Object.defineProperty(navigator, 'standalone', window.__irisOrigStandaloneDesc);
+          } else {
+            delete navigator.standalone;
+          }
+        } catch {}
+        delete window.__irisOrigStandaloneDesc;
+      }
+    }
+    document.dispatchEvent(new Event('fullscreenchange'));
+    return true;
+  })()`);
+  await settleLayout(cdp);
+}
+
+async function inspectSafeAreaDom(cdp) {
+  return evalJson(cdp, `(() => {
+    const round = (n) => Number(n.toFixed(2));
+    const innerW = window.innerWidth;
+    const innerH = window.innerHeight;
+    const docScrollW = Math.max(document.documentElement.scrollWidth, document.body.scrollWidth);
+    const docScrollH = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight);
+    const shell = document.querySelector('.app-shell');
+    const grid = document.getElementById('tile-grid');
+    const pagBar = document.getElementById('pagination-bar');
+    const toast = document.getElementById('toast');
+    const fsBtn = document.getElementById('btn-fullscreen');
+    const shellCs = shell ? getComputedStyle(shell) : null;
+    const gridCs = grid ? getComputedStyle(grid) : null;
+    const pagCs = pagBar ? getComputedStyle(pagBar) : null;
+
+    const rectObj = (el) => {
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { left: round(r.left), top: round(r.top), right: round(r.right), bottom: round(r.bottom), width: round(r.width), height: round(r.height) };
+    };
+    const isShown = (el) => {
+      if (!el) return false;
+      let node = el;
+      while (node && node.nodeType === 1) {
+        if (node.hidden) return false;
+        const cs = getComputedStyle(node);
+        if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+        node = node.parentElement;
+      }
+      const r = el.getBoundingClientRect();
+      return r.width > 0.5 && r.height > 0.5;
+    };
+    const hitCheck = (el) => {
+      if (!el || !isShown(el)) return { visible: false, rect: null, unobscured: false, hit: 'hidden' };
+      const r = el.getBoundingClientRect();
+      const cx = Math.min(innerW - 1, Math.max(0, r.left + r.width / 2));
+      const cy = Math.min(innerH - 1, Math.max(0, r.top + r.height / 2));
+      const hit = document.elementFromPoint(cx, cy);
+      const unobscured = Boolean(hit && (hit === el || el.contains(hit)));
+      return {
+        visible: true,
+        disabled: Boolean(el.disabled),
+        rect: rectObj(el),
+        inViewport: r.left >= -1 && r.right <= innerW + 1 && r.top >= -1 && r.bottom <= innerH + 1,
+        unobscured,
+        hit: hit ? (hit.id || hit.className || hit.tagName) : 'null',
+      };
+    };
+
+    const tiles = [...document.querySelectorAll('#tile-grid .word-tile')];
+    const lastTile = tiles.length ? tiles[tiles.length - 1] : null;
+    const pagVisible = isShown(pagBar);
+    const toastVisible = isShown(toast);
+    return {
+      innerWidth: innerW,
+      innerHeight: innerH,
+      docScrollWidth: docScrollW,
+      docScrollHeight: docScrollH,
+      docScrollTop: round(window.scrollY || document.documentElement.scrollTop || 0),
+      shellPadTop: shellCs ? round(parseFloat(shellCs.paddingTop) || 0) : 0,
+      shellPadRight: shellCs ? round(parseFloat(shellCs.paddingRight) || 0) : 0,
+      shellPadBottom: shellCs ? round(parseFloat(shellCs.paddingBottom) || 0) : 0,
+      shellPadLeft: shellCs ? round(parseFloat(shellCs.paddingLeft) || 0) : 0,
+      gridPadBottom: gridCs ? round(parseFloat(gridCs.paddingBottom) || 0) : 0,
+      gridClientHeight: grid ? round(grid.clientHeight) : 0,
+      gridScrollHeight: grid ? round(grid.scrollHeight) : 0,
+      gridScrollTop: grid ? round(grid.scrollTop) : 0,
+      tileCount: tiles.length,
+      lastTile: lastTile ? {
+        ...hitCheck(lastTile),
+        label: (lastTile.querySelector('.word-tile-label')?.textContent || '').trim(),
+      } : null,
+      pagination: {
+        visible: pagVisible,
+        padBottom: pagCs ? round(parseFloat(pagCs.paddingBottom) || 0) : 0,
+        rect: pagVisible ? rectObj(pagBar) : null,
+        indicatorText: (document.getElementById('page-indicator')?.textContent || '').trim(),
+        prev: hitCheck(document.getElementById('btn-prev-page')),
+        next: hitCheck(document.getElementById('btn-next-page')),
+      },
+      sentence: {
+        display: hitCheck(document.getElementById('sentence-display')),
+        speak: hitCheck(document.getElementById('btn-speak')),
+        undo: hitCheck(document.getElementById('btn-undo')),
+        clear: hitCheck(document.getElementById('btn-clear')),
+        text: (document.getElementById('sentence-content')?.textContent || '').trim(),
+      },
+      toast: {
+        visible: toastVisible,
+        rect: toastVisible ? rectObj(toast) : null,
+        text: toastVisible ? (toast.textContent || '').trim() : '',
+      },
+      fullscreenBtn: {
+        exists: Boolean(fsBtn),
+        hidden: Boolean(fsBtn?.hidden),
+        visible: isShown(fsBtn),
+        mode: fsBtn?.getAttribute('data-mode') || '',
+        rect: isShown(fsBtn) ? rectObj(fsBtn) : null,
+      },
+    };
+  })()`);
+}
+
+function assertSafeAreaCommon(st, label, { expectedMinBottom, expectedBottom = null, requireNoDoublePad = true, requireSentenceInViewport = true } = {}) {
+  const errs = [];
+  if (!st) return [`${label}: DOM state unavailable`];
+  if (st.docScrollWidth > st.innerWidth + 1) {
+    errs.push(`${label}: horizontal overflow (${st.docScrollWidth} > ${st.innerWidth})`);
+  }
+  if (expectedBottom !== null) {
+    if (Math.abs(st.shellPadBottom - expectedBottom) > 1) {
+      errs.push(`${label}: .app-shell paddingBottom=${st.shellPadBottom}px expected=${expectedBottom}px`);
+    }
+  } else if (st.shellPadBottom < expectedMinBottom - 0.5) {
+    errs.push(`${label}: .app-shell paddingBottom=${st.shellPadBottom}px < min ${expectedMinBottom}px`);
+  }
+  if (requireNoDoublePad) {
+    if (st.gridPadBottom > 16) {
+      errs.push(`${label}: #tile-grid paddingBottom=${st.gridPadBottom}px suggests double safe-area padding`);
+    }
+    if (st.pagination.padBottom > 4) {
+      errs.push(`${label}: #pagination-bar paddingBottom=${st.pagination.padBottom}px suggests double safe-area padding`);
+    }
+  }
+  if (requireSentenceInViewport) {
+    for (const key of ['speak', 'undo', 'clear']) {
+      const ctrl = st.sentence[key];
+      if (!ctrl?.visible) {
+        errs.push(`${label}: sentence control #btn-${key} not visible`);
+        continue;
+      }
+      if (ctrl.rect.height < 44) {
+        errs.push(`${label}: #btn-${key} height=${ctrl.rect.height}px < 44px`);
+      }
+      if (!ctrl.inViewport) {
+        errs.push(`${label}: #btn-${key} outside viewport ${JSON.stringify(ctrl.rect)}`);
+      }
+      if (!ctrl.unobscured) {
+        errs.push(`${label}: #btn-${key} obscured by ${ctrl.hit}`);
+      }
+    }
+  }
+  return errs;
+}
+
+export async function runSafeAreaAudit({
+  cdp,
+  viewports = SAFE_AREA_VIEWPORTS,
+  captureScreenshots = true,
+} = {}) {
+  const checks = [];
+  const push = (entry) => checks.push(entry);
+  const waitResize = () => evalJson(cdp, `new Promise(r => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(r)), 160))`);
+  const scrollToEnd = async () => {
+    await evalJson(cdp, `(() => {
+      const grid = document.getElementById('tile-grid');
+      if (grid) grid.scrollTop = grid.scrollHeight;
+      window.scrollTo(0, document.documentElement.scrollHeight);
+      return true;
+    })()`);
+    await settleLayout(cdp);
+  };
+  const scrollDocToTop = async () => {
+    await evalJson(cdp, `(() => { window.scrollTo(0, 0); return true; })()`);
+    await settleLayout(cdp);
+  };
+
+  for (const vp of viewports) {
+    await applyViewport(cdp, vp);
+    await reloadReady(cdp, vp);
+    await setAuditTheme(cdp, 'classic');
+    await setLanguageSelect(cdp, 'en');
+    await setSupportLevelViaUi(cdp, 'full');
+    await closeSearchViaUi(cdp);
+    await hideToast(cdp);
+    console.log(`safe_area audit: ${vp.label}`);
+
+    const insetCases = [
+      { id: 'zero', insets: { top: 0, right: 0, bottom: 0, left: 0 }, expectedBottom: vp.minZeroBottomPx, tag: 'zero' },
+      { id: `inset${vp.nonzeroInsets.bottom}`, insets: vp.nonzeroInsets, expectedBottom: vp.nonzeroInsets.bottom, tag: `inset${vp.nonzeroInsets.bottom}` },
+    ];
+
+    for (const ic of insetCases) {
+      const errors = [];
+      const metrics = {};
+      await setSimulatedSafeAreaInsets(cdp, ic.insets);
+      await setSimulatedStandalone(cdp, false);
+
+      // 1) Scrolling mode: verify sentence controls at top, then scroll to final tile
+      await scrollDocToTop();
+      await setNavigationModeViaUi(cdp, 'scrolling');
+      await seedInProgressSentence(cdp);
+      await clickTabById(cdp, 'statements');
+      await settleLayout(cdp);
+      const scrollTopState = await inspectSafeAreaDom(cdp);
+      errors.push(...assertSafeAreaCommon(scrollTopState, `${vp.name}/${ic.id}/scroll-top`, { expectedMinBottom: vp.minZeroBottomPx, expectedBottom: ic.expectedBottom }));
+      await scrollToEnd();
+      const scrollEnd = await inspectSafeAreaDom(cdp);
+      metrics.scrollEnd = {
+        shellPadBottom: scrollEnd.shellPadBottom,
+        gridPadBottom: scrollEnd.gridPadBottom,
+        tileCount: scrollEnd.tileCount,
+        lastTile: scrollEnd.lastTile,
+        docScrollHeight: scrollEnd.docScrollHeight,
+        innerHeight: scrollEnd.innerHeight,
+        docScrollTop: scrollEnd.docScrollTop,
+      };
+      // In short landscape, html/body unlocks vertical scroll so scrolling to the final tile
+      // naturally scrolls the top bar/sentence bar above the viewport; portrait keeps them pinned.
+      errors.push(...assertSafeAreaCommon(scrollEnd, `${vp.name}/${ic.id}/scroll-end`, {
+        expectedMinBottom: vp.minZeroBottomPx,
+        expectedBottom: ic.expectedBottom,
+        requireSentenceInViewport: vp.height > 520,
+      }));
+      if (!scrollEnd.lastTile?.visible) {
+        errors.push(`${vp.name}/${ic.id}/scroll-end: final tile not visible`);
+      } else {
+        const maxAllowedBottom = scrollEnd.innerHeight - ic.expectedBottom + 1.5;
+        if (scrollEnd.lastTile.rect.bottom > maxAllowedBottom) {
+          errors.push(`${vp.name}/${ic.id}/scroll-end: final tile "${scrollEnd.lastTile.label}" bottom=${scrollEnd.lastTile.rect.bottom} > safe limit ${maxAllowedBottom}`);
+        }
+        if (scrollEnd.lastTile.rect.height < 44) {
+          errors.push(`${vp.name}/${ic.id}/scroll-end: final tile height=${scrollEnd.lastTile.rect.height} < 44`);
+        }
+        if (!scrollEnd.lastTile.unobscured) {
+          errors.push(`${vp.name}/${ic.id}/scroll-end: final tile obscured by ${scrollEnd.lastTile.hit}`);
+        }
+      }
+      if (captureScreenshots && ic.id !== 'zero') {
+        await captureScreenshot(cdp, path.join(SCREENSHOTS_DIR, `safe_area__${vp.name}__${ic.tag}-scroll-end.png`));
+      }
+
+      // 2) Paging mode: navigate to page 2, verify bottom controls & hit targets above safe bottom
+      await scrollDocToTop();
+      await setNavigationModeViaUi(cdp, 'paging');
+      await clickTabById(cdp, 'statements');
+      await settleLayout(cdp);
+      const pagedOk = await evalJson(cdp, `(() => {
+        const next = document.getElementById('btn-next-page');
+        if (!next || next.disabled) return false;
+        next.click();
+        return true;
+      })()`);
+      await settleLayout(cdp);
+      if (vp.height <= 520) await scrollToEnd();
+      const paging = await inspectSafeAreaDom(cdp);
+      metrics.paging = {
+        shellPadBottom: paging.shellPadBottom,
+        pagination: paging.pagination,
+        docScrollHeight: paging.docScrollHeight,
+        innerHeight: paging.innerHeight,
+      };
+      errors.push(...assertSafeAreaCommon(paging, `${vp.name}/${ic.id}/paging`, { expectedMinBottom: vp.minZeroBottomPx, expectedBottom: ic.expectedBottom }));
+      if (!pagedOk || !paging.pagination.visible) {
+        errors.push(`${vp.name}/${ic.id}/paging: pagination bar not visible or could not advance`);
+      } else {
+        const maxAllowedBottom = paging.innerHeight - ic.expectedBottom + 1.5;
+        if (paging.pagination.rect.bottom > maxAllowedBottom) {
+          errors.push(`${vp.name}/${ic.id}/paging: #pagination-bar bottom=${paging.pagination.rect.bottom} > safe limit ${maxAllowedBottom}`);
+        }
+        for (const btnKey of ['prev', 'next']) {
+          const b = paging.pagination[btnKey];
+          if (!b?.visible) errors.push(`${vp.name}/${ic.id}/paging: #btn-${btnKey}-page not visible`);
+          else {
+            if (b.rect.height < 44) errors.push(`${vp.name}/${ic.id}/paging: #btn-${btnKey}-page height=${b.rect.height} < 44`);
+            if (!b.inViewport) errors.push(`${vp.name}/${ic.id}/paging: #btn-${btnKey}-page outside viewport ${JSON.stringify(b.rect)}`);
+            if (!b.unobscured) errors.push(`${vp.name}/${ic.id}/paging: #btn-${btnKey}-page obscured by ${b.hit}`);
+          }
+        }
+      }
+      if (captureScreenshots) {
+        await captureScreenshot(cdp, path.join(SCREENSHOTS_DIR, `safe_area__${vp.name}__${ic.tag}-paging.png`));
+      }
+
+      // 3) Toast clearance above safe bottom & pagination bar (nonzero inset)
+      if (ic.id !== 'zero') {
+        await evalJson(cdp, `(() => {
+          const t = document.getElementById('toast');
+          if (t) { t.textContent = 'To view full screen: tap Share → Add to Home Screen'; t.hidden = false; }
+          return true;
+        })()`);
+        await settleLayout(cdp);
+        const toasted = await inspectSafeAreaDom(cdp);
+        metrics.toast = toasted.toast;
+        if (!toasted.toast.visible) {
+          errors.push(`${vp.name}/${ic.id}/toast: #toast did not become visible`);
+        } else {
+          const maxAllowedBottom = toasted.innerHeight - ic.expectedBottom + 1.5;
+          if (toasted.toast.rect.bottom > maxAllowedBottom) {
+            errors.push(`${vp.name}/${ic.id}/toast: #toast bottom=${toasted.toast.rect.bottom} overlaps safe area limit ${maxAllowedBottom}`);
+          }
+          if (toasted.pagination.visible && toasted.toast.rect.bottom > toasted.pagination.rect.top + 1) {
+            errors.push(`${vp.name}/${ic.id}/toast: #toast bottom=${toasted.toast.rect.bottom} overlaps #pagination-bar top=${toasted.pagination.rect.top}`);
+          }
+        }
+        if (captureScreenshots && vp.name === 'phone-390') {
+          await captureScreenshot(cdp, path.join(SCREENSHOTS_DIR, `safe_area__${vp.name}__${ic.tag}-toast.png`));
+        }
+        await hideToast(cdp);
+      }
+
+      // 4) Browser chrome height change + fullscreen enter/exit (nonzero inset)
+      if (ic.id !== 'zero') {
+        await scrollDocToTop();
+        const pageBeforeChrome = paging.pagination.indicatorText;
+        await applyViewport(cdp, { ...vp, height: vp.chromeHiddenHeight });
+        await waitResize();
+        if (vp.height <= 520) await scrollToEnd();
+        const chromeHidden = await inspectSafeAreaDom(cdp);
+        metrics.chromeHidden = {
+          innerHeight: chromeHidden.innerHeight,
+          paginationRect: chromeHidden.pagination.rect,
+          indicatorText: chromeHidden.pagination.indicatorText,
+        };
+        errors.push(...assertSafeAreaCommon(chromeHidden, `${vp.name}/${ic.id}/chrome-hidden`, { expectedMinBottom: vp.minZeroBottomPx, expectedBottom: ic.expectedBottom }));
+        if (chromeHidden.pagination.indicatorText !== pageBeforeChrome) {
+          errors.push(`${vp.name}/${ic.id}/chrome-hidden: pagination changed (${pageBeforeChrome} -> ${chromeHidden.pagination.indicatorText})`);
+        }
+        if (chromeHidden.pagination.visible && chromeHidden.pagination.rect.bottom > chromeHidden.innerHeight - ic.expectedBottom + 1.5) {
+          errors.push(`${vp.name}/${ic.id}/chrome-hidden: #pagination-bar overlapped safe area`);
+        }
+
+        await applyViewport(cdp, vp);
+        await waitResize();
+        await scrollDocToTop();
+
+        // Fullscreen entry/exit check
+        await evalJson(cdp, `document.getElementById('btn-fullscreen')?.click()`, { userGesture: true });
+        await waitForFullscreenSettled(cdp, true);
+        if (vp.height <= 520) await scrollToEnd();
+        const fsEntered = await inspectSafeAreaDom(cdp);
+        metrics.fsEntered = {
+          shellPadBottom: fsEntered.shellPadBottom,
+          paginationRect: fsEntered.pagination.rect,
+          indicatorText: fsEntered.pagination.indicatorText,
+        };
+        errors.push(...assertSafeAreaCommon(fsEntered, `${vp.name}/${ic.id}/fs-enter`, { expectedMinBottom: vp.minZeroBottomPx, expectedBottom: ic.expectedBottom }));
+        if (fsEntered.pagination.visible && fsEntered.pagination.rect.bottom > fsEntered.innerHeight - ic.expectedBottom + 1.5) {
+          errors.push(`${vp.name}/${ic.id}/fs-enter: #pagination-bar overlapped safe area`);
+        }
+
+        const isFsNow = await evalJson(cdp, `Boolean(document.fullscreenElement || document.webkitFullscreenElement)`);
+        if (isFsNow) {
+          await evalJson(cdp, `document.getElementById('btn-fullscreen')?.click()`, { userGesture: true });
+          await waitForFullscreenSettled(cdp, false);
+        }
+        if (vp.height <= 520) await scrollToEnd();
+        const fsExited = await inspectSafeAreaDom(cdp);
+        errors.push(...assertSafeAreaCommon(fsExited, `${vp.name}/${ic.id}/fs-exit`, { expectedMinBottom: vp.minZeroBottomPx, expectedBottom: ic.expectedBottom }));
+
+        // 5) Standalone mode with nonzero inset: fullscreen/install tip suppressed, bottom controls protected
+        await setSimulatedStandalone(cdp, true);
+        if (vp.height <= 520) await scrollToEnd();
+        const standalone = await inspectSafeAreaDom(cdp);
+        metrics.standalone = {
+          fullscreenHidden: standalone.fullscreenBtn.hidden,
+          fullscreenVisible: standalone.fullscreenBtn.visible,
+          shellPadBottom: standalone.shellPadBottom,
+          paginationRect: standalone.pagination.rect,
+        };
+        if (!standalone.fullscreenBtn.hidden || standalone.fullscreenBtn.visible) {
+          errors.push(`${vp.name}/${ic.id}/standalone: #btn-fullscreen should be hidden in standalone mode`);
+        }
+        errors.push(...assertSafeAreaCommon(standalone, `${vp.name}/${ic.id}/standalone`, { expectedMinBottom: vp.minZeroBottomPx, expectedBottom: ic.expectedBottom }));
+        if (standalone.pagination.visible && standalone.pagination.rect.bottom > standalone.innerHeight - ic.expectedBottom + 1.5) {
+          errors.push(`${vp.name}/${ic.id}/standalone: #pagination-bar overlapped safe area`);
+        }
+        if (captureScreenshots) {
+          await captureScreenshot(cdp, path.join(SCREENSHOTS_DIR, `safe_area__${vp.name}__standalone-${ic.tag}.png`));
+        }
+        await setSimulatedStandalone(cdp, false);
+      }
+
+      push({
+        id: `safe_area:${vp.name}:${ic.id}`,
+        theme: 'classic',
+        viewport: vp.name,
+        kind: 'safe_area',
+        passed: errors.length === 0,
+        errors,
+        metrics,
+      });
+    }
+
+    await setSimulatedSafeAreaInsets(cdp, null);
+    await setSimulatedStandalone(cdp, false);
+    await setNavigationModeViaUi(cdp, 'scrolling');
+    await scrollDocToTop();
+  }
+
+  return checks;
+}
+
 async function inspectInlineFilterDom(cdp) {
   return evalJson(cdp, `(() => {
     const shown = (el) => {
@@ -4616,6 +5105,9 @@ export async function runV12FeatureAudit({ cdp, viewports = VISUAL_VIEWPORTS, sc
   const fullscreenAudit = await runFullscreenLifecycleAudit({ cdp });
   checks.push(...fullscreenAudit.checks);
 
+  const safeAreaChecks = await runSafeAreaAudit({ cdp });
+  checks.push(...safeAreaChecks);
+
   return {
     checks,
     failed: checks.filter(check => !check.passed).length,
@@ -5148,6 +5640,39 @@ async function main() {
         throw new Error(`${failed.length} fullscreen lifecycle audit anomaly(ies)`);
       }
       console.log(`PASS: fullscreen lifecycle audit, 0 anomalies across ${result.checks.length} checks.`);
+    } finally {
+      await browser.shutdown();
+      await server.close();
+    }
+    return;
+  }
+  if (args.has('--safe-area-only')) {
+    const chromePath = findChromiumBinary();
+    fs.mkdirSync(SCREENSHOTS_DIR, { recursive: true });
+    const server = await startStaticServer(ROOT_DIR);
+    const browser = await launchChromium(chromePath);
+    try {
+      await browser.cdp.send('Page.enable');
+      await browser.cdp.send('Runtime.enable');
+      const loadDone = new Promise((resolve) => {
+        const handler = () => {
+          browser.cdp.off('Page.loadEventFired', handler);
+          resolve();
+        };
+        browser.cdp.on('Page.loadEventFired', handler);
+      });
+      await browser.cdp.send('Page.navigate', { url: server.url });
+      await loadDone;
+      await waitForAppReady(browser.cdp);
+      const checks = await runSafeAreaAudit({ cdp: browser.cdp });
+      const failed = checks.filter(check => !check.passed);
+      for (const check of checks) {
+        console.log(`${check.passed ? 'PASS' : 'FAIL'} ${check.id}${check.errors.length ? `: ${check.errors.join(' | ')}` : ''}`);
+      }
+      if (failed.length > 0) {
+        throw new Error(`${failed.length} safe-area audit anomaly(ies)`);
+      }
+      console.log(`PASS: safe-area audit, 0 anomalies across ${checks.length} checks (390×690 & 690×390).`);
     } finally {
       await browser.shutdown();
       await server.close();
