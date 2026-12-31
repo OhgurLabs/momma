@@ -20,7 +20,7 @@ jobs:
   build-and-deploy:
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url || steps.deployment_retry_1.outputs.page_url || steps.deployment_retry_2.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout main
@@ -150,6 +150,39 @@ jobs:
         with:
           path: _site
 
+      # Bounded retry for a transient deploy-pages miss such as
+      # "No artifacts named github-pages were found" (run 52910987377).
+      # Do not upload the artifact again: a duplicate artifact name is rejected.
+      # continue-on-error keeps the job green so the next attempt can run.
+      # Check outcome, not conclusion: continue-on-error rewrites conclusion to success.
       - name: Deploy to GitHub Pages
         id: deployment
+        continue-on-error: true
         uses: actions/deploy-pages@v5
+
+      - name: Back off before Pages deploy retry 1
+        if: steps.deployment.outcome == 'failure'
+        run: |
+          echo "::warning::Pages deploy attempt 1 failed; retrying after 30s"
+          sleep 30
+
+      - name: Deploy to GitHub Pages (retry 1)
+        id: deployment_retry_1
+        if: steps.deployment.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+
+      - name: Back off before Pages deploy retry 2
+        if: steps.deployment_retry_1.outcome == 'failure'
+        run: |
+          echo "::warning::Pages deploy attempt 2 failed; retrying after 90s"
+          sleep 90
+
+      - name: Deploy to GitHub Pages (retry 2)
+        id: deployment_retry_2
+        if: steps.deployment_retry_1.outcome == 'failure'
+        uses: actions/deploy-pages@v5
+
+      - name: Report exhausted Pages deploy attempts
+        if: failure() && steps.deployment_retry_2.outcome == 'failure'
+        run: echo "::error::all three deploy attempts failed"
