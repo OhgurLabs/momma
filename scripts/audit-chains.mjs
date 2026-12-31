@@ -54,16 +54,21 @@ export const SCROLL_FIT_VIEWPORTS = [
 export const SCROLL_FIT_MAX_BOTTOM_GAP_PX = 8;
 export const SCROLL_FIT_MIN_ROW_HEIGHT_PX = 110;
 
-// Bedside inline letter filter: phone, unfolded Z Fold, and laptop.
-// ≤820px must not show the stacked A–I/J–R/S–Z strip or the duplicate Find input.
+// Bedside type-a-letter: phone, unfolded Z Fold, and laptop.
+// A–Z is in #tile-grid (~112×108, wrapping, vertically scrollable).
+// Word options are in #search-word-options. The A–I/J–R/S–Z jumps and letter strip are gone.
 export const INLINE_FILTER_VIEWPORTS = [
   { name: 'phone-390', label: 'Phone (390×690)', width: 390, height: 690, deviceScaleFactor: 2, mobile: true },
   { name: 'zfold-768', label: 'Z Fold (768×820)', width: 768, height: 820, deviceScaleFactor: 1, mobile: false },
   { name: 'laptop-1366', label: 'Laptop (1366×768)', width: 1366, height: 768, deviceScaleFactor: 1, mobile: false },
 ];
-// Phone filter rows are minmax(58px) with a 54px tile floor. Wider screens keep the large scroll rows.
+// Kept for callers that still import the old word-tile floors. Type-a-letter no longer sizes by them.
 export const INLINE_FILTER_MIN_TILE_PX = 54;
 export const INLINE_FILTER_MIN_WIDE_TILE_PX = 100;
+export const INLINE_FILTER_LETTER_WIDTH_PX = 112;
+export const INLINE_FILTER_LETTER_HEIGHT_PX = 108;
+export const INLINE_FILTER_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+export const INLINE_FILTER_STARTERS = ['email', 'search', 'find', 'doctor', 'Dad'];
 
 export const FULLSCREEN_AUDIT_VIEWPORTS = [
   { name: 'phone-390', label: 'Phone (390×690)', width: 390, height: 690, deviceScaleFactor: 2, mobile: true },
@@ -2688,12 +2693,12 @@ export async function runScrollFitAudit({ cdp, viewports = SCROLL_FIT_VIEWPORTS,
           push({ id: `scroll_fit:${boardId}:${theme.id}:${vp.name}`, theme: theme.id, viewport: vp.name, kind: 'scroll_fit', passed: boardErrors.length === 0, errors: boardErrors, metrics: boardMetrics });
         }
 
-        // (b) 72-result Search
+        // Type-a-letter shows A–Z in the grid, not a 72-tile word page.
         await clickTabById(cdp, 'starters');
         await setSearchQueryViaUi(cdp, 'a');
         await settleLayout(cdp);
-        const searchMetrics = await inspectScrollFitMetrics(cdp);
-        const searchErrors = checkFitOrScroll(searchMetrics, 'Search("a")', { requireScroll: true, expectedCount: 72 });
+        const searchMetrics = await inspectInlineFilterDom(cdp);
+        const searchErrors = letterAlphabetErrors(searchMetrics, 'Search("a")');
         if (captureScreenshots) {
           await captureScreenshot(cdp, path.join(SCREENSHOTS_DIR, `scroll_fit__${theme.id}__${vp.name}__search.png`));
         }
@@ -2726,12 +2731,8 @@ export async function runScrollFitAudit({ cdp, viewports = SCROLL_FIT_VIEWPORTS,
         await setSearchQueryViaUi(cdp, 'a');
         await settleLayout(cdp);
         const phoneSearch = await inspectScrollFitMetrics(cdp);
-        const phoneSearchErrors = [];
-        if (!phoneSearch?.searchBarVisible) phoneSearchErrors.push('Phone #search-bar did not render visibly');
-        if (phoneSearch && phoneSearch.tileCount !== 72) phoneSearchErrors.push(`Phone Search("a") expected 72 tiles, got ${phoneSearch.tileCount}`);
-        if (phoneSearch && phoneSearch.docScrollWidth > phoneSearch.innerWidth) {
-          phoneSearchErrors.push(`Phone Search overflow: scrollWidth=${phoneSearch.docScrollWidth} > innerWidth=${phoneSearch.innerWidth}`);
-        }
+        const phoneSearchLetters = await inspectInlineFilterDom(cdp);
+        const phoneSearchErrors = letterAlphabetErrors(phoneSearchLetters, 'Phone Search("a")', { requireVerticalScroll: true });
         if (phoneSearch && phoneSearch.dataScrollFit !== null) {
           phoneSearchErrors.push(`Phone Search expected no data-scroll-fit, got ${JSON.stringify(phoneSearch.dataScrollFit)}`);
         }
@@ -2792,15 +2793,15 @@ export async function runScrollFitAudit({ cdp, viewports = SCROLL_FIT_VIEWPORTS,
   await settleLayout(cdp);
   const interactionMetrics = {};
 
-  // Inline letter filter input -> scroll mode >=110px; clear -> stretch restored on Urgent
+  // Inline letter filter opens the A–Z grid, not a 72-tile word page; clear + Done restores Urgent.
   await evalJson(cdp, `(() => {
     const inp = document.getElementById('inline-letter-input');
     if (inp) { inp.value = 'a'; inp.dispatchEvent(new Event('input', { bubbles: true })); }
     return true;
   })()`);
   await settleLayout(cdp);
-  interactionMetrics.inlineFilter = await inspectScrollFitMetrics(cdp);
-  interactionErrors.push(...checkFitOrScroll(interactionMetrics.inlineFilter, 'InlineFilter("a")', { requireScroll: true, expectedCount: 72 }));
+  interactionMetrics.inlineFilter = await inspectInlineFilterDom(cdp);
+  interactionErrors.push(...letterAlphabetErrors(interactionMetrics.inlineFilter, 'InlineFilter("a")'));
   await evalJson(cdp, `(() => {
     const clr = document.getElementById('btn-inline-filter-clear');
     if (clr && !clr.hidden) clr.click();
@@ -3391,6 +3392,199 @@ export async function runSafeAreaAudit({
   return checks;
 }
 
+export function optionMatchesQuery(label, query) {
+  const text = String(label || '').trim();
+  const q = String(query || '').trim().toLowerCase();
+  const use = text.match(/^Use "(.*)"$/);
+  if (use) return use[1].toLowerCase() === q;
+  const key = text.toLowerCase().replace(/\s+/g, ' ');
+  if (!q) return false;
+  // searchVocabulary() returns prefix, word-prefix, and (for 2+ letters) contains matches.
+  return key.startsWith(q)
+    || key.split(' ').some(word => word.startsWith(q))
+    || (q.length >= 2 && key.includes(q));
+}
+
+export function committedOptionText(option) {
+  if (!option) return '';
+  if (option.insertText) return String(option.insertText);
+  const use = String(option.text || '').match(/^Use "(.*)"$/);
+  return use ? use[1] : String(option.text || '');
+}
+
+export function letterAlphabetErrors(dom, label, { requireVerticalScroll = false, allowPreview = false } = {}) {
+  const errors = [];
+  if (!dom) return [`${label}: missing inline-filter DOM`];
+  if (dom.letterCount !== 26) {
+    errors.push(`${label}: expected 26 .grid-letter-btn keys, got ${dom.letterCount}`);
+  }
+  const letters = Array.isArray(dom.letters) ? dom.letters.join('') : '';
+  const order = Array.isArray(dom.letterOrder) ? dom.letterOrder.join('') : '';
+  if (letters !== INLINE_FILTER_ALPHABET || order !== INLINE_FILTER_ALPHABET) {
+    errors.push(`${label}: expected A–Z in order, got labels=${JSON.stringify(letters)} data=${JSON.stringify(order)}`);
+  }
+  if ((dom.tileCount || 0) !== 0) {
+    errors.push(`${label}: #tile-grid still has ${dom.tileCount} .word-tile elements`);
+  }
+  if (!dom.letterAlphabet || dom.view !== 'letters') {
+    errors.push(`${label}: expected letter alphabet view, got class=${dom.letterAlphabet} view=${JSON.stringify(dom.view)}`);
+  }
+  const minW = INLINE_FILTER_LETTER_WIDTH_PX - 1.5;
+  const maxW = INLINE_FILTER_LETTER_WIDTH_PX + 2;
+  const minH = INLINE_FILTER_LETTER_HEIGHT_PX - 1.5;
+  const maxH = INLINE_FILTER_LETTER_HEIGHT_PX + 2;
+  if ((dom.minLetterWidth || 0) < minW || (dom.maxLetterWidth || 0) > maxW
+      || (dom.minLetterHeight || 0) < minH || (dom.maxLetterHeight || 0) > maxH) {
+    errors.push(`${label}: letter buttons not ~${INLINE_FILTER_LETTER_WIDTH_PX}×${INLINE_FILTER_LETTER_HEIGHT_PX} (w=${dom.minLetterWidth}-${dom.maxLetterWidth}, h=${dom.minLetterHeight}-${dom.maxLetterHeight})`);
+  }
+  if ((dom.letterRowCount || 0) < 2) {
+    errors.push(`${label}: letter buttons did not wrap (rows=${dom.letterRowCount})`);
+  }
+  if (!String(dom.letterGridTemplateColumns || '').includes(`${INLINE_FILTER_LETTER_WIDTH_PX}px`)) {
+    errors.push(`${label}: letter grid columns are not ${INLINE_FILTER_LETTER_WIDTH_PX}px (${dom.letterGridTemplateColumns})`);
+  }
+  const overflowY = String(dom.letterOverflowY || '');
+  if (overflowY !== 'auto' && overflowY !== 'scroll') {
+    errors.push(`${label}: letter grid is not vertically scrollable (overflow-y=${JSON.stringify(dom.letterOverflowY)})`);
+  }
+  if (requireVerticalScroll && !((dom.letterScrollHeight || 0) > (dom.letterClientHeight || 0) + 1 && (dom.letterScrolledTo || 0) > 0)) {
+    errors.push(`${label}: letter grid did not scroll vertically (scrollHeight=${dom.letterScrollHeight}, clientHeight=${dom.letterClientHeight}, scrolledTo=${dom.letterScrolledTo})`);
+  }
+  if (dom.groupsPresent || dom.letterStripPresent || (dom.legacyLetterBtnCount || 0) > 0 || dom.groupsVisible) {
+    errors.push(`${label}: removed letter-strip UI still present (groups=${dom.groupsPresent}, strip=${dom.letterStripPresent}, legacy=${dom.legacyLetterBtnCount})`);
+  }
+  if (dom.paginationShown) {
+    errors.push(`${label}: word-result pagination visible while the alphabet is up (hidden=${dom.paginationHidden}, display=${dom.paginationDisplay})`);
+  }
+  if (!dom.searching || !dom.filtering) {
+    errors.push(`${label}: type-a-letter mode is not active (searching=${dom.searching}, filtering=${dom.filtering})`);
+  }
+  if (!dom.searchBarVisible) errors.push(`${label}: #search-bar not visible`);
+  if (!dom.wordStripPresent) errors.push(`${label}: #search-word-options missing`);
+  if ((dom.wordStripChildCount || 0) !== (dom.wordOptionCount || 0)) {
+    errors.push(`${label}: #search-word-options has non-word children (${dom.wordStripChildCount} children, ${dom.wordOptionCount} .search-word-option)`);
+  }
+  if (!/word/i.test(dom.wordStripLabel || '')) {
+    errors.push(`${label}: word strip aria-label should name words, got ${JSON.stringify(dom.wordStripLabel)}`);
+  }
+  if (!dom.backVisible || !dom.doneVisible || !dom.lettersPrevVisible || !dom.lettersNextVisible) {
+    errors.push(`${label}: side-strip controls missing (back=${dom.backVisible}, done=${dom.doneVisible}, prev=${dom.lettersPrevVisible}, next=${dom.lettersNextVisible})`);
+  }
+  if (!dom.keyboardPresent) errors.push(`${label}: #btn-native-keyboard missing`);
+  if ((dom.innerWidth || 0) <= 720 && !dom.keyboardVisible) {
+    errors.push(`${label}: device-keyboard toggle hidden on a phone-width viewport`);
+  }
+  if (dom.docScrollWidth > dom.innerWidth + 1) {
+    errors.push(`${label}: horizontal overflow scrollWidth=${dom.docScrollWidth} > innerWidth=${dom.innerWidth}`);
+  }
+  if (!allowPreview && dom.previewVisible) errors.push(`${label}: #word-preview-bar opened while the alphabet is up`);
+  return errors;
+}
+
+export function starterOptionErrors(dom, label) {
+  const errors = [];
+  const labels = Array.isArray(dom?.wordOptionLabels) ? dom.wordOptionLabels : [];
+  if (labels.length < 8) {
+    errors.push(`${label}: expected starter word options, got ${labels.length} (${JSON.stringify(labels.slice(0, 8))})`);
+  }
+  const missing = INLINE_FILTER_STARTERS.filter(word => !labels.includes(word));
+  if (missing.length) errors.push(`${label}: starter suggestions missing ${JSON.stringify(missing)}`);
+  if (labels.some(text => /^Use "/.test(text))) errors.push(`${label}: Use "<typed>" shown before any letter`);
+  if (labels.length >= 26 && labels.every(text => /^[A-Za-z]$/.test(text))) {
+    errors.push(`${label}: side strip is still A–Z letters`);
+  }
+  return errors;
+}
+
+export function matchOptionErrors(dom, query, label) {
+  const errors = [];
+  const labels = Array.isArray(dom?.wordOptionLabels) ? dom.wordOptionLabels : [];
+  if (labels.length < 1) {
+    errors.push(`${label}: no word options for ${JSON.stringify(query)}`);
+    return errors;
+  }
+  const bad = labels.filter(text => !optionMatchesQuery(text, query));
+  if (bad.length) {
+    errors.push(`${label}: word options do not match ${JSON.stringify(query)}: ${JSON.stringify(bad.slice(0, 6))}`);
+  }
+  const wide = (dom.innerWidth || 0) > 900;
+  const needsScroll = labels.length >= (wide ? 24 : 8);
+  if (needsScroll && !((dom.wordStripScrollWidth || 0) > (dom.wordStripClientWidth || 0) + 1)) {
+    errors.push(`${label}: word strip does not scroll (scrollWidth=${dom.wordStripScrollWidth}, clientWidth=${dom.wordStripClientWidth}, options=${labels.length})`);
+  }
+  return errors;
+}
+
+function pushWordAddedErrors(errors, dom, committed, label) {
+  const key = normalizeKey(committed || '');
+  const sentenceKey = normalizeKey(dom?.sentence || '');
+  if (!committed) {
+    errors.push(`${label}: no word option to add`);
+  } else if (!key || !sentenceKey.includes(key)) {
+    errors.push(`${label}: "${committed}" was not appended (got ${JSON.stringify(dom?.sentence)})`);
+  }
+  if (dom?.sentenceIsButton !== true) errors.push(`${label}: #sentence-display is not a button`);
+  if (dom?.inlineValue) errors.push(`${label}: filter not cleared (${JSON.stringify(dom?.inlineValue)})`);
+  if (dom?.filtering || dom?.searching) {
+    errors.push(`${label}: filter stayed active (filtering=${dom?.filtering}, searching=${dom?.searching})`);
+  }
+  if (dom?.clearVisible) errors.push(`${label}: clear button stayed visible`);
+  if (dom?.searchBarVisible || dom?.searchBarHidden === false) errors.push(`${label}: #search-bar stayed open`);
+  if (dom?.previewVisible) errors.push(`${label}: preview opened on 1-tap add`);
+  if (dom?.view !== 'next' || dom?.activeTab !== 'next') {
+    errors.push(`${label}: did not return to Next Words (view=${JSON.stringify(dom?.view)}, tab=${JSON.stringify(dom?.activeTab)})`);
+  }
+  if (!String(dom?.badge || '').startsWith('After "')) {
+    errors.push(`${label}: expected After badge, got ${JSON.stringify(dom?.badge)}`);
+  }
+  if ((dom?.tileCount || 0) < 1 || (dom?.letterCount || 0) > 0) {
+    errors.push(`${label}: word grid not restored (tiles=${dom?.tileCount}, letters=${dom?.letterCount})`);
+  }
+}
+
+function pushFilterClosedErrors(errors, dom, label, sentenceBefore = null) {
+  if (dom?.inlineValue) errors.push(`${label}: filter not cleared (${JSON.stringify(dom.inlineValue)})`);
+  if (dom?.filtering || dom?.searching) errors.push(`${label}: type-a-letter stayed open`);
+  if (dom?.searchBarVisible || dom?.searchBarHidden === false) errors.push(`${label}: #search-bar stayed open`);
+  if ((dom?.letterCount || 0) > 0) errors.push(`${label}: alphabet still showing`);
+  if ((dom?.tileCount || 0) < 1) errors.push(`${label}: word grid not restored`);
+  if (sentenceBefore !== null && normalizeKey(dom?.sentence || '') !== normalizeKey(sentenceBefore)) {
+    errors.push(`${label}: sentence changed (${JSON.stringify(sentenceBefore)} -> ${JSON.stringify(dom?.sentence)})`);
+  }
+}
+
+async function pressInlineFilterKey(cdp, key) {
+  return evalJson(cdp, `(() => {
+    const inp = document.getElementById('inline-letter-input');
+    if (!inp) return false;
+    inp.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, bubbles: true, cancelable: true }));
+    return true;
+  })()`);
+}
+
+async function readFirstWordOption(cdp) {
+  return evalJson(cdp, `(() => {
+    const btn = document.querySelector('#search-word-options .search-word-option');
+    if (!btn) return null;
+    return { text: (btn.textContent || '').trim(), insertText: btn.dataset.insertText || '' };
+  })()`);
+}
+
+async function tapWordOption(cdp, patternSource = null) {
+  await evalJson(cdp, `new Promise(r => setTimeout(r, 340))`);
+  return evalJson(cdp, `(() => {
+    const buttons = [...document.querySelectorAll('#search-word-options .search-word-option')];
+    const pattern = ${patternSource == null ? 'null' : JSON.stringify(patternSource)};
+    const re = pattern ? new RegExp(pattern) : null;
+    const btn = re ? buttons.find(el => re.test((el.textContent || '').trim())) : buttons[0];
+    if (!btn) return null;
+    const text = (btn.textContent || '').trim();
+    const insertText = btn.dataset.insertText || '';
+    btn.click();
+    return { text, insertText };
+  })()`);
+}
+
 async function inspectInlineFilterDom(cdp) {
   return evalJson(cdp, `(() => {
     const shown = (el) => {
@@ -3416,6 +3610,27 @@ async function inspectInlineFilterDom(cdp) {
     const preview = document.getElementById('word-preview-bar');
     const searchBar = document.getElementById('search-bar');
     const groups = document.getElementById('search-letter-groups');
+    const letterStrip = document.getElementById('search-letters');
+    const letterBtns = [...document.querySelectorAll('#tile-grid .grid-letter-btn')];
+    const letterLabels = letterBtns.map(b => (b.querySelector('.grid-letter-label')?.textContent || '').trim());
+    const letterRects = letterBtns.map(b => b.getBoundingClientRect());
+    const letterWidths = letterRects.map(r => r.width);
+    const letterHeights = letterRects.map(r => r.height);
+    const letterRowCount = new Set(letterRects.map(r => Math.round(r.top))).size;
+    const gridCs = grid ? getComputedStyle(grid) : null;
+    let letterScrolledTo = 0;
+    if (grid) {
+      const maxScroll = Math.max(0, grid.scrollHeight - grid.clientHeight);
+      if (maxScroll > 0) {
+        const prevTop = grid.scrollTop;
+        grid.scrollTop = Math.min(80, maxScroll);
+        letterScrolledTo = grid.scrollTop;
+        grid.scrollTop = prevTop;
+      }
+    }
+    const pagination = document.getElementById('pagination-bar');
+    const wordStrip = document.getElementById('search-word-options');
+    const wordOptions = [...document.querySelectorAll('#search-word-options .search-word-option')];
     const letterInputs = [...document.querySelectorAll('.app-shell input')].filter(shown);
     const sentenceBtn = document.getElementById('sentence-display');
     const sentence = (document.getElementById('sentence-content')?.textContent || '').trim();
@@ -3457,6 +3672,42 @@ async function inspectInlineFilterDom(cdp) {
       searchBarVisible: shown(searchBar),
       searchBarHidden: Boolean(!searchBar || searchBar.hidden),
       groupsVisible: shown(groups),
+      groupsPresent: Boolean(groups),
+      letterStripPresent: Boolean(letterStrip),
+      legacyLetterBtnCount: document.querySelectorAll('.search-letter-btn, .letter-group-btn').length,
+      letterCount: letterBtns.length,
+      letters: letterLabels,
+      letterOrder: letterBtns.map(b => b.dataset.letter || ''),
+      minLetterWidth: letterWidths.length ? Number(Math.min(...letterWidths).toFixed(2)) : 0,
+      maxLetterWidth: letterWidths.length ? Number(Math.max(...letterWidths).toFixed(2)) : 0,
+      minLetterHeight: letterHeights.length ? Number(Math.min(...letterHeights).toFixed(2)) : 0,
+      maxLetterHeight: letterHeights.length ? Number(Math.max(...letterHeights).toFixed(2)) : 0,
+      letterRowCount,
+      letterOverflowY: gridCs ? gridCs.overflowY : '',
+      letterGridTemplateColumns: gridCs ? gridCs.gridTemplateColumns : '',
+      letterScrollHeight: grid ? grid.scrollHeight : 0,
+      letterClientHeight: grid ? grid.clientHeight : 0,
+      letterScrolledTo,
+      letterAlphabet: Boolean(grid && grid.classList.contains('is-letter-alphabet')),
+      paginationShown: shown(pagination),
+      paginationHidden: Boolean(!pagination || pagination.hidden),
+      paginationDisplay: pagination ? getComputedStyle(pagination).display : '',
+      wordOptionCount: wordOptions.length,
+      wordOptionLabels: wordOptions.map(b => (b.textContent || '').trim()),
+      wordOptionInserts: wordOptions.map(b => b.dataset.insertText || ''),
+      wordStripChildCount: wordStrip ? wordStrip.children.length : 0,
+      wordStripLabel: wordStrip ? (wordStrip.getAttribute('aria-label') || '') : '',
+      wordStripScrollWidth: wordStrip ? wordStrip.scrollWidth : 0,
+      wordStripClientWidth: wordStrip ? wordStrip.clientWidth : 0,
+      wordStripPresent: Boolean(wordStrip),
+      backVisible: shown(document.getElementById('btn-search-back')),
+      doneVisible: shown(document.getElementById('btn-search-close')),
+      lettersPrevVisible: shown(document.getElementById('btn-letters-prev')),
+      lettersNextVisible: shown(document.getElementById('btn-letters-next')),
+      keyboardPresent: Boolean(document.getElementById('btn-native-keyboard')),
+      keyboardVisible: shown(document.getElementById('btn-native-keyboard')),
+      keyboardPressed: document.getElementById('btn-native-keyboard')?.getAttribute('aria-pressed') || '',
+      previewAddText: (document.getElementById('btn-preview-add')?.textContent || '').trim(),
       letterInputCount: letterInputs.length,
       clearVisible: shown(clearBtn),
       clearHidden: Boolean(!clearBtn || clearBtn.hidden),
@@ -3503,92 +3754,83 @@ export async function runInlineLetterFilterAudit({
     await clickTabById(cdp, 'starters');
     await settleLayout(cdp);
 
-    const typed = await evalJson(cdp, `(() => {
-      const inp = document.getElementById('inline-letter-input');
-      if (!inp) return { ok: false, reason: 'missing' };
-      inp.focus();
-      inp.value = 'e';
-      inp.dispatchEvent(new Event('input', { bubbles: true }));
-      return { ok: true, value: inp.value, focused: document.activeElement === inp };
-    })()`);
+    const phoneScroll = vp.width <= 430;
+    await evalJson(cdp, `(() => { document.getElementById('inline-letter-input')?.click(); return true; })()`);
+    await settleLayout(cdp);
+    const opened = await inspectInlineFilterDom(cdp);
+    if (opened?.inlineValue) {
+      errors.push(`Opened picker expected an empty filter, got ${JSON.stringify(opened.inlineValue)}`);
+    }
+    if (!opened?.inlineShown || (opened?.inlineHeight || 0) < 44) {
+      errors.push(`#inline-letter-input not a large bedside target (shown=${opened?.inlineShown}, height=${opened?.inlineHeight})`);
+    }
+    if (opened?.badge !== 'Find Word or Name') {
+      errors.push(`Expected Find Word or Name badge, got ${JSON.stringify(opened?.badge)}`);
+    }
+    if (opened?.clearVisible) errors.push('#btn-inline-filter-clear visible before any letter');
+    if (opened?.letterInputCount !== 1) {
+      errors.push(`Expected exactly 1 letter box when the picker opens, got ${opened?.letterInputCount}`);
+    }
+    errors.push(...letterAlphabetErrors(opened, 'Open', { requireVerticalScroll: phoneScroll }));
+    errors.push(...starterOptionErrors(opened, 'Open'));
+    if (captureScreenshots) {
+      await captureScreenshot(cdp, path.join(SCREENSHOTS_DIR, `inline_filter__${vp.name}__opened.png`));
+    }
+
+    const typed = await setInlineFilterValue(cdp, 'ea');
+    await settleLayout(cdp);
+    const typedEa = await inspectInlineFilterDom(cdp);
+    if (!typed?.ok) errors.push('Could not focus #inline-letter-input');
+    if (typedEa?.inlineValue !== 'ea') {
+      errors.push(`#inline-letter-input expected "ea", got ${JSON.stringify(typedEa?.inlineValue)}`);
+    }
+    if (!typedEa?.clearVisible) errors.push('#btn-inline-filter-clear stayed hidden after typing ea');
+    errors.push(...letterAlphabetErrors(typedEa, 'Typed ea', { requireVerticalScroll: phoneScroll }));
+    errors.push(...matchOptionErrors(typedEa, 'ea', 'Typed ea'));
+
+    await evalJson(cdp, `(() => { document.getElementById('btn-search-back')?.click(); return true; })()`);
+    await settleLayout(cdp);
+    const backed = await inspectInlineFilterDom(cdp);
+    if (backed?.inlineValue !== 'e') {
+      errors.push(`Backspace expected "e", got ${JSON.stringify(backed?.inlineValue)}`);
+    }
+    errors.push(...letterAlphabetErrors(backed, 'Backspace', { requireVerticalScroll: phoneScroll }));
+    errors.push(...matchOptionErrors(backed, 'e', 'Backspace'));
+
+    await evalJson(cdp, `(() => { document.getElementById('btn-inline-filter-clear')?.click(); return true; })()`);
+    await settleLayout(cdp);
+    const cleared = await inspectInlineFilterDom(cdp);
+    if (cleared?.inlineValue) errors.push(`Clear left ${JSON.stringify(cleared.inlineValue)} in the filter`);
+    if (!cleared?.searchBarVisible) errors.push('Clear closed the picker instead of emptying the filter');
+    if (cleared?.clearVisible) errors.push('#btn-inline-filter-clear stayed visible after clear');
+    errors.push(...letterAlphabetErrors(cleared, 'Clear', { requireVerticalScroll: phoneScroll }));
+    errors.push(...starterOptionErrors(cleared, 'Clear'));
+
+    const retyped = await setInlineFilterValue(cdp, 'e');
     await settleLayout(cdp);
     const filtered = await inspectInlineFilterDom(cdp);
-
-    if (!typed?.ok) errors.push('Could not focus #inline-letter-input');
-    if (filtered?.inlineValue !== 'e') {
-      errors.push(`#inline-letter-input expected "e", got ${JSON.stringify(filtered?.inlineValue)}`);
+    if (!retyped?.ok || filtered?.inlineValue !== 'e') {
+      errors.push(`#inline-letter-input expected "e" before the word tap, got ${JSON.stringify(filtered?.inlineValue)}`);
     }
-    if (!filtered?.inlineShown || (filtered?.inlineHeight || 0) < 44) {
-      errors.push(`#inline-letter-input not a large bedside target (shown=${filtered?.inlineShown}, height=${filtered?.inlineHeight})`);
-    }
-    if ((filtered?.tileCount || 0) < 8) {
-      errors.push(`Expected a page of large e tiles, got ${filtered?.tileCount || 0}`);
-    }
-    const labels = Array.isArray(filtered?.labels) ? filtered.labels : [];
-    const notE = labels.filter(label => !String(label).toLowerCase().startsWith('e'));
-    if (notE.length > 0) {
-      errors.push(`#tile-grid labels do not all start with e: ${JSON.stringify(notE.slice(0, 6))}`);
-    }
-    const minTilePx = vp.width <= 720 ? INLINE_FILTER_MIN_TILE_PX : INLINE_FILTER_MIN_WIDE_TILE_PX;
-    if ((filtered?.minTileHeight || 0) < minTilePx || (filtered?.minTileWidth || 0) < 80) {
-      errors.push(`e tiles are not large: minHeight=${filtered?.minTileHeight}px (need >= ${minTilePx}), minWidth=${filtered?.minTileWidth}px`);
-    }
-    if (filtered?.previewVisible) errors.push('#word-preview-bar opened while typing the inline filter');
-    if (!filtered?.searchBarVisible) errors.push('A–Z picker (#search-bar) did not open from #inline-letter-input');
     if (filtered?.badge !== 'Find: "e"') {
       errors.push(`Expected Find badge, got ${JSON.stringify(filtered?.badge)}`);
     }
-    if (!filtered?.clearVisible) errors.push('#btn-inline-filter-clear stayed hidden after typing e');
-    if (!filtered?.groupsVisible) errors.push(`A–I/J–R/S–Z group jumps not visible while typing at ${vp.width}px`);
     if (filtered?.letterInputCount !== 1) {
       errors.push(`Expected exactly 1 letter box while typing, got ${filtered?.letterInputCount}`);
     }
-    if (filtered && filtered.docScrollWidth > filtered.innerWidth + 1) {
-      errors.push(`Horizontal overflow while filtering: scrollWidth=${filtered.docScrollWidth} > innerWidth=${filtered.innerWidth}`);
-    }
+    errors.push(...letterAlphabetErrors(filtered, 'Typed e', { requireVerticalScroll: phoneScroll }));
+    errors.push(...matchOptionErrors(filtered, 'e', 'Typed e'));
+    const labels = Array.isArray(filtered?.wordOptionLabels) ? filtered.wordOptionLabels : [];
     if (captureScreenshots) {
       await captureScreenshot(cdp, path.join(SCREENSHOTS_DIR, `inline_filter__${vp.name}__typed-e.png`));
     }
 
-    const tapped = await evalJson(cdp, `(() => {
-      const tiles = [...document.querySelectorAll('#tile-grid .word-tile')];
-      const btn = tiles.find(el => ((el.querySelector('.word-tile-label')?.textContent || '').trim().toLowerCase().startsWith('e')));
-      if (!btn) return null;
-      const text = (btn.querySelector('.word-tile-label')?.textContent || '').trim();
-      btn.click();
-      return text;
-    })()`);
+    const tappedOption = await tapWordOption(cdp);
+    const tapped = committedOptionText(tappedOption);
     await settleLayout(cdp);
     const after = await inspectInlineFilterDom(cdp);
-    const tappedKey = normalizeKey(tapped || '');
-    const sentenceKey = normalizeKey(after?.sentence || '');
-
-    if (!tapped) {
-      errors.push('No e tile available to tap');
-    } else if (!sentenceKey.includes(tappedKey)) {
-      errors.push(`Tapped "${tapped}" was not appended on #sentence-display (got ${JSON.stringify(after?.sentence)})`);
-    }
-    if (after?.sentenceIsButton !== true) errors.push('#sentence-display is no longer a button');
-    if (after?.inlineValue) errors.push(`Inline filter not cleared after tap: ${JSON.stringify(after.inlineValue)}`);
-    if (after?.filtering) errors.push('body.is-filtering stayed on after the 1-tap add');
-    if (after?.clearVisible) errors.push('#btn-inline-filter-clear stayed visible after the filter cleared');
-    if (after?.searchBarVisible || after?.searchBarHidden === false) {
-      errors.push('#search-bar did not stay closed after the 1-tap add');
-    }
-    if (after?.previewVisible) errors.push('#word-preview-bar opened on 1-tap add (Preview is off)');
-    if (after?.view !== 'next' || after?.activeTab !== 'next') {
-      errors.push(`#tile-grid did not return to next-word predictions (view=${JSON.stringify(after?.view)}, tab=${JSON.stringify(after?.activeTab)})`);
-    }
-    if (!String(after?.badge || '').startsWith('After "')) {
-      errors.push(`Expected next-word After badge, got ${JSON.stringify(after?.badge)}`);
-    }
-    if ((after?.tileCount || 0) < 1) errors.push('Next-word #tile-grid is empty after the add');
-    const filterSet = new Set(labels);
+    pushWordAddedErrors(errors, after, tapped, 'Word option');
     const afterLabels = Array.isArray(after?.labels) ? after.labels : [];
-    const stillFilter = afterLabels.length > 0
-      && afterLabels.length === labels.length
-      && afterLabels.every(label => filterSet.has(label));
-    if (stillFilter) errors.push('#tile-grid still showing the e-filter results instead of next-word predictions');
 
     if (captureScreenshots) {
       await captureScreenshot(cdp, path.join(SCREENSHOTS_DIR, `inline_filter__${vp.name}__added.png`));
@@ -3646,82 +3888,44 @@ export async function runInlineLetterFilterAudit({
     }
     errors.push(...longErrors);
 
-    // 🔍 A–Z chooser leg: the big letter buttons share the inline filter state and add in 1 tap.
+    // Grid A–Z: tapping E appends e. Matches stay in the side strip, not the word grid.
     const azErrors = [];
-    await evalJson(cdp, `(() => {
-      const inp = document.getElementById('inline-letter-input');
-      if (inp) inp.click();
-      return true;
-    })()`);
+    await evalJson(cdp, `(() => { document.getElementById('inline-letter-input')?.click(); return true; })()`);
     await settleLayout(cdp);
     const azLetter = await evalJson(cdp, `(() => {
-      const letterBtn = document.querySelector('#search-letters [data-letter="E"]');
+      const letterBtn = document.querySelector('#tile-grid .grid-letter-btn[data-letter="E"]');
       if (!letterBtn) return { ok: false, reason: 'missing E letter button' };
       letterBtn.click();
       return { ok: true };
     })()`);
     await settleLayout(cdp);
     const azDom = await inspectInlineFilterDom(cdp);
-    const azLabels = Array.isArray(azDom?.labels) ? azDom.labels : [];
+    const azLabels = Array.isArray(azDom?.wordOptionLabels) ? azDom.wordOptionLabels : [];
     const azNormalized = azLabels.map(l => String(l).toLowerCase());
     const inlineNormalized = labels.map(l => String(l).toLowerCase());
     if (!azLetter?.ok) {
-      azErrors.push(`Could not tap the big E letter button: ${azLetter?.reason || 'unknown'}`);
+      azErrors.push(`Could not tap the grid E letter button: ${azLetter?.reason || 'unknown'}`);
     }
     if (azDom?.inlineValue !== 'e') {
-      azErrors.push(`#inline-letter-input expected e after tapping the big E button, got ${JSON.stringify(azDom?.inlineValue)}`);
+      azErrors.push(`#inline-letter-input expected e after tapping grid E, got ${JSON.stringify(azDom?.inlineValue)}`);
     }
-    if (!azDom?.searchBarVisible || !azDom?.searching) {
-      azErrors.push(`#search-bar did not stay open after tapping E (visible=${azDom?.searchBarVisible}, searching=${azDom?.searching})`);
+    azErrors.push(...letterAlphabetErrors(azDom, 'Grid E', { requireVerticalScroll: phoneScroll }));
+    azErrors.push(...matchOptionErrors(azDom, 'e', 'Grid E'));
+    if (azNormalized.length && inlineNormalized.length && (azNormalized.length !== inlineNormalized.length || azNormalized.some((l, i) => l !== inlineNormalized[i]))) {
+      azErrors.push(`Grid E matches do not match typed e results (grid=${JSON.stringify(azNormalized.slice(0, 8))}, typed=${JSON.stringify(inlineNormalized.slice(0, 8))})`);
     }
-    if (azNormalized.length === 0) {
-      azErrors.push('A–Z chooser E tap produced no tiles');
-    } else if (azNormalized.length !== inlineNormalized.length || azNormalized.some((l, i) => l !== inlineNormalized[i])) {
-      azErrors.push(
-        `A–Z chooser tiles do not match inline-typed e results (chooser=${JSON.stringify(azNormalized.slice(0, 8))}, inline=${JSON.stringify(inlineNormalized.slice(0, 8))})`
-      );
-    }
-    if (!azDom?.groupsVisible) azErrors.push(`A–I/J–R/S–Z group jumps not visible in the A–Z picker at ${vp.width}px`);
     if (azDom?.letterInputCount !== 1) {
-      azErrors.push(`Expected exactly 1 letter box in the A–Z picker, got ${azDom?.letterInputCount}`);
-    }
-    if (azDom?.previewVisible) azErrors.push('#word-preview-bar opened while choosing a letter with Preview off');
-    if (azDom && azDom.docScrollWidth > azDom.innerWidth + 1) {
-      azErrors.push(`Horizontal overflow in the A–Z chooser: scrollWidth=${azDom.docScrollWidth} > innerWidth=${azDom.innerWidth}`);
+      azErrors.push(`Expected exactly 1 letter box in the A–Z grid, got ${azDom?.letterInputCount}`);
     }
     if (captureScreenshots) {
       await captureScreenshot(cdp, path.join(SCREENSHOTS_DIR, `inline_filter__${vp.name}__az-chooser.png`));
     }
 
-    const azTap = await evalJson(cdp, `(() => {
-      const tiles = [...document.querySelectorAll('#tile-grid .word-tile')];
-      const btn = tiles.find(el => ((el.querySelector('.word-tile-label')?.textContent || '').trim().toLowerCase().startsWith('e')));
-      if (!btn) return null;
-      const text = (btn.querySelector('.word-tile-label')?.textContent || '').trim();
-      btn.click();
-      return text;
-    })()`);
+    const azTapOption = await tapWordOption(cdp);
+    const azTap = committedOptionText(azTapOption);
     await settleLayout(cdp);
     const afterAz = await inspectInlineFilterDom(cdp);
-    const azTapKey = normalizeKey(azTap || '');
-    if (!azTap) {
-      azErrors.push('No e tile available to tap in the A–Z chooser');
-    } else if (!normalizeKey(afterAz?.sentence || '').includes(azTapKey)) {
-      azErrors.push(`A–Z tile "${azTap}" was not appended on #sentence-display (got ${JSON.stringify(afterAz?.sentence)})`);
-    }
-    if (afterAz?.searching || afterAz?.searchBarVisible || afterAz?.searchBarHidden === false) {
-      azErrors.push(`#search-bar did not close after the 1-tap A–Z add (searching=${afterAz?.searching}, visible=${afterAz?.searchBarVisible})`);
-    }
-    if (afterAz?.inlineValue) azErrors.push(`Inline filter not cleared after the A–Z 1-tap add: ${JSON.stringify(afterAz.inlineValue)}`);
-    if (afterAz?.filtering) azErrors.push('body.is-filtering stayed on after the A–Z 1-tap add');
-    if (afterAz?.clearVisible) azErrors.push('#btn-inline-filter-clear stayed visible after the A–Z 1-tap add');
-    if (afterAz?.previewVisible) azErrors.push('#word-preview-bar opened on the A–Z 1-tap add (Preview is off)');
-    if (afterAz?.view !== 'next' || afterAz?.activeTab !== 'next') {
-      azErrors.push(`#tile-grid did not return to next-word predictions after the A–Z add (view=${JSON.stringify(afterAz?.view)}, tab=${JSON.stringify(afterAz?.activeTab)})`);
-    }
-    if (!String(afterAz?.badge || '').startsWith('After "')) {
-      azErrors.push(`Expected next-word After badge after the A–Z add, got ${JSON.stringify(afterAz?.badge)}`);
-    }
+    pushWordAddedErrors(azErrors, afterAz, azTap, 'Grid E word option');
     errors.push(...azErrors);
 
     // Preview ON: tapping a tile opens #word-preview-bar; ✓ Add appends the word.
@@ -3736,39 +3940,29 @@ export async function runInlineLetterFilterAudit({
     if (!previewToggle?.ok || previewToggle?.pressed !== 'true') {
       previewErrors.push(`Could not turn Preview on (ok=${previewToggle?.ok}, pressed=${previewToggle?.pressed})`);
     }
-    await evalJson(cdp, `(() => {
-      const inp = document.getElementById('inline-letter-input');
-      if (!inp) return false;
-      inp.focus();
-      inp.value = 'e';
-      inp.dispatchEvent(new Event('input', { bubbles: true }));
-      return true;
-    })()`);
+    await setInlineFilterValue(cdp, 'e');
     await settleLayout(cdp);
     const previewTyped = await inspectInlineFilterDom(cdp);
     if (String(previewTyped?.inlineValue || '').toLowerCase() !== 'e') {
       previewErrors.push(`#inline-letter-input expected e in the Preview leg, got ${JSON.stringify(previewTyped?.inlineValue)}`);
     }
+    previewErrors.push(...letterAlphabetErrors(previewTyped, 'Preview typed', { requireVerticalScroll: phoneScroll }));
+    previewErrors.push(...matchOptionErrors(previewTyped, 'e', 'Preview typed'));
     const sentenceBeforePreviewTap = previewTyped?.sentence || '';
-    const previewTap = await evalJson(cdp, `(() => {
-      const tiles = [...document.querySelectorAll('#tile-grid .word-tile')];
-      const btn = tiles.find(el => ((el.querySelector('.word-tile-label')?.textContent || '').trim().toLowerCase().startsWith('e')));
-      if (!btn) return null;
-      const text = (btn.querySelector('.word-tile-label')?.textContent || '').trim();
-      btn.click();
-      return text;
-    })()`);
+    const previewTapOption = await tapWordOption(cdp);
+    const previewTap = committedOptionText(previewTapOption);
     await settleLayout(cdp);
     const previewOpen = await inspectInlineFilterDom(cdp);
     if (!previewTap) {
-      previewErrors.push('No e tile available in the Preview leg');
+      previewErrors.push('No side-strip word option available in the Preview leg');
     }
     if (!previewOpen?.previewVisible || !previewOpen?.hasWordPreview) {
-      previewErrors.push(`#word-preview-bar did not open on a Preview-mode tile tap (visible=${previewOpen?.previewVisible}, body=${previewOpen?.hasWordPreview})`);
+      previewErrors.push(`#word-preview-bar did not open on a Preview-mode word-option tap (visible=${previewOpen?.previewVisible}, body=${previewOpen?.hasWordPreview})`);
     }
-    if ((previewOpen?.selectedTileCount || 0) !== 1) {
-      previewErrors.push(`Expected exactly 1 highlighted tile in Preview mode, got ${previewOpen?.selectedTileCount}`);
+    if (previewTap && previewOpen?.previewAddText && !normalizeKey(previewOpen.previewAddText).includes(normalizeKey(previewTap))) {
+      previewErrors.push(`Preview Add button does not name "${previewTap}" (got ${JSON.stringify(previewOpen?.previewAddText)})`);
     }
+    previewErrors.push(...letterAlphabetErrors(previewOpen, 'Preview open', { requireVerticalScroll: phoneScroll, allowPreview: true }));
     if (normalizeKey(previewOpen?.sentence || '') !== normalizeKey(sentenceBeforePreviewTap)) {
       previewErrors.push(`Preview-mode tap appended the word before confirmation (${JSON.stringify(sentenceBeforePreviewTap)} -> ${JSON.stringify(previewOpen?.sentence)})`);
     }
@@ -3786,19 +3980,95 @@ export async function runInlineLetterFilterAudit({
     })()`);
     await settleLayout(cdp);
     const afterPreviewAdd = await inspectInlineFilterDom(cdp);
-    if (!previewTap) {
-      // Missing tile already reported above.
-    } else if (!normalizeKey(afterPreviewAdd?.sentence || '').includes(normalizeKey(previewTap))) {
-      previewErrors.push(`✓ Add did not append "${previewTap}" (got ${JSON.stringify(afterPreviewAdd?.sentence)})`);
-    }
-    if (afterPreviewAdd?.previewVisible) previewErrors.push('#word-preview-bar stayed open after ✓ Add');
-    if (afterPreviewAdd?.inlineValue) previewErrors.push(`Inline filter not cleared after ✓ Add: ${JSON.stringify(afterPreviewAdd.inlineValue)}`);
-    if (afterPreviewAdd?.filtering) previewErrors.push('body.is-filtering stayed on after ✓ Add');
-    if (afterPreviewAdd?.view !== 'next' || afterPreviewAdd?.activeTab !== 'next') {
-      previewErrors.push(`#tile-grid did not return to next-word predictions after ✓ Add (view=${JSON.stringify(afterPreviewAdd?.view)}, tab=${JSON.stringify(afterPreviewAdd?.activeTab)})`);
-    }
-    if (afterPreviewAdd?.searchBarVisible) previewErrors.push('#search-bar opened unexpectedly after ✓ Add');
+    pushWordAddedErrors(previewErrors, afterPreviewAdd, previewTap, 'Preview Add');
     errors.push(...previewErrors);
+
+    await evalJson(cdp, `(() => {
+      const btn = document.getElementById('btn-preview-mode');
+      if (btn && btn.getAttribute('aria-pressed') === 'true') btn.click();
+      return true;
+    })()`);
+    await settleLayout(cdp);
+
+    const enterErrors = [];
+    await evalJson(cdp, `(() => { document.getElementById('inline-letter-input')?.click(); return true; })()`);
+    await settleLayout(cdp);
+    await setInlineFilterValue(cdp, 'e');
+    await settleLayout(cdp);
+    const enterTop = await readFirstWordOption(cdp);
+    const enterText = committedOptionText(enterTop);
+    await evalJson(cdp, `new Promise(r => setTimeout(r, 340))`);
+    const enterPressed = await pressInlineFilterKey(cdp, 'Enter');
+    await settleLayout(cdp);
+    const afterEnter = await inspectInlineFilterDom(cdp);
+    if (!enterPressed) enterErrors.push('Could not press Enter in #inline-letter-input');
+    pushWordAddedErrors(enterErrors, afterEnter, enterText, 'Enter');
+    errors.push(...enterErrors);
+
+    const useErrors = [];
+    await evalJson(cdp, `(() => { document.getElementById('inline-letter-input')?.click(); return true; })()`);
+    await settleLayout(cdp);
+    await setInlineFilterValue(cdp, 'zzqx');
+    await settleLayout(cdp);
+    const useDom = await inspectInlineFilterDom(cdp);
+    useErrors.push(...letterAlphabetErrors(useDom, 'Use typed', { requireVerticalScroll: phoneScroll }));
+    if (!Array.isArray(useDom?.wordOptionLabels) || !useDom.wordOptionLabels.includes('Use "zzqx"')) {
+      useErrors.push(`Expected Use "zzqx" in the side strip, got ${JSON.stringify((useDom?.wordOptionLabels || []).slice(0, 8))}`);
+    }
+    if (captureScreenshots) {
+      await captureScreenshot(cdp, path.join(SCREENSHOTS_DIR, `inline_filter__${vp.name}__use-typed.png`));
+    }
+    const useTap = await tapWordOption(cdp, '^Use "zzqx"$');
+    await settleLayout(cdp);
+    const afterUse = await inspectInlineFilterDom(cdp);
+    pushWordAddedErrors(useErrors, afterUse, committedOptionText(useTap) || 'zzqx', 'Use typed');
+    errors.push(...useErrors);
+
+    const exitErrors = [];
+    await evalJson(cdp, `(() => { document.getElementById('inline-letter-input')?.click(); return true; })()`);
+    await settleLayout(cdp);
+    await setInlineFilterValue(cdp, 'e');
+    await settleLayout(cdp);
+    const beforeDone = await inspectInlineFilterDom(cdp);
+    await evalJson(cdp, `(() => { document.getElementById('btn-search-close')?.click(); return true; })()`);
+    await settleLayout(cdp);
+    const afterDone = await inspectInlineFilterDom(cdp);
+    pushFilterClosedErrors(exitErrors, afterDone, 'Done', beforeDone?.sentence || '');
+
+    await evalJson(cdp, `(() => { document.getElementById('inline-letter-input')?.click(); return true; })()`);
+    await settleLayout(cdp);
+    await setInlineFilterValue(cdp, 'e');
+    await settleLayout(cdp);
+    const beforeEsc = await inspectInlineFilterDom(cdp);
+    await pressInlineFilterKey(cdp, 'Escape');
+    await settleLayout(cdp);
+    const afterEsc = await inspectInlineFilterDom(cdp);
+    pushFilterClosedErrors(exitErrors, afterEsc, 'Escape', beforeEsc?.sentence || '');
+
+    await evalJson(cdp, `(() => { document.getElementById('inline-letter-input')?.click(); return true; })()`);
+    await settleLayout(cdp);
+    const beforeTab = await inspectInlineFilterDom(cdp);
+    await clickTabById(cdp, 'starters');
+    const afterTab = await inspectInlineFilterDom(cdp);
+    pushFilterClosedErrors(exitErrors, afterTab, 'Board tab', beforeTab?.sentence || '');
+    if (afterTab?.activeTab !== 'starters' || afterTab?.view === 'letters') {
+      exitErrors.push(`Board tab did not restore starters (tab=${JSON.stringify(afterTab?.activeTab)}, view=${JSON.stringify(afterTab?.view)})`);
+    }
+    errors.push(...exitErrors);
+
+    const pagingErrors = [];
+    await setNavigationModeViaUi(cdp, 'paging');
+    await evalJson(cdp, `(() => { document.getElementById('inline-letter-input')?.click(); return true; })()`);
+    await settleLayout(cdp);
+    const pagingDom = await inspectInlineFilterDom(cdp);
+    pagingErrors.push(...letterAlphabetErrors(pagingDom, 'Paging', { requireVerticalScroll: phoneScroll }));
+    pagingErrors.push(...starterOptionErrors(pagingDom, 'Paging'));
+    if (captureScreenshots) {
+      await captureScreenshot(cdp, path.join(SCREENSHOTS_DIR, `inline_filter__${vp.name}__paging.png`));
+    }
+    await evalJson(cdp, `(() => { document.getElementById('btn-search-close')?.click(); return true; })()`);
+    await setNavigationModeViaUi(cdp, 'scrolling');
+    errors.push(...pagingErrors);
 
     checks.push({
       id: `inline_filter:${vp.name}`,
@@ -3809,15 +4079,30 @@ export async function runInlineLetterFilterAudit({
       errors,
       metrics: {
         tapped,
+        opened: opened ? {
+          letterCount: opened.letterCount,
+          letterSize: `${opened.minLetterWidth}x${opened.minLetterHeight}`,
+          letterRows: opened.letterRowCount,
+          wordOptionCount: opened.wordOptionCount,
+          sample: (opened.wordOptionLabels || []).slice(0, 8),
+          paginationShown: opened.paginationShown,
+          groupsPresent: opened.groupsPresent,
+          letterStripPresent: opened.letterStripPresent,
+        } : null,
         filtered: filtered ? {
-          tileCount: filtered.tileCount,
-          minTileHeight: filtered.minTileHeight,
-          minTileWidth: filtered.minTileWidth,
+          letterCount: filtered.letterCount,
+          letterSize: `${filtered.minLetterWidth}x${filtered.minLetterHeight}`,
+          letterRows: filtered.letterRowCount,
+          letterScrollHeight: filtered.letterScrollHeight,
+          letterClientHeight: filtered.letterClientHeight,
           badge: filtered.badge,
+          wordOptionCount: filtered.wordOptionCount,
           sample: labels.slice(0, 8),
           previewVisible: filtered.previewVisible,
           searchBarVisible: filtered.searchBarVisible,
-          groupsVisible: filtered.groupsVisible,
+          paginationShown: filtered.paginationShown,
+          groupsPresent: filtered.groupsPresent,
+          letterStripPresent: filtered.letterStripPresent,
           letterInputCount: filtered.letterInputCount,
           inlineHeight: filtered.inlineHeight,
         } : null,
@@ -3855,9 +4140,13 @@ export async function runInlineLetterFilterAudit({
           inlineValue: azDom.inlineValue,
           searching: azDom.searching,
           searchBarVisible: azDom.searchBarVisible,
-          groupsVisible: azDom.groupsVisible,
+          letterCount: azDom.letterCount,
+          letterSize: `${azDom.minLetterWidth}x${azDom.minLetterHeight}`,
+          groupsPresent: azDom.groupsPresent,
+          letterStripPresent: azDom.letterStripPresent,
+          paginationShown: azDom.paginationShown,
           letterInputCount: azDom.letterInputCount,
-          tileCount: azDom.tileCount,
+          wordOptionCount: azDom.wordOptionCount,
           sample: azLabels.slice(0, 8),
           previewVisible: azDom.previewVisible,
         } : null,
@@ -4287,14 +4576,16 @@ async function seedInProgressSentence(cdp) {
 }
 
 async function setInlineFilterValue(cdp, value) {
-  await evalJson(cdp, `(() => {
+  const result = await evalJson(cdp, `(() => {
     const inp = document.getElementById('inline-letter-input');
-    if (!inp) return false;
+    if (!inp) return { ok: false, reason: 'missing' };
+    inp.focus();
     inp.value = ${JSON.stringify(value)};
     inp.dispatchEvent(new Event('input', { bubbles: true }));
-    return true;
+    return { ok: true, value: inp.value, focused: document.activeElement === inp };
   })()`);
   await settleLayout(cdp);
+  return result;
 }
 
 async function waitForFullscreenSettled(cdp, expected, timeoutMs = 600) {
