@@ -2842,6 +2842,13 @@ function releaseInlineKeyboard() {
   }
 }
 
+// iOS ignores user-scalable=no in the browser, so block its pinch gesture directly.
+if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+  for (const type of ['gesturestart', 'gesturechange']) {
+    document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
+  }
+}
+
 function openLetterPicker() {
   if (searchOpen || !isSupportFeatureEnabled('inlineFilter')) return;
   setSearchOpen(true, false);
