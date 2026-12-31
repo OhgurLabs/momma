@@ -1,0 +1,135 @@
+Momma's Voice (IRIS) -- Third-Party Notices
+
+The original code and assets of Momma's Voice are licensed under the terms in LICENSE and ADDITIONAL-PERMISSIONS.md. The third-party components below are not relicensed by those terms. Each remains under its own license. If the terms for a third-party component differ from LICENSE, the third-party component's own terms control for that component.
+
+Neural speech is optional. By default, the app uses speech provided by the user's operating system or browser. When a user enables neural speech, the browser downloads the following components from third-party hosts.
+
+1. Software libraries
+---------------------
+- kokoro-js 1.2.1 -- Apache License 2.0
+  https://github.com/hexgrad/kokoro
+- @huggingface/transformers 3.5.1 -- Apache License 2.0
+  https://github.com/huggingface/transformers.js
+- phonemizer 1.2.1 -- Apache License 2.0 according to its package; incorporates eSpeak NG
+  https://github.com/xenova/phonemizer.js
+- @mintplex-labs/piper-tts-web 1.0.4 -- MIT License according to its package metadata
+  https://github.com/Mintplex-Labs/piper-tts-web
+- @diffusionstudio/piper-wasm 1.0.0 -- MIT License according to its package metadata; incorporates eSpeak NG
+  https://github.com/diffusionstudio/piper-wasm
+- ONNX Runtime Web 1.18.0 and 1.22.0-dev.20250409-89f8206ba4, and onnxruntime-common -- MIT License
+  Copyright (c) Microsoft Corporation
+  https://github.com/microsoft/onnxruntime
+
+2. eSpeak NG
+------------
+Both optional neural speech engines use eSpeak NG to convert text to phonemes. eSpeak NG is licensed under the GNU General Public License, version 3 or later (GPL-3.0-or-later). It is distributed without warranty. Nothing in Momma's Voice's license restricts your rights in eSpeak NG under the GPL.
+eSpeak NG source: https://github.com/espeak-ng/espeak-ng
+The Piper phonemizer builds on: https://github.com/rhasspy/espeak-ng and https://github.com/wide-video/piper-phonemize
+GPL-3.0 text: https://www.gnu.org/licenses/gpl-3.0.txt
+
+3. Kokoro speech model
+----------------------
+Kokoro-82M v1.0 by hexgrad -- Apache License 2.0
+https://huggingface.co/hexgrad/Kokoro-82M
+ONNX conversion and voice files by onnx-community -- Apache License 2.0
+https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX
+
+Kokoro's model card credits the following training audio:
+- Koniwa: https://github.com/koniwa/koniwa -- CC BY 3.0, https://creativecommons.org/licenses/by/3.0/
+- SIWIS database, University of Edinburgh: https://datashare.ed.ac.uk/handle/10283/2353 -- CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
+
+4. Piper speech voices currently listed in the app
+--------------------------------------------------
+Piper voices: https://huggingface.co/rhasspy/piper-voices
+The current app downloads these voices from: https://huggingface.co/diffusionstudio/piper-voices
+Each voice is subject to the terms of its dataset and may carry obligations from the voice it was fine-tuned from. Momma's Voice does not change those terms.
+
+- en_US-hfc_female-medium -- dataset license: CC BY-NC-SA 4.0; dataset: https://ast-astrec.nict.go.jp/en/release/hi-fi-captain/
+  Model card: https://huggingface.co/diffusionstudio/piper-voices/blob/840e38a7e26d813bd6221b78cfbaefa3585b3f71/en/en_US/hfc_female/medium/MODEL_CARD
+  Training: Finetuned from U.S. English lessac voice (medium quality).
+- en_US-amy-medium -- dataset license: not stated; dataset: https://github.com/MycroftAI/mimic3-voices
+  Model card: https://huggingface.co/diffusionstudio/piper-voices/blob/840e38a7e26d813bd6221b78cfbaefa3585b3f71/en/en_US/amy/medium/MODEL_CARD
+  Training: Finetuned from U.S. English lessac voice (medium quality).
+- en_US-lessac-medium -- dataset license: Lessac research-only license; dataset: https://www.cstr.ed.ac.uk/projects/blizzard/2013/lessac_blizzard2013/
+  Model card: https://huggingface.co/diffusionstudio/piper-voices/blob/840e38a7e26d813bd6221b78cfbaefa3585b3f71/en/en_US/lessac/medium/MODEL_CARD
+  Training: Trained from scratch.
+- en_US-ryan-medium -- dataset license: CC BY-NC-SA 4.0; dataset: https://www.kaggle.com/datasets/roholazandie/ryanspeech
+  Model card: https://huggingface.co/diffusionstudio/piper-voices/blob/840e38a7e26d813bd6221b78cfbaefa3585b3f71/en/en_US/ryan/medium/MODEL_CARD
+  Training: Finetuned from U.S. English lessac voice (medium quality).
+- en_GB-alba-medium -- dataset license: CC BY 4.0; dataset: https://datashare.ed.ac.uk/handle/10283/3270
+  Model card: https://huggingface.co/diffusionstudio/piper-voices/blob/840e38a7e26d813bd6221b78cfbaefa3585b3f71/en/en_GB/alba/medium/MODEL_CARD
+  Training: Finetuned from U.S. English lessac voice (medium quality).
+- en_GB-alan-medium -- dataset license: Copyright 2022 Mycroft AI, All Rights Reserved; not licensed for commercial use; dataset: https://github.com/MycroftAI/mimic3-voices/blob/master/voices/en_UK/apope_low
+  Model card: https://huggingface.co/diffusionstudio/piper-voices/blob/840e38a7e26d813bd6221b78cfbaefa3585b3f71/en/en_GB/alan/medium/MODEL_CARD
+  Training: Finetuned from U.S. English lessac voice (medium quality).
+- es_ES-davefx-medium -- dataset license: CC0; dataset: https://github.com/NabuCasa/voice-datasets
+  Model card: https://huggingface.co/diffusionstudio/piper-voices/blob/840e38a7e26d813bd6221b78cfbaefa3585b3f71/es/es_ES/davefx/medium/MODEL_CARD
+  Training: Finetuned from U.S. English lessac voice (medium quality).
+- es_MX-ald-medium -- dataset license: Unlicense; dataset: https://huggingface.co/datasets/rmcpantoja/Ald_Mexican_Spanish_speech_dataset
+  Model card: https://huggingface.co/diffusionstudio/piper-voices/blob/840e38a7e26d813bd6221b78cfbaefa3585b3f71/es/es_MX/ald/medium/MODEL_CARD
+  Training: Finetuned from Spanish davefx voice (medium quality).
+- fr_FR-siwis-medium -- dataset license: CC BY 4.0; dataset: https://datashare.is.ed.ac.uk/handle/10283/2353
+  Model card: https://huggingface.co/diffusionstudio/piper-voices/blob/840e38a7e26d813bd6221b78cfbaefa3585b3f71/fr/fr_FR/siwis/medium/MODEL_CARD
+  Training: Finetuned from U.S. English lessac voice (medium quality)
+- de_DE-thorsten-medium -- dataset license: CC0; dataset: https://github.com/thorstenMueller/Thorsten-Voice
+  Model card: https://huggingface.co/diffusionstudio/piper-voices/blob/840e38a7e26d813bd6221b78cfbaefa3585b3f71/de/de_DE/thorsten/medium/MODEL_CARD
+  Training: Finetuned from U.S. English lessac voice (medium quality).
+- ar_JO-kareem-medium -- dataset license: not stated; dataset: https://github.com/AliMokhammad/arabicttstrain/
+  Model card: https://huggingface.co/diffusionstudio/piper-voices/blob/840e38a7e26d813bd6221b78cfbaefa3585b3f71/ar/ar_JO/kareem/medium/MODEL_CARD
+  Training: Finetuned from U.S English lessac voice (medium quality).
+- ko_KR-kss-medium -- dataset license: CC BY-NC-SA 4.0; dataset: https://www.kaggle.com/datasets/bryanpark/korean-single-speaker-speech-dataset
+  Model card: https://huggingface.co/rhasspy/piper-voices/blob/b35e8d70c72a6e090b48d2886a80bce91d8a9593/ko/ko_KR/kss/medium/MODEL_CARD
+- zh_CN-huayan-medium -- dataset license: Unknown; dataset: https://github.com/PlayVoice/HuaYan_TTS
+  Model card: https://huggingface.co/diffusionstudio/piper-voices/blob/840e38a7e26d813bd6221b78cfbaefa3585b3f71/zh/zh_CN/huayan/medium/MODEL_CARD
+  Training: Finetuned from U.S. English lessac voice (medium quality).
+- hi_IN-priyamvada-medium -- dataset license: CC BY-NC-SA 4.0; dataset: https://github.com/AI4Bharat/indicnlp_corpus
+  Model card: https://huggingface.co/rhasspy/piper-voices/blob/b35e8d70c72a6e090b48d2886a80bce91d8a9593/hi/hi_IN/priyamvada/medium/MODEL_CARD
+- hi_IN-pratham-medium -- dataset license: CC BY-NC-SA 4.0; dataset: https://github.com/AI4Bharat/indicnlp_corpus
+  Model card: https://huggingface.co/rhasspy/piper-voices/blob/b35e8d70c72a6e090b48d2886a80bce91d8a9593/hi/hi_IN/pratham/medium/MODEL_CARD
+- pt_BR-faber-medium -- dataset license: CC0; dataset: https://github.com/NabuCasa/voice-datasets
+  Model card: https://huggingface.co/diffusionstudio/piper-voices/blob/840e38a7e26d813bd6221b78cfbaefa3585b3f71/pt/pt_BR/faber/medium/MODEL_CARD
+  Training: Finetuned from U.S. English lessac voice (medium quality).
+- ja_JP-amitaro-medium -- no model card found; license unknown.
+
+CC BY 4.0 voices: Alba (University of Edinburgh): https://datashare.ed.ac.uk/handle/10283/3270 ; SIWIS: https://datashare.ed.ac.uk/handle/10283/2353 .
+CC BY-NC-SA 4.0 permits sharing and adaptation for noncommercial purposes only, with attribution, and requires adapted material shared by you to use the same license terms:
+https://creativecommons.org/licenses/by-nc-sa/4.0/
+
+License texts
+-------------
+Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0.txt
+CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
+The Unlicense: https://unlicense.org
+CC BY 4.0: https://creativecommons.org/licenses/by/4.0/legalcode
+CC BY-NC-SA 4.0: https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode
+Lessac Blizzard 2013 license: https://www.cstr.ed.ac.uk/projects/blizzard/2013/lessac_blizzard2013/license.html
+
+MIT License
+
+Copyright (c) Microsoft Corporation
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+MIT License terms, as declared for @mintplex-labs/piper-tts-web and @diffusionstudio/piper-wasm (neither upstream repository provides a separate copyright notice):
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
