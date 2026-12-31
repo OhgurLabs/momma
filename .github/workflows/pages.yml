@@ -56,9 +56,29 @@ jobs:
           copy_app main-src _site
           copy_app beta-src _site/beta
 
-          # Keep beta's Service Worker cache isolated so visiting /beta/ never evicts main's offline cache
+          # A push runs the workflow file on that ref. This guard must be on main
+          # and beta too: otherwise that ref redeploys a worker that deletes beta's cache.
           node - << 'NODE'
           const fs = require('fs');
+          const mainSwPath = '_site/sw.js';
+          if (!fs.existsSync(mainSwPath)) {
+            console.error('refusing to deploy without main sw.js');
+            process.exit(1);
+          }
+          let mainSw = fs.readFileSync(mainSwPath, 'utf8');
+          mainSw = mainSw.replace(
+            /keys\.filter\(\(k\)\s*=>\s*k\s*!==\s*CACHE_NAME\)/g,
+            "keys.filter((k) => k.startsWith('momma-voice-') && !k.endsWith('-beta') && k !== CACHE_NAME)"
+          );
+          const stillUnscoped = /keys\.filter\(\(k\)\s*=>\s*k\s*!==\s*CACHE_NAME\)/.test(mainSw);
+          const sparesBeta = /!k\.endsWith\('-beta'\)/.test(mainSw)
+            || /endsWith\('-beta'\) === CACHE_NAME\.endsWith\('-beta'\)/.test(mainSw);
+          if (stillUnscoped || !sparesBeta) {
+            console.error('refusing to deploy main sw.js that can delete beta caches');
+            process.exit(1);
+          }
+          fs.writeFileSync(mainSwPath, mainSw);
+
           const swPath = '_site/beta/sw.js';
           if (fs.existsSync(swPath)) {
             let sw = fs.readFileSync(swPath, 'utf8');
