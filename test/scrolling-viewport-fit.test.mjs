@@ -9,12 +9,15 @@ import {
   SCROLL_FIT_VIEWPORTS,
   SCROLL_FIT_MAX_BOTTOM_GAP_PX,
   SCROLL_FIT_MIN_ROW_HEIGHT_PX,
+  SAFE_AREA_VIEWPORTS,
   runScrollFitAudit,
+  runSafeAreaAudit,
 } from '../scripts/audit-chains.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
 
+const indexHtml = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
 const stylesCss = fs.readFileSync(path.join(rootDir, 'styles.css'), 'utf8');
 const appJs = fs.readFileSync(path.join(rootDir, 'app.js'), 'utf8');
 
@@ -80,6 +83,10 @@ function loadScrollingHarness({
   childCount = 24,
   gap,
   paddingTop = 0,
+  safeTop = 0,
+  safeBottom = 0,
+  safeTopMin = 10,
+  safeBottomMin = 12,
 } = {}) {
   const colsSrc = extractSection(
     appJs,
@@ -93,10 +100,24 @@ function loadScrollingHarness({
   );
 
   const grid = createFakeGrid({ clientHeight, childCount, gap, paddingTop });
+  const rootVars = {
+    '--safe-top': `${safeTop}px`,
+    '--safe-bottom': `${safeBottom}px`,
+    '--safe-top-min': `${safeTopMin}px`,
+    '--safe-bottom-min': `${safeBottomMin}px`,
+  };
+  const fakeDoc = { documentElement: {} };
   const win = {
     innerWidth: width,
     innerHeight: height,
     getComputedStyle(el) {
+      if (el === fakeDoc.documentElement) {
+        return {
+          getPropertyValue(name) {
+            return rootVars[name] ?? '';
+          },
+        };
+      }
       const activeGap = el._gap !== undefined ? el._gap : 12;
       return {
         rowGap: `${activeGap}px`,
@@ -108,6 +129,7 @@ function loadScrollingHarness({
 
   const sandbox = {
     window: win,
+    document: fakeDoc,
     elGrid: grid,
     prefs: { navigationMode, cols },
     activeTab,
@@ -125,6 +147,7 @@ function loadScrollingHarness({
   return {
     grid,
     sandbox,
+    rootVars,
     updateScrollingGridMetrics: (count) => sandbox.updateScrollingGridMetrics(count),
     setViewport(w, h, nextClientHeight) {
       win.innerWidth = w;
@@ -477,8 +500,8 @@ describe('updateScrollingGridMetrics behavioral matrix across viewports', () => 
     );
     assert.match(landscapeSection, /html:fullscreen \.app-shell,\s*html:-webkit-full-screen \.app-shell/);
 
-    // Compact top-bar and single-row nav-strip with inline quick-edit/back buttons even <= 720px
-    assert.match(landscapeSection, /\.top-bar[\s\S]*?min-height:\s*(?:3[89]|4[0-2])px;/);
+    // Compact top-bar (>= 44px tap targets) and single-row nav-strip with inline quick-edit/back buttons even <= 720px
+    assert.match(landscapeSection, /\.top-bar[\s\S]*?min-height:\s*44px;/);
     assert.match(landscapeSection, /\.mode-badge\s*\{\s*display:\s*none;\s*\}/);
     assert.match(landscapeSection, /\.nav-strip\s*\{[^}]*flex-wrap:\s*nowrap;[^}]*min-height:\s*(?:3[89]|40)px;/);
     assert.match(
@@ -521,9 +544,9 @@ describe('updateScrollingGridMetrics behavioral matrix across viewports', () => 
     const foldSection = extractSection(stylesCss, '@media (max-width: 860px) and (min-width: 601px)', '@media (max-width: 600px)');
     assert.match(foldSection, /\.top-bar #btn-fullscreen\s*\{[^}]*min-width:\s*44px;[^}]*min-height:\s*52px;/);
     const narrowPhone = extractSection(stylesCss, '@media (max-width: 440px)', '/* ── Ergonomic Non-Squish Overrides');
-    assert.match(narrowPhone, /\.top-bar #btn-fullscreen\s*\{[^}]*min-width:\s*34px;[^}]*min-height:\s*38px;/);
+    assert.match(narrowPhone, /\.top-bar #btn-fullscreen\s*\{[^}]*min-width:\s*44px;[^}]*min-height:\s*44px;/);
     const landscapeSection = extractSection(stylesCss, '@media (max-height: 520px) and (orientation: landscape)', null);
-    assert.match(landscapeSection, /\.top-bar \.icon-btn,\s*\.top-bar #btn-fullscreen,/);
+    assert.match(landscapeSection, /\.top-bar \.icon-btn,\s*\.top-bar #btn-fullscreen,[\s\S]*?min-height:\s*44px;[\s\S]*?min-width:\s*44px;/);
   });
 
   it('handles inline filter, Word Preview, and Standard vs Full scrolling interactions cleanly', () => {
@@ -648,5 +671,99 @@ describe('scripts/audit-chains.mjs scroll_fit viewport exports and thresholds', 
     assert.match(auditSrc, /getElementById\('inline-letter-input'\)/);
     assert.doesNotMatch(auditSrc, /getElementById\('search-input'\)/);
     assert.match(auditSrc, /#tile-grid \.word-tile:not\(\[data-role="urgent"\]\)/);
+  });
+});
+
+describe('bottom safe-area consolidation, zero-inset minimum, and viewport-fit accounting', () => {
+  it('preserves viewport-fit=cover in index.html', () => {
+    assert.match(indexHtml, /<meta\s+name="viewport"\s+content="[^"]*viewport-fit=cover[^"]*"\s*\/>/);
+  });
+
+  it('consolidates env(safe-area-inset-bottom) into :root custom properties without double-padding #tile-grid or .pagination-bar', () => {
+    const envBottomMatches = stylesCss.match(/env\(safe-area-inset-bottom/g) || [];
+    assert.equal(envBottomMatches.length, 1, 'Expected a single consolidated env(safe-area-inset-bottom, 0px) token in :root');
+
+    const rootBlock = extractSection(stylesCss, ':root {', '}');
+    assert.match(rootBlock, /--safe-bottom:\s*env\(safe-area-inset-bottom,\s*0px\);/);
+    assert.match(rootBlock, /--safe-bottom-min:\s*12px;/);
+
+    const shellBlock = extractSection(stylesCss, '.app-shell {', '}');
+    assert.match(shellBlock, /--app-pad-bottom:\s*max\(var\(--safe-bottom-min\),\s*var\(--safe-bottom\)\);/);
+    assert.match(shellBlock, /padding:\s*var\(--app-pad-top\)\s+var\(--app-pad-right\)\s+var\(--app-pad-bottom\)\s+var\(--app-pad-left\);/);
+
+    // Short phone & narrow phone keep >= 12px minimum; short landscape keeps >= 10px minimum and >= 44px page buttons
+    const shortPhone = extractSection(stylesCss, '@media (max-width: 720px) and (max-height: 740px)', '/* ── RTL Support');
+    assert.match(shortPhone, /--safe-bottom-min:\s*12px;/);
+    const narrowPhone = extractSection(stylesCss, '@media (max-width: 380px)', '/* ── Ergonomic Non-Squish Overrides');
+    assert.match(narrowPhone, /--safe-bottom-min:\s*12px;/);
+    const landscapeSection = extractSection(stylesCss, '@media (max-height: 520px) and (orientation: landscape)', null);
+    assert.match(landscapeSection, /--safe-bottom-min:\s*10px;/);
+    assert.match(landscapeSection, /\.page-btn,\s*\.page-indicator\s*\{[^}]*min-height:\s*44px;/);
+    assert.match(landscapeSection, /\.pagination-bar\s*\{[^}]*padding-top:\s*0;/);
+
+    // Fixed overlays outside .app-shell respect safe-area insets
+    const toastBlock = extractSection(stylesCss, '.toast {', '}');
+    assert.match(toastBlock, /bottom:\s*calc\(max\(var\(--safe-bottom-min\),\s*var\(--safe-bottom\)\)\s*\+/);
+    const modalBackdrop = extractSection(stylesCss, '.modal-backdrop {', '}');
+    assert.match(modalBackdrop, /var\(--safe-bottom\)/);
+    const modalCard = extractSection(stylesCss, '.modal-card {', '}');
+    assert.match(modalCard, /max-height:\s*calc\(100dvh\s*-\s*max\(14px,\s*var\(--safe-top\)\)\s*-\s*max\(14px,\s*max\(var\(--safe-bottom-min\),\s*var\(--safe-bottom\)\)\)\);/);
+
+    // Flex children inside .app-shell must not double-pad safe-area-inset-bottom
+    const paginationBlock = extractSection(stylesCss, '.pagination-bar {', '}');
+    assert.doesNotMatch(paginationBlock, /safe-bottom|safe-area-inset/);
+    const tileGridScrollBlock = extractSection(stylesCss, '.tile-grid.is-scrolling:not(.is-topics-hub) {', '}');
+    assert.doesNotMatch(tileGridScrollBlock, /safe-bottom|safe-area-inset/);
+  });
+
+  it('accounts for nonzero safe-area insets in fallback height without double-subtracting measured clientHeight', () => {
+    // Measured clientHeight > 0 already excludes .app-shell padding; safeAreaExtraPx must be 0
+    const measured = loadScrollingHarness({
+      width: 1366,
+      height: 768,
+      clientHeight: 524,
+      safeBottom: 34,
+      safeTop: 47,
+    });
+    const mRes = measured.updateScrollingGridMetrics(24);
+    assert.equal(mRes.availableHeight, 524);
+    assert.equal(mRes.safeAreaExtraPx, 0);
+
+    // Fallback (clientHeight = 0) subtracts only extra inset above baseline minimums (34-12 = 22, 47-10 = 37 => 59)
+    const fallbackZero = loadScrollingHarness({
+      width: 1366,
+      height: 768,
+      clientHeight: 0,
+      safeBottom: 0,
+      safeTop: 0,
+    });
+    const zRes = fallbackZero.updateScrollingGridMetrics(24);
+    assert.equal(zRes.safeAreaExtraPx, 0);
+    assert.equal(zRes.availableHeight, 524);
+
+    const fallbackNonzero = loadScrollingHarness({
+      width: 1366,
+      height: 768,
+      clientHeight: 0,
+      safeBottom: 34,
+      safeTop: 47,
+    });
+    const nzRes = fallbackNonzero.updateScrollingGridMetrics(24);
+    assert.equal(nzRes.safeAreaExtraPx, 59);
+    assert.equal(nzRes.availableHeight, 524 - 59);
+
+    // visualViewport resize listener wired for mobile browser chrome changes
+    assert.match(appJs, /window\.visualViewport\.addEventListener\('resize',\s*onVisualViewportResize\)/);
+  });
+
+  it('exports SAFE_AREA_VIEWPORTS (390x690 & 690x390) and wires runSafeAreaAudit into runV12FeatureAudit', () => {
+    assert.deepEqual(
+      SAFE_AREA_VIEWPORTS.map((v) => [v.width, v.height]),
+      [[390, 690], [690, 390]]
+    );
+    assert.equal(typeof runSafeAreaAudit, 'function');
+    const auditSrc = fs.readFileSync(path.join(rootDir, 'scripts', 'audit-chains.mjs'), 'utf8');
+    assert.match(auditSrc, /runSafeAreaAudit\(\{\s*cdp\s*\}\)/);
+    assert.match(auditSrc, /--safe-area-only/);
   });
 });

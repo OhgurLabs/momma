@@ -53,9 +53,10 @@ export const LANGUAGE_PACKS = {
       unpinFromTabbar: 'Quitar de la barra',
       pinnedToTabbar: 'Fijado',
       pinnedCount: '{count} fijados',
-      fullscreenEnter: 'Pantalla completa',
+      fullscreenEnter: 'Entrar en pantalla completa',
       fullscreenExit: 'Salir de pantalla completa',
-      fullscreenIosFallback: 'La pantalla completa no está disponible en este navegador. En el iPhone, añádela a la pantalla de inicio.',
+      fullscreenIosFallback: 'Toca Compartir → Añadir a pantalla de inicio',
+      fullscreenAndroidFallback: 'Abre el menú del navegador → Añadir a pantalla de inicio',
     },
     starters: [
       // Page 1 (12 tiles)
@@ -385,9 +386,10 @@ export const LANGUAGE_PACKS = {
       unpinFromTabbar: '取消固定',
       pinnedToTabbar: '已固定',
       pinnedCount: '已固定 {count} 个',
-      fullscreenEnter: '全屏',
+      fullscreenEnter: '进入全屏',
       fullscreenExit: '退出全屏',
-      fullscreenIosFallback: '此浏览器无法全屏。请在手机上添加到主屏幕。',
+      fullscreenIosFallback: '点击分享 → 添加到主屏幕',
+      fullscreenAndroidFallback: '打开浏览器菜单 → 添加到主屏幕',
     },
     starters: [
       // Page 1 (12 tiles)
@@ -700,9 +702,10 @@ export const LANGUAGE_PACKS = {
       unpinFromTabbar: 'पट्टी से हटाएँ',
       pinnedToTabbar: 'लगा हुआ',
       pinnedCount: '{count} लगे हुए',
-      fullscreenEnter: 'पूर्ण स्क्रीन',
+      fullscreenEnter: 'पूर्ण स्क्रीन चालू करें',
       fullscreenExit: 'पूर्ण स्क्रीन बंद करें',
-      fullscreenIosFallback: 'इस ब्राउज़र में पूर्ण स्क्रीन उपलब्ध नहीं है। फ़ोन की मुख्य स्क्रीन पर जोड़ें।',
+      fullscreenIosFallback: 'शेयर → होम स्क्रीन पर जोड़ें टैप करें',
+      fullscreenAndroidFallback: 'ब्राउज़र मेनू → होम स्क्रीन पर जोड़ें टैप करें',
     },
     starters: [
       // Page 1 (12 tiles)
@@ -1009,9 +1012,10 @@ export const LANGUAGE_PACKS = {
       unpinFromTabbar: 'إزالة من الشريط',
       pinnedToTabbar: 'مثبّت',
       pinnedCount: '{count} مثبّت',
-      fullscreenEnter: 'ملء الشاشة',
+      fullscreenEnter: 'دخول ملء الشاشة',
       fullscreenExit: 'إنهاء ملء الشاشة',
-      fullscreenIosFallback: 'ملء الشاشة غير متاح في هذا المتصفح. على الهاتف، أضفه إلى الشاشة الرئيسية.',
+      fullscreenIosFallback: 'اضغط على مشاركة ← إضافة إلى الشاشة الرئيسية',
+      fullscreenAndroidFallback: 'افتح قائمة المتصفح ← إضافة إلى الشاشة الرئيسية',
     },
     starters: [
       // Page 1 (12 tiles)
@@ -1320,9 +1324,10 @@ export const LANGUAGE_PACKS = {
       unpinFromTabbar: 'Retirer de la barre',
       pinnedToTabbar: 'Épinglé',
       pinnedCount: '{count} épinglés',
-      fullscreenEnter: 'Plein écran',
+      fullscreenEnter: 'Passer en plein écran',
       fullscreenExit: 'Quitter le plein écran',
-      fullscreenIosFallback: 'Le plein écran n\'est pas disponible dans ce navigateur. Sur iPhone, ajoutez-le à l\'écran d\'accueil.',
+      fullscreenIosFallback: 'Touchez Partager → Sur l\'écran d\'accueil',
+      fullscreenAndroidFallback: 'Menu du navigateur → Ajouter à l\'écran d\'accueil',
     },
     starters: [
       // Page 1 (12 tiles)
@@ -1629,9 +1634,10 @@ export const LANGUAGE_PACKS = {
       unpinFromTabbar: 'Tirar da barra',
       pinnedToTabbar: 'Fixado',
       pinnedCount: '{count} fixados',
-      fullscreenEnter: 'Tela cheia',
+      fullscreenEnter: 'Entrar em tela cheia',
       fullscreenExit: 'Sair da tela cheia',
-      fullscreenIosFallback: 'A tela cheia não está disponível neste navegador. No iPhone, adicione à tela inicial.',
+      fullscreenIosFallback: 'Toque em Compartilhar → Adicionar à Tela de Início',
+      fullscreenAndroidFallback: 'Abra o menu do navegador → Adicionar à tela inicial',
     },
     starters: [
       // Page 1 (12 tiles)
@@ -1961,9 +1967,10 @@ export const LANGUAGE_PACKS = {
       unpinFromTabbar: 'Von Leiste lösen',
       pinnedToTabbar: 'Angeheftet',
       pinnedCount: '{count} angeheftet',
-      fullscreenEnter: 'Vollbild',
+      fullscreenEnter: 'Vollbild aktivieren',
       fullscreenExit: 'Vollbild beenden',
-      fullscreenIosFallback: 'Vollbild ist in diesem Browser nicht verfügbar. Auf dem iPhone zum Startbildschirm hinzufügen.',
+      fullscreenIosFallback: 'Teilen → Zum Startbildschirm hinzufügen',
+      fullscreenAndroidFallback: 'Browsermenü → Zum Startbildschirm hinzufügen',
     },
     starters: [
       // Page 1 (12 tiles)
@@ -2274,9 +2281,10 @@ export const LANGUAGE_PACKS = {
       unpinFromTabbar: '固定を外す',
       pinnedToTabbar: '固定済み',
       pinnedCount: '{count}件固定',
-      fullscreenEnter: '全画面',
+      fullscreenEnter: '全画面にする',
       fullscreenExit: '全画面を終了',
-      fullscreenIosFallback: 'このブラウザでは全画面にできません。ホーム画面に追加してください。',
+      fullscreenIosFallback: '共有 → ホーム画面に追加をタップ',
+      fullscreenAndroidFallback: 'ブラウザのメニュー → ホーム画面に追加をタップ',
     },
     starters: [
       // Page 1 (12 tiles)
@@ -2582,9 +2590,10 @@ export const LANGUAGE_PACKS = {
       unpinFromTabbar: '고정 해제',
       pinnedToTabbar: '고정됨',
       pinnedCount: '{count}개 고정',
-      fullscreenEnter: '전체 화면',
+      fullscreenEnter: '전체 화면 시작',
       fullscreenExit: '전체 화면 종료',
-      fullscreenIosFallback: '이 브라우저에서는 전체 화면을 쓸 수 없습니다. 홈 화면에 추가하세요.',
+      fullscreenIosFallback: '공유 → 홈 화면에 추가를 누르세요',
+      fullscreenAndroidFallback: '브라우저 메뉴 → 홈 화면에 추가를 누르세요',
     },
     starters: [
       // Page 1 (12 tiles)
@@ -2891,9 +2900,10 @@ export const LANGUAGE_PACKS = {
       unpinFromTabbar: 'Rho tawm ntawm kab',
       pinnedToTabbar: 'Khawm lawm',
       pinnedCount: 'Khawm {count}',
-      fullscreenEnter: 'Puv qhov saib',
+      fullscreenEnter: 'Nkag puv qhov saib',
       fullscreenExit: 'Tawm puv qhov saib',
-      fullscreenIosFallback: 'Puv qhov saib tsis siv tau ntawm no. Ntawm lub xov tooj, ntxiv rau daim nplooj pib.',
+      fullscreenIosFallback: 'Nias Qhia → Ntxiv rau nplooj pib',
+      fullscreenAndroidFallback: 'Nias ntawv qhia → Ntxiv rau nplooj pib',
     },
     starters: [
       // Page 1 (12 tiles)
@@ -3271,9 +3281,10 @@ export const LANGUAGE_PACKS = {
       unpinFromTabbar: 'Հանել շարքից',
       pinnedToTabbar: 'Ամրացված է',
       pinnedCount: '{count} ամրացված',
-      fullscreenEnter: 'Լիաէկրան',
+      fullscreenEnter: 'Մտնել լիաէկրան',
       fullscreenExit: 'Դուրս գալ լիաէկրանից',
-      fullscreenIosFallback: 'Լիաէկրանը հասանելի չէ այս դիտարկիչում։ Հեռախոսում ավելացրեք հիմնական էկրանին։',
+      fullscreenIosFallback: 'Սեղմեք Կիսվել → Ավելացնել հիմնական էկրանին',
+      fullscreenAndroidFallback: 'Բացեք դիտարկիչի ընտրացանկը → Ավելացնել հիմնական էկրանին',
     },
     starters: [
       // Page 1 (12 tiles)

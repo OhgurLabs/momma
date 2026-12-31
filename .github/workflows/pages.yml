@@ -46,7 +46,7 @@ jobs:
           copy_app() {
             local src="$1"
             local dst="$2"
-            for f in index.html styles.css langs.js matrix.js predictions.js search-vocab.js app.js tts-neural.js manifest.webmanifest icon.svg sw.js; do
+            for f in index.html styles.css langs.js matrix.js predictions.js search-vocab.js app.js tts-neural.js manifest.webmanifest icon.svg sw.js LICENSE ADDITIONAL-PERMISSIONS.md NOTICE; do
               if [ -f "$src/$f" ]; then
                 cp "$src/$f" "$dst/$f"
               fi

@@ -6267,9 +6267,10 @@ export const EN_UI = {
   unpinFromTabbar: 'Unpin from tab bar',
   pinnedToTabbar: 'Pinned',
   pinnedCount: '{count} pinned',
-  fullscreenEnter: 'Fullscreen',
-  fullscreenExit: 'Exit fullscreen',
-  fullscreenIosFallback: 'For Fullscreen on iPhone: tap Share → Add to Home Screen',
+  fullscreenEnter: 'Enter full screen',
+  fullscreenExit: 'Exit full screen',
+  fullscreenIosFallback: 'Tap Share → Add to Home Screen',
+  fullscreenAndroidFallback: 'Open browser menu → Add to Home screen',
 };
 
 export function getUiStrings(langCode = 'en') {

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'momma-voice-v30';
+const CACHE_NAME = 'momma-voice-v33';
 const ASSETS = [
   './',
   './index.html',
@@ -19,10 +19,15 @@ self.addEventListener('install', (event) => {
   );
 });
 
+// Main (/) and beta (/beta/) share one origin, so each channel may only evict its
+// own older app-shell caches. Pages assembly suffixes beta's CACHE_NAME with -beta.
+const isStaleCache = (k) =>
+  k !== CACHE_NAME && k.startsWith('momma-voice-') && k.endsWith('-beta') === CACHE_NAME.endsWith('-beta');
+
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+      Promise.all(keys.filter(isStaleCache).map((k) => caches.delete(k)))
     ).then(() => self.clients.claim())
   );
 });

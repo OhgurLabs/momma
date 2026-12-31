@@ -52,4 +52,7 @@ const bundled = html
 
 fs.mkdirSync(path.join(root, 'dist'), { recursive: true });
 fs.writeFileSync(path.join(root, 'dist', 'momma-voice-offline.html'), bundled, 'utf8');
+for (const name of ['LICENSE', 'ADDITIONAL-PERMISSIONS.md', 'NOTICE']) {
+  fs.copyFileSync(path.join(root, name), path.join(root, 'dist', name));
+}
 console.log('Built dist/momma-voice-offline.html', bundled.length, 'bytes');

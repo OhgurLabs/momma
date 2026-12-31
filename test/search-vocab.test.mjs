@@ -138,7 +138,7 @@ describe('IRIS Brand Metadata, Iris Icon, Large Letter Scroller & Word Preview W
     const settingsModal = html.slice(html.indexOf('id="modal-settings"'), html.indexOf('id="modal-quick-people"'));
     assert.match(
       settingsModal,
-      /class="settings-about"[^>]*>IRIS — Intuitive Recovery Interface for Speech\. Built in the Neuro ICU for Iris \(originally Momma’s Voice\)\. Free (?:&amp;|&) open source\./
+      /class="settings-about"[^>]*>IRIS — Intuitive Recovery Interface for Speech\. Built in the Neuro ICU for Iris \(originally Momma’s Voice\)\. Free (?:&amp;|&) source-available\./
     );
 
     assert.ok(app.includes("const STORAGE_KEY = 'momma-voice-state-v2';"));
