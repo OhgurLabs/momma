@@ -672,7 +672,7 @@ describe('Progressive disclosure DOM visibility, tabs & column clamping', () => 
       standalonePwa.els.get('btn-fullscreen').hidden = false;
       standalonePwa.sandbox.prefs.supportLevel = level;
       standalonePwa.sandbox.applySupportLevel();
-      assert.equal(standalonePwa.els.get('btn-fullscreen').hidden, true, `${level}: hidden in standalone mode`);
+      assert.equal(standalonePwa.els.get('btn-fullscreen').hidden, false, `${level}: visible in the installed Android app`);
     }
   });
 });

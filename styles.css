@@ -317,19 +317,6 @@ html, body {
   min-height: 52px;
 }
 
-.icon-btn.is-tip,
-#btn-fullscreen[data-mode="tip"] {
-  border-style: dashed;
-  border-color: var(--focus);
-  background: var(--surface-2);
-  color: var(--text);
-}
-
-.icon-btn.is-tip:active,
-#btn-fullscreen[data-mode="tip"]:active {
-  background: var(--surface);
-}
-
 .icon-btn.is-tip .btn-label,
 #btn-fullscreen[data-mode="tip"] .btn-label {
   max-width: 240px;
