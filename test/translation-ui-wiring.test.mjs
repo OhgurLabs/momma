@@ -704,6 +704,8 @@ describe('v1.2 topic hub, pin labels, and fullscreen chrome', () => {
     assert.doesNotMatch(appJs, /['"]Pin Favorite Topics to Tab Bar/);
     assert.doesNotMatch(appJs, /['"]Exit fullscreen['"]/);
     assert.doesNotMatch(appJs, /['"]Enter fullscreen['"]/);
+    assert.doesNotMatch(appJs, /['"]Exit full screen['"]/);
+    assert.doesNotMatch(appJs, /['"]Enter full screen['"]/);
     assert.doesNotMatch(appJs, /For Fullscreen on iPhone/);
     assert.doesNotMatch(appJs, /ui\.fullscreenEnter\s*\|\|/);
     assert.doesNotMatch(appJs, /ui\.pinToTabbar\s*\|\|/);
@@ -1032,13 +1034,15 @@ describe('v1.2 topic hub, pin labels, and fullscreen chrome', () => {
       addEventListener() {},
     };
 
+    const requestArgs = [];
     const doc = {
       fullscreenEnabled: true,
       webkitFullscreenEnabled: false,
       fullscreenElement: null,
       webkitFullscreenElement: null,
       documentElement: {
-        async requestFullscreen() {
+        async requestFullscreen(opts) {
+          requestArgs.push(opts);
           if (reqBehavior === 'reject') throw new Error('Fullscreen blocked');
           doc.fullscreenElement = doc.documentElement;
         },
@@ -1060,8 +1064,8 @@ describe('v1.2 topic hub, pin labels, and fullscreen chrome', () => {
         list.push(fn);
         docListeners.set(type, list);
       },
-      emit(type) {
-        for (const fn of (docListeners.get(type) || [])) fn();
+      emit(type, eventObj = {}) {
+        for (const fn of (docListeners.get(type) || [])) fn(eventObj);
       },
     };
 
@@ -1105,47 +1109,106 @@ describe('v1.2 topic hub, pin labels, and fullscreen chrome', () => {
     vm.createContext(sandbox);
     vm.runInContext(`${fsSrc}\n${fsWireSrc}\nupdateFullscreenUI();`, sandbox);
 
-    // Confirm both fullscreenchange and webkitfullscreenchange listeners were wired
+    // Confirm fullscreenchange, webkitfullscreenchange, fullscreenerror, and webkitfullscreenerror listeners were wired
     assert.ok(docListeners.has('fullscreenchange'), 'Must listen for fullscreenchange');
     assert.ok(docListeners.has('webkitfullscreenchange'), 'Must listen for webkitfullscreenchange');
+    assert.ok(docListeners.has('fullscreenerror'), 'Must listen for fullscreenerror');
+    assert.ok(docListeners.has('webkitfullscreenerror'), 'Must listen for webkitfullscreenerror');
     assert.equal(mqListeners.length, 1, 'Must listen for standalone display-mode changes');
 
     // Initial state
     assert.equal(btnEl.hidden, false);
     assert.equal(btnEl.getAttribute('aria-pressed'), 'false');
     assert.equal(btnEl.getAttribute('aria-label'), getUiStrings('en').fullscreenEnter);
+    assert.equal(btnEl.title, getUiStrings('en').fullscreenEnter);
     assert.equal(labelEl.textContent, getUiStrings('en').fullscreenEnter);
 
-    // Enter fullscreen and fire fullscreenchange -> UI syncs to exit state
+    // Enter fullscreen on Android passes navigationUI: 'hide' and syncs UI to exit state
     await btnEl.click();
+    assert.deepEqual(requestArgs.map(o => (o === undefined ? undefined : { ...o })), [{ navigationUI: 'hide' }]);
     assert.equal(doc.fullscreenElement, doc.documentElement);
-    doc.emit('fullscreenchange');
+    doc.emit('fullscreenchange', { type: 'fullscreenchange' });
     assert.equal(btnEl.getAttribute('aria-pressed'), 'true');
     assert.equal(btnEl.getAttribute('aria-label'), getUiStrings('en').fullscreenExit);
+    assert.equal(btnEl.title, getUiStrings('en').fullscreenExit);
     assert.equal(btnEl.classList.contains('is-active'), true);
+    assert.equal(labelEl.textContent, getUiStrings('en').fullscreenExit);
+
+    // Language change while active in fullscreen updates accessible label, title, and label without losing pressed state
+    sandbox.prefs.lang = 'es';
+    sandbox.updateFullscreenUI();
+    assert.equal(btnEl.getAttribute('aria-pressed'), 'true');
+    assert.equal(btnEl.getAttribute('aria-label'), getUiStrings('es').fullscreenExit);
+    assert.equal(btnEl.title, getUiStrings('es').fullscreenExit);
+    assert.equal(labelEl.textContent, getUiStrings('es').fullscreenExit);
+
+    // External dismissal (OS back / Escape / swipe) clears fullscreenElement and syncs localized enter state
+    doc.fullscreenElement = null;
+    doc.emit('fullscreenchange', { type: 'fullscreenchange' });
+    assert.equal(btnEl.getAttribute('aria-pressed'), 'false');
+    assert.equal(btnEl.classList.contains('is-active'), false);
+    assert.equal(btnEl.getAttribute('aria-label'), getUiStrings('es').fullscreenEnter);
+    assert.equal(btnEl.title, getUiStrings('es').fullscreenEnter);
+    assert.equal(labelEl.textContent, getUiStrings('es').fullscreenEnter);
+
+    // Switch back to English and verify enter/exit cycle
+    sandbox.prefs.lang = 'en';
+    sandbox.updateFullscreenUI();
+    await btnEl.click();
+    assert.equal(doc.fullscreenElement, doc.documentElement);
+    doc.emit('fullscreenchange', { type: 'fullscreenchange' });
+    assert.equal(btnEl.getAttribute('aria-pressed'), 'true');
+    assert.equal(labelEl.textContent, getUiStrings('en').fullscreenExit);
+
+    // fullscreenerror event keeps UI synced to actual fullscreenElement (still active)
+    doc.emit('fullscreenerror', { type: 'fullscreenerror' });
+    assert.equal(btnEl.getAttribute('aria-pressed'), 'true');
     assert.equal(labelEl.textContent, getUiStrings('en').fullscreenExit);
 
     // Exit fullscreen and fire fullscreenchange -> UI syncs back to enter state
     await btnEl.click();
     assert.equal(exitCount, 1);
     assert.equal(doc.fullscreenElement, null);
-    doc.emit('fullscreenchange');
+    doc.emit('fullscreenchange', { type: 'fullscreenchange' });
     assert.equal(btnEl.getAttribute('aria-pressed'), 'false');
     assert.equal(btnEl.classList.contains('is-active'), false);
     assert.equal(labelEl.textContent, getUiStrings('en').fullscreenEnter);
 
-    // Webkit fullscreenchange syncing
+    // Webkit fullscreenchange syncing and external exit + webkitfullscreenerror
     useWebkit = true;
     doc.fullscreenEnabled = false;
     doc.webkitFullscreenEnabled = true;
     await btnEl.click();
     assert.equal(useWebkit && Boolean(doc.webkitFullscreenElement), true);
-    doc.emit('webkitfullscreenchange');
+    doc.emit('webkitfullscreenchange', { type: 'webkitfullscreenchange' });
     assert.equal(btnEl.getAttribute('aria-pressed'), 'true');
     assert.equal(labelEl.textContent, getUiStrings('en').fullscreenExit);
-    await btnEl.click();
-    doc.emit('webkitfullscreenchange');
+    doc.webkitFullscreenElement = null;
+    doc.emit('webkitfullscreenerror', { type: 'webkitfullscreenerror' });
     assert.equal(btnEl.getAttribute('aria-pressed'), 'false');
+    assert.equal(labelEl.textContent, getUiStrings('en').fullscreenEnter);
+
+    // Mixed API availability (request only, missing matching exit) hides button on non-iPhone
+    doc.fullscreenEnabled = true;
+    doc.webkitFullscreenEnabled = false;
+    doc.documentElement = { async requestFullscreen() {} };
+    const savedExit = doc.exitFullscreen;
+    delete doc.exitFullscreen;
+    sandbox.updateFullscreenUI();
+    assert.equal(btnEl.hidden, true);
+    doc.exitFullscreen = savedExit;
+
+    // Denied standard request on non-iPhone returns error and keeps UI synchronized
+    reqBehavior = 'reject';
+    doc.documentElement = {
+      async requestFullscreen() { throw new Error('Denied by browser'); },
+    };
+    sandbox.updateFullscreenUI();
+    assert.equal(btnEl.hidden, false);
+    const nonIphoneReject = await sandbox.toggleFullscreen({ doc, win, nav });
+    assert.equal(nonIphoneReject, 'error');
+    assert.equal(btnEl.getAttribute('aria-pressed'), 'false');
+    assert.equal(labelEl.textContent, getUiStrings('en').fullscreenEnter);
 
     // iOS Safari missing requestFullscreen -> shows localized fallback tip toast
     sandbox.prefs.lang = 'fr';
@@ -1156,10 +1219,18 @@ describe('v1.2 topic hub, pin labels, and fullscreen chrome', () => {
     sandbox.updateFullscreenUI();
     assert.equal(btnEl.hidden, false);
     assert.equal(btnEl.title, getUiStrings('fr').fullscreenIosFallback);
+    assert.equal(btnEl.getAttribute('aria-label'), getUiStrings('fr').fullscreenEnter);
     await btnEl.click();
     assert.equal(toasts.at(-1).msg, getUiStrings('fr').fullscreenIosFallback);
 
-    // iOS Safari where requestFullscreen exists but rejects -> gracefully shows tip toast
+    // Switching language updates the iPhone fallback title and toast copy
+    sandbox.prefs.lang = 'ar';
+    sandbox.updateFullscreenUI();
+    assert.equal(btnEl.title, getUiStrings('ar').fullscreenIosFallback);
+    await btnEl.click();
+    assert.equal(toasts.at(-1).msg, getUiStrings('ar').fullscreenIosFallback);
+
+    // iOS Safari where requestFullscreen exists but rejects -> gracefully shows localized tip toast
     doc.fullscreenEnabled = true;
     reqBehavior = 'reject';
     doc.documentElement = {
@@ -1167,7 +1238,7 @@ describe('v1.2 topic hub, pin labels, and fullscreen chrome', () => {
     };
     const rejectResult = await sandbox.toggleFullscreen({ doc, win, nav });
     assert.equal(rejectResult, 'tip');
-    assert.equal(toasts.at(-1).msg, getUiStrings('fr').fullscreenIosFallback);
+    assert.equal(toasts.at(-1).msg, getUiStrings('ar').fullscreenIosFallback);
 
     // Unsupported non-iPhone browser hides the button
     doc.fullscreenEnabled = false;

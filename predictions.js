@@ -6267,8 +6267,8 @@ export const EN_UI = {
   unpinFromTabbar: 'Unpin from tab bar',
   pinnedToTabbar: 'Pinned',
   pinnedCount: '{count} pinned',
-  fullscreenEnter: 'Fullscreen',
-  fullscreenExit: 'Exit fullscreen',
+  fullscreenEnter: 'Enter full screen',
+  fullscreenExit: 'Exit full screen',
   fullscreenIosFallback: 'For Fullscreen on iPhone: tap Share → Add to Home Screen',
 };
 
