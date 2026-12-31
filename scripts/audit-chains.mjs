@@ -64,7 +64,6 @@ export const INLINE_FILTER_VIEWPORTS = [
 // Phone filter rows are minmax(58px) with a 54px tile floor. Wider screens keep the large scroll rows.
 export const INLINE_FILTER_MIN_TILE_PX = 54;
 export const INLINE_FILTER_MIN_WIDE_TILE_PX = 100;
-export const INLINE_FILTER_CHROME_MAX_WIDTH = 820;
 
 export const FULLSCREEN_AUDIT_VIEWPORTS = [
   { name: 'phone-390', label: 'Phone (390×690)', width: 390, height: 690, deviceScaleFactor: 2, mobile: true },
@@ -2493,10 +2492,9 @@ async function inspectScrollFitMetrics(cdp) {
 
 async function setSearchQueryViaUi(cdp, query) {
   await evalJson(cdp, `(() => {
-    const btn = document.getElementById('btn-search');
     const bar = document.getElementById('search-bar');
-    if (btn && (!bar || bar.hidden)) btn.click();
-    const input = document.getElementById('word-search-input');
+    const input = document.getElementById('inline-letter-input');
+    if (input && (!bar || bar.hidden)) input.click();
     if (input) {
       input.value = ${JSON.stringify(query)};
       input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -2508,16 +2506,8 @@ async function setSearchQueryViaUi(cdp, query) {
 
 async function closeSearchViaUi(cdp) {
   await evalJson(cdp, `(() => {
-    const btn = document.getElementById('btn-search');
     const bar = document.getElementById('search-bar');
-    if (btn && bar && !bar.hidden) btn.click();
-    const input = document.getElementById('word-search-input');
-    if (input && input.value) {
-      input.value = '';
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-    }
-    const inlineClear = document.getElementById('btn-inline-filter-clear');
-    if (inlineClear && !inlineClear.hidden) inlineClear.click();
+    if (bar && !bar.hidden) document.getElementById('btn-search-close')?.click();
     return true;
   })()`);
   await settleLayout(cdp);
@@ -2814,6 +2804,8 @@ export async function runScrollFitAudit({ cdp, viewports = SCROLL_FIT_VIEWPORTS,
   await evalJson(cdp, `(() => {
     const clr = document.getElementById('btn-inline-filter-clear');
     if (clr && !clr.hidden) clr.click();
+    // ✕ empties the letters; ✕ Done closes the A–Z picker.
+    document.getElementById('btn-search-close')?.click();
     return true;
   })()`);
   await settleLayout(cdp);
@@ -3424,8 +3416,7 @@ async function inspectInlineFilterDom(cdp) {
     const preview = document.getElementById('word-preview-bar');
     const searchBar = document.getElementById('search-bar');
     const groups = document.getElementById('search-letter-groups');
-    const findRow = document.querySelector('#search-bar .search-input-row');
-    const findInput = document.getElementById('word-search-input');
+    const letterInputs = [...document.querySelectorAll('.app-shell input')].filter(shown);
     const sentenceBtn = document.getElementById('sentence-display');
     const sentence = (document.getElementById('sentence-content')?.textContent || '').trim();
     const sentenceContent = document.getElementById('sentence-content');
@@ -3440,7 +3431,6 @@ async function inspectInlineFilterDom(cdp) {
       inlineHeight: inlineRect ? Number(inlineRect.height.toFixed(2)) : 0,
       inlineWidth: inlineRect ? Number(inlineRect.width.toFixed(2)) : 0,
       inlineWrapWidth: inlineWrapRect ? Number(inlineWrapRect.width.toFixed(2)) : 0,
-      wordSearchValue: findInput ? findInput.value : null,
       filtering: document.body.classList.contains('is-filtering'),
       searching: document.body.classList.contains('is-searching'),
       badge: (document.getElementById('mode-badge')?.textContent || '').trim(),
@@ -3467,8 +3457,7 @@ async function inspectInlineFilterDom(cdp) {
       searchBarVisible: shown(searchBar),
       searchBarHidden: Boolean(!searchBar || searchBar.hidden),
       groupsVisible: shown(groups),
-      findRowVisible: shown(findRow),
-      findInputVisible: shown(findInput),
+      letterInputCount: letterInputs.length,
       clearVisible: shown(clearBtn),
       clearHidden: Boolean(!clearBtn || clearBtn.hidden),
       innerWidth: window.innerWidth,
@@ -3545,18 +3534,14 @@ export async function runInlineLetterFilterAudit({
       errors.push(`e tiles are not large: minHeight=${filtered?.minTileHeight}px (need >= ${minTilePx}), minWidth=${filtered?.minTileWidth}px`);
     }
     if (filtered?.previewVisible) errors.push('#word-preview-bar opened while typing the inline filter');
-    if (filtered?.searchBarVisible) errors.push('#search-bar opened while typing the inline filter');
+    if (!filtered?.searchBarVisible) errors.push('A–Z picker (#search-bar) did not open from #inline-letter-input');
     if (filtered?.badge !== 'Find: "e"') {
       errors.push(`Expected Find badge, got ${JSON.stringify(filtered?.badge)}`);
     }
     if (!filtered?.clearVisible) errors.push('#btn-inline-filter-clear stayed hidden after typing e');
-    if (vp.width <= INLINE_FILTER_CHROME_MAX_WIDTH) {
-      if (filtered?.groupsVisible) {
-        errors.push(`A–I/J–R/S–Z strip (#search-letter-groups) visible at ${vp.width}px (≤${INLINE_FILTER_CHROME_MAX_WIDTH})`);
-      }
-      if (filtered?.findRowVisible || filtered?.findInputVisible) {
-        errors.push(`Duplicate Find input visible at ${vp.width}px (≤${INLINE_FILTER_CHROME_MAX_WIDTH})`);
-      }
+    if (!filtered?.groupsVisible) errors.push(`A–I/J–R/S–Z group jumps not visible while typing at ${vp.width}px`);
+    if (filtered?.letterInputCount !== 1) {
+      errors.push(`Expected exactly 1 letter box while typing, got ${filtered?.letterInputCount}`);
     }
     if (filtered && filtered.docScrollWidth > filtered.innerWidth + 1) {
       errors.push(`Horizontal overflow while filtering: scrollWidth=${filtered.docScrollWidth} > innerWidth=${filtered.innerWidth}`);
@@ -3585,9 +3570,6 @@ export async function runInlineLetterFilterAudit({
     }
     if (after?.sentenceIsButton !== true) errors.push('#sentence-display is no longer a button');
     if (after?.inlineValue) errors.push(`Inline filter not cleared after tap: ${JSON.stringify(after.inlineValue)}`);
-    if (after?.wordSearchValue) {
-      errors.push(`searchQuery not cleared after tap (#word-search-input=${JSON.stringify(after.wordSearchValue)})`);
-    }
     if (after?.filtering) errors.push('body.is-filtering stayed on after the 1-tap add');
     if (after?.clearVisible) errors.push('#btn-inline-filter-clear stayed visible after the filter cleared');
     if (after?.searchBarVisible || after?.searchBarHidden === false) {
@@ -3667,8 +3649,8 @@ export async function runInlineLetterFilterAudit({
     // 🔍 A–Z chooser leg: the big letter buttons share the inline filter state and add in 1 tap.
     const azErrors = [];
     await evalJson(cdp, `(() => {
-      const btn = document.getElementById('btn-search');
-      if (btn) btn.click();
+      const inp = document.getElementById('inline-letter-input');
+      if (inp) inp.click();
       return true;
     })()`);
     await settleLayout(cdp);
@@ -3689,9 +3671,6 @@ export async function runInlineLetterFilterAudit({
     if (azDom?.inlineValue !== 'e') {
       azErrors.push(`#inline-letter-input expected e after tapping the big E button, got ${JSON.stringify(azDom?.inlineValue)}`);
     }
-    if (String(azDom?.inlineValue || '') !== String(azDom?.wordSearchValue || '')) {
-      azErrors.push(`#inline-letter-input and #word-search-input diverged after tapping E (${JSON.stringify(azDom?.inlineValue)} vs ${JSON.stringify(azDom?.wordSearchValue)})`);
-    }
     if (!azDom?.searchBarVisible || !azDom?.searching) {
       azErrors.push(`#search-bar did not stay open after tapping E (visible=${azDom?.searchBarVisible}, searching=${azDom?.searching})`);
     }
@@ -3702,13 +3681,9 @@ export async function runInlineLetterFilterAudit({
         `A–Z chooser tiles do not match inline-typed e results (chooser=${JSON.stringify(azNormalized.slice(0, 8))}, inline=${JSON.stringify(inlineNormalized.slice(0, 8))})`
       );
     }
-    if (vp.width <= INLINE_FILTER_CHROME_MAX_WIDTH) {
-      if (azDom?.groupsVisible) {
-        azErrors.push(`A–I/J–R/S–Z strip visible in the A–Z chooser at ${vp.width}px (≤${INLINE_FILTER_CHROME_MAX_WIDTH})`);
-      }
-      if (azDom?.findRowVisible || azDom?.findInputVisible) {
-        azErrors.push(`Duplicate Find input visible in the A–Z chooser at ${vp.width}px (≤${INLINE_FILTER_CHROME_MAX_WIDTH})`);
-      }
+    if (!azDom?.groupsVisible) azErrors.push(`A–I/J–R/S–Z group jumps not visible in the A–Z picker at ${vp.width}px`);
+    if (azDom?.letterInputCount !== 1) {
+      azErrors.push(`Expected exactly 1 letter box in the A–Z picker, got ${azDom?.letterInputCount}`);
     }
     if (azDom?.previewVisible) azErrors.push('#word-preview-bar opened while choosing a letter with Preview off');
     if (azDom && azDom.docScrollWidth > azDom.innerWidth + 1) {
@@ -3738,7 +3713,6 @@ export async function runInlineLetterFilterAudit({
       azErrors.push(`#search-bar did not close after the 1-tap A–Z add (searching=${afterAz?.searching}, visible=${afterAz?.searchBarVisible})`);
     }
     if (afterAz?.inlineValue) azErrors.push(`Inline filter not cleared after the A–Z 1-tap add: ${JSON.stringify(afterAz.inlineValue)}`);
-    if (afterAz?.wordSearchValue) azErrors.push(`#word-search-input not cleared after the A–Z 1-tap add: ${JSON.stringify(afterAz.wordSearchValue)}`);
     if (afterAz?.filtering) azErrors.push('body.is-filtering stayed on after the A–Z 1-tap add');
     if (afterAz?.clearVisible) azErrors.push('#btn-inline-filter-clear stayed visible after the A–Z 1-tap add');
     if (afterAz?.previewVisible) azErrors.push('#word-preview-bar opened on the A–Z 1-tap add (Preview is off)');
@@ -3819,7 +3793,6 @@ export async function runInlineLetterFilterAudit({
     }
     if (afterPreviewAdd?.previewVisible) previewErrors.push('#word-preview-bar stayed open after ✓ Add');
     if (afterPreviewAdd?.inlineValue) previewErrors.push(`Inline filter not cleared after ✓ Add: ${JSON.stringify(afterPreviewAdd.inlineValue)}`);
-    if (afterPreviewAdd?.wordSearchValue) previewErrors.push(`#word-search-input not cleared after ✓ Add: ${JSON.stringify(afterPreviewAdd.wordSearchValue)}`);
     if (afterPreviewAdd?.filtering) previewErrors.push('body.is-filtering stayed on after ✓ Add');
     if (afterPreviewAdd?.view !== 'next' || afterPreviewAdd?.activeTab !== 'next') {
       previewErrors.push(`#tile-grid did not return to next-word predictions after ✓ Add (view=${JSON.stringify(afterPreviewAdd?.view)}, tab=${JSON.stringify(afterPreviewAdd?.activeTab)})`);
@@ -3845,14 +3818,12 @@ export async function runInlineLetterFilterAudit({
           previewVisible: filtered.previewVisible,
           searchBarVisible: filtered.searchBarVisible,
           groupsVisible: filtered.groupsVisible,
-          findRowVisible: filtered.findRowVisible,
-          findInputVisible: filtered.findInputVisible,
+          letterInputCount: filtered.letterInputCount,
           inlineHeight: filtered.inlineHeight,
         } : null,
         after: after ? {
           sentence: after.sentence,
           inlineValue: after.inlineValue,
-          wordSearchValue: after.wordSearchValue,
           badge: after.badge,
           view: after.view,
           activeTab: after.activeTab,
@@ -3882,12 +3853,10 @@ export async function runInlineLetterFilterAudit({
         } : null,
         azChooser: azDom ? {
           inlineValue: azDom.inlineValue,
-          wordSearchValue: azDom.wordSearchValue,
           searching: azDom.searching,
           searchBarVisible: azDom.searchBarVisible,
           groupsVisible: azDom.groupsVisible,
-          findRowVisible: azDom.findRowVisible,
-          findInputVisible: azDom.findInputVisible,
+          letterInputCount: azDom.letterInputCount,
           tileCount: azDom.tileCount,
           sample: azLabels.slice(0, 8),
           previewVisible: azDom.previewVisible,
@@ -3895,7 +3864,6 @@ export async function runInlineLetterFilterAudit({
         afterAz: afterAz ? {
           sentence: afterAz.sentence,
           inlineValue: afterAz.inlineValue,
-          wordSearchValue: afterAz.wordSearchValue,
           badge: afterAz.badge,
           view: afterAz.view,
           activeTab: afterAz.activeTab,
@@ -3913,7 +3881,6 @@ export async function runInlineLetterFilterAudit({
         afterPreviewAdd: afterPreviewAdd ? {
           sentence: afterPreviewAdd.sentence,
           inlineValue: afterPreviewAdd.inlineValue,
-          wordSearchValue: afterPreviewAdd.wordSearchValue,
           view: afterPreviewAdd.view,
           activeTab: afterPreviewAdd.activeTab,
           previewVisible: afterPreviewAdd.previewVisible,

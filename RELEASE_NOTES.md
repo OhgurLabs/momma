@@ -1,8 +1,11 @@
-# Release Notes — Momma’s Voice
+# Release Notes — IRIS (originally Momma’s Voice)
 
-## v1.2.0 (2026-12-30)
+## v1.2.0-beta (2026-12-31) — “Momma Voice”
 
 ### What’s New
+- **Three Interface Levels:** In Settings, choose **Essential** (simplest: urgent needs, Yes/No, and People), **Standard** (the guided default), or **Full** (every board and option).
+- **Letter Filter in the Sentence Bar:** In Standard and Full, tap **Type letter…** beside the sentence to open big A–Z buttons, tap (or type) a letter such as **e** to see large matching word buttons, then tap once to add. On phones the small **⌨** button switches to the phone’s own keyboard.
+- **Better Fit on Every Screen:** Big buttons fill the screen height on laptops, and phones held sideways get a compact layout that scrolls when you swipe on the word buttons.
 - **IRIS:** The app is now **IRIS — Intuitive Recovery Interface for Speech** (originally Momma’s Voice), with the enlarged Iris flower emblem on the home bar, watermark, and app icon.
 - **Semantic-Grammar Matrix:** Next-word suggestions follow grammar and topic, not only memorized phrases. A brand-new custom word tagged as a sport or a food continues naturally four or five words deep — no hand-written rule for that exact word. Exact phrases still win when they exist, and private on-device learning still boosts words this device has already used. Everything stays offline.
 - **Conversational Answer Starters & Replies Board:** A **Replies** tab for quick answers and openers that keep going: **Not → right → now**, **Maybe → later**, **That sounds → good / nice**, **What → are → our → options?**, **Which → one?**, and **Which → game → should → we → play**. Whole answers such as **Yes, please**, **No, thank you**, and **Not right now** still speak in one tap.

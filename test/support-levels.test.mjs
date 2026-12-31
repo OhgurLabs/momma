@@ -141,7 +141,6 @@ function loadSupportLevelHarness({
   const elBtnBackTopics = register('btn-back-topics');
   const elBtnSearch = register('btn-search');
   const elSearchBar = register('search-bar', 'section');
-  const elSearchInput = register('word-search-input', 'input');
   const elInlineLetterInput = register('inline-letter-input', 'input');
   const elBtnInlineFilterClear = register('btn-inline-filter-clear', 'button');
   elBtnInlineFilterClear.hidden = true;
@@ -295,7 +294,8 @@ function loadSupportLevelHarness({
     elBtnBackTopics,
     elBtnSearch,
     elSearchBar,
-    elSearchInput,
+    elBtnNativeKeyboard: null,
+    usesOnScreenKeyboard: () => false,
     elBtnPreviewMode,
     elWordPreviewBar,
     elBtnFullscreen,
@@ -458,7 +458,6 @@ describe('index.html & styles.css progressive disclosure contracts', () => {
       'body[data-support-level="essential"] .inline-filter-row',
       'body[data-support-level="essential"] #sentence-filter-input',
       'body[data-support-level="standard"] #btn-search',
-      'body[data-support-level="standard"] #search-bar',
       'body[data-support-level="standard"] #btn-history',
       'body[data-support-level="standard"] #btn-keyboard',
       'body[data-support-level="standard"] #btn-preview-mode',
@@ -864,7 +863,6 @@ describe('Downgrade active state cleanup', () => {
     h.sandbox.searchQuery = 'wa';
     h.body.classList.add('is-searching');
     h.els.get('search-bar').hidden = false;
-    h.els.get('word-search-input').value = 'wa';
     h.els.get('btn-search').setAttribute('aria-expanded', 'true');
 
     h.sandbox.previewMode = true;
@@ -881,7 +879,6 @@ describe('Downgrade active state cleanup', () => {
     assert.equal(h.sandbox.searchQuery, '');
     assert.equal(h.body.classList.contains('is-searching'), false);
     assert.equal(h.els.get('search-bar').hidden, true);
-    assert.equal(h.els.get('word-search-input').value, '');
     assert.equal(h.els.get('btn-search').getAttribute('aria-expanded'), 'false');
 
     assert.equal(h.sandbox.previewMode, false);
@@ -922,7 +919,6 @@ describe('Downgrade active state cleanup', () => {
     h.body.classList.add('is-searching');
     h.body.classList.add('is-filtering');
     h.els.get('search-bar').hidden = false;
-    h.els.get('word-search-input').value = 'ma';
     h.els.get('inline-letter-input').value = 'ma';
     h.els.get('btn-inline-filter-clear').hidden = false;
     h.els.get('btn-search').setAttribute('aria-expanded', 'true');
@@ -934,7 +930,6 @@ describe('Downgrade active state cleanup', () => {
     assert.equal(h.body.classList.contains('is-searching'), false);
     assert.equal(h.body.classList.contains('is-filtering'), false);
     assert.equal(h.els.get('search-bar').hidden, true);
-    assert.equal(h.els.get('word-search-input').value, '');
     assert.equal(h.els.get('inline-letter-input').value, '');
     assert.equal(h.els.get('btn-inline-filter-clear').hidden, true);
     assert.equal(h.els.get('btn-search').getAttribute('aria-expanded'), 'false');
@@ -1245,7 +1240,6 @@ describe('Progressive-disclosure translation & inline-filter state transitions',
     const elBtnBackTopics = register('btn-back-topics', 'button');
     const elBtnSearch = register('btn-search', 'button');
     const elSearchBar = register('search-bar', 'section');
-    const elSearchInput = register('word-search-input', 'input');
     const elInlineLetterInput = register('inline-letter-input', 'input');
     const elBtnInlineFilterClear = register('btn-inline-filter-clear', 'button');
     const elInlineFilterWrap = createFakeElement('div');
@@ -1369,7 +1363,8 @@ describe('Progressive-disclosure translation & inline-filter state transitions',
       elPageIndicator,
       elBtnSearch,
       elSearchBar,
-      elSearchInput,
+      elBtnNativeKeyboard: null,
+      usesOnScreenKeyboard: () => false,
       elInlineLetterInput,
       elBtnInlineFilterClear,
       elBtnPreviewMode,
@@ -1601,7 +1596,6 @@ describe('Progressive-disclosure translation & inline-filter state transitions',
     h.body.classList.add('is-searching');
     h.sandbox.onSearchQueryInput('e');
     assert.equal(h.sandbox.searchQuery, 'e');
-    assert.equal(h.sandbox.elSearchInput.value, 'e');
     assert.equal(h.elInlineLetterInput.value, 'e');
     assert.equal(h.elBtnInlineFilterClear.hidden, false);
     assert.equal(h.body.classList.contains('is-filtering'), true);
@@ -1612,7 +1606,6 @@ describe('Progressive-disclosure translation & inline-filter state transitions',
     assert.equal(h.sandbox.prefs.supportLevel, 'standard');
     assert.equal(h.sandbox.searchOpen, false);
     assert.equal(h.sandbox.searchQuery, '');
-    assert.equal(h.sandbox.elSearchInput.value, '');
     assert.equal(h.elInlineLetterInput.value, '');
     assert.equal(h.elBtnInlineFilterClear.hidden, true);
     assert.equal(h.body.classList.contains('is-filtering'), false);

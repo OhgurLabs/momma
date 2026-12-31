@@ -375,9 +375,9 @@ const elLblNextPage = document.getElementById('lbl-next-page');
 const elPageIndicator = document.getElementById('page-indicator');
 const elBtnSearch = document.getElementById('btn-search');
 const elSearchBar = document.getElementById('search-bar');
-const elSearchInput = document.getElementById('word-search-input');
 const elInlineLetterInput = document.getElementById('inline-letter-input');
 const elBtnInlineFilterClear = document.getElementById('btn-inline-filter-clear');
+const elBtnNativeKeyboard = document.getElementById('btn-native-keyboard');
 const elBtnSearchBack = document.getElementById('btn-search-back');
 const elBtnSearchClose = document.getElementById('btn-search-close');
 const elSearchLetters = document.getElementById('search-letters');
@@ -403,6 +403,16 @@ const phoneMediaQuery = typeof window.matchMedia === 'function'
 
 function isPhoneViewport() {
   return phoneMediaQuery ? phoneMediaQuery.matches : window.innerWidth <= 720;
+}
+
+const coarsePointerQuery = typeof window.matchMedia === 'function'
+  ? window.matchMedia('(pointer: coarse)')
+  : null;
+
+// Phones in either orientation, unfolded phones, and tablets: an on-screen
+// keyboard would cover the big A–Z buttons and the word tiles.
+function usesOnScreenKeyboard() {
+  return isPhoneViewport() || Boolean(coarsePointerQuery?.matches);
 }
 
 function normalizeColsPref(value) {
@@ -1218,6 +1228,7 @@ function applySupportLevel() {
   const hasDoc = typeof document !== 'undefined';
   const getEl = (id) => (hasDoc && typeof document.getElementById === 'function' ? document.getElementById(id) : null);
 
+  const previousLevel = (hasDoc && document.body?.dataset?.supportLevel) || '';
   if (hasDoc && document.body?.dataset) {
     document.body.dataset.supportLevel = level;
   }
@@ -1230,9 +1241,12 @@ function applySupportLevel() {
   const fullscreenAllowed = isSupportFeatureEnabled('fullscreen', level);
   const translationAllowed = isSupportFeatureEnabled('translation', level);
 
-  if (!searchAllowed && typeof searchOpen !== 'undefined' && searchOpen) {
+  // The A–Z picker belongs to "Type letter…" (Standard + Full), not only to the Full 🔍 button.
+  const letterPickerAllowed = searchAllowed || inlineFilterAllowed;
+  const levelChanged = Boolean(previousLevel) && previousLevel !== level;
+  if ((!letterPickerAllowed || levelChanged) && typeof searchOpen !== 'undefined' && searchOpen) {
     searchOpen = false;
-    // Full → Standard closes the A–Z chooser. clearSearchQueryAndInputs() also
+    // Changing level closes the A–Z picker. clearSearchQueryAndInputs() also
     // wipes #inline-letter-input, the ✕ button, and body.is-filtering. Harnesses
     // that extract applySupportLevel() alone do not have that helper.
     if (typeof clearSearchQueryAndInputs === 'function') {
@@ -1240,8 +1254,6 @@ function applySupportLevel() {
     } else {
       if (typeof searchQuery !== 'undefined') searchQuery = '';
       if (hasDoc && document.body?.classList) document.body.classList.remove('is-filtering');
-      const searchInputEl = typeof elSearchInput !== 'undefined' ? elSearchInput : getEl('word-search-input');
-      if (searchInputEl) searchInputEl.value = '';
       const inlineInputEl = typeof elInlineLetterInput !== 'undefined' ? elInlineLetterInput : getEl('inline-letter-input');
       if (inlineInputEl) inlineInputEl.value = '';
       const inlineClearEl = typeof elBtnInlineFilterClear !== 'undefined' ? elBtnInlineFilterClear : getEl('btn-inline-filter-clear');
@@ -1288,8 +1300,9 @@ function applySupportLevel() {
     btnSearchEl.hidden = !searchAllowed;
     if (!searchAllowed) btnSearchEl.setAttribute?.('aria-expanded', 'false');
   }
-  if (searchBarEl && !searchAllowed) {
+  if (searchBarEl && (!letterPickerAllowed || typeof searchOpen === 'undefined' || !searchOpen)) {
     searchBarEl.hidden = true;
+    if (btnSearchEl) btnSearchEl.setAttribute?.('aria-expanded', 'false');
   }
   if (btnHistoryEl) {
     btnHistoryEl.hidden = !historyAllowed;
@@ -1670,7 +1683,6 @@ function renderTabs() {
         }
         if (typeof elSearchBar !== 'undefined' && elSearchBar) elSearchBar.hidden = true;
         if (typeof elBtnSearch !== 'undefined' && elBtnSearch) elBtnSearch.setAttribute('aria-expanded', 'false');
-        if (typeof elSearchInput !== 'undefined' && elSearchInput) elSearchInput.value = '';
         if (typeof elInlineLetterInput !== 'undefined' && elInlineLetterInput) elInlineLetterInput.value = '';
         if (typeof elBtnInlineFilterClear !== 'undefined' && elBtnInlineFilterClear) elBtnInlineFilterClear.hidden = true;
       }
@@ -1904,9 +1916,6 @@ function renderAll() {
 // Shared letter-filter state for the inline sentence-bar input and the A–Z chooser.
 function syncSearchInputs() {
   const value = typeof searchQuery === 'string' ? searchQuery : '';
-  if (typeof elSearchInput !== 'undefined' && elSearchInput && elSearchInput.value !== value) {
-    elSearchInput.value = value;
-  }
   if (typeof elInlineLetterInput !== 'undefined' && elInlineLetterInput && elInlineLetterInput.value !== value) {
     elInlineLetterInput.value = value;
   }
@@ -1931,6 +1940,7 @@ function closeSearchDrawerAndClearFilter() {
     }
     if (typeof elSearchBar !== 'undefined' && elSearchBar) elSearchBar.hidden = true;
     if (typeof elBtnSearch !== 'undefined' && elBtnSearch) elBtnSearch.setAttribute('aria-expanded', 'false');
+    if (typeof releaseInlineKeyboard === 'function') releaseInlineKeyboard();
   }
   clearSearchQueryAndInputs();
 }
@@ -1959,7 +1969,6 @@ function handleTileTap(item, opts = {}) {
       }
       if (typeof elSearchBar !== 'undefined' && elSearchBar) elSearchBar.hidden = true;
       if (typeof elBtnSearch !== 'undefined' && elBtnSearch) elBtnSearch.setAttribute('aria-expanded', 'false');
-      if (typeof elSearchInput !== 'undefined' && elSearchInput) elSearchInput.value = '';
     }
   }
 
@@ -2744,6 +2753,9 @@ if (typeof ResizeObserver === 'function' && elGrid) {
   });
   gridResizeObserver.observe(elGrid);
 }
+for (const query of [phoneMediaQuery, coarsePointerQuery]) {
+  query?.addEventListener?.('change', () => syncInlineInputMode());
+}
 if (phoneMediaQuery) {
   if (typeof phoneMediaQuery.addEventListener === 'function') {
     phoneMediaQuery.addEventListener('change', onViewportChange);
@@ -2813,9 +2825,40 @@ function isFilterActive() {
     ? isSupportFeatureEnabled('inlineFilter', level)
     : true;
   return Boolean(
-    (searchAllowed && typeof searchOpen !== 'undefined' && searchOpen)
-    || ((searchAllowed || inlineAllowed) && typeof searchQuery !== 'undefined' && String(searchQuery).trim().length > 0)
+    (searchAllowed || inlineAllowed)
+    && ((typeof searchOpen !== 'undefined' && searchOpen)
+      || (typeof searchQuery !== 'undefined' && String(searchQuery).trim().length > 0))
   );
+}
+
+// ── "Type letter…" keyboard handling ───────────────────
+// On touch devices the box keeps the soft keyboard down (inputmode="none") so the
+// big A–Z buttons stay visible; ⌨ opts in to the native keyboard until the picker
+// closes. Physical keyboards type into the box either way.
+let nativeKeyboardOn = false;
+
+function syncInlineInputMode() {
+  const soft = usesOnScreenKeyboard();
+  if (elInlineLetterInput) {
+    elInlineLetterInput.setAttribute('inputmode', soft && !nativeKeyboardOn ? 'none' : 'search');
+  }
+  if (elBtnNativeKeyboard) {
+    elBtnNativeKeyboard.hidden = !soft;
+    elBtnNativeKeyboard.setAttribute('aria-pressed', String(soft && nativeKeyboardOn));
+  }
+}
+
+function releaseInlineKeyboard() {
+  nativeKeyboardOn = false;
+  syncInlineInputMode();
+  if (usesOnScreenKeyboard()) {
+    try { elInlineLetterInput?.blur(); } catch {}
+  }
+}
+
+function openLetterPicker() {
+  if (searchOpen || !isSupportFeatureEnabled('inlineFilter')) return;
+  setSearchOpen(true, false);
 }
 
 function syncInlineFilterUI() {
@@ -2835,7 +2878,6 @@ function syncInlineFilterUI() {
 function clearInlineFilter() {
   searchQuery = '';
   if (typeof selectedPreviewItem !== 'undefined') selectedPreviewItem = null;
-  if (typeof elSearchInput !== 'undefined' && elSearchInput) elSearchInput.value = '';
   if (typeof elInlineLetterInput !== 'undefined' && elInlineLetterInput) elInlineLetterInput.value = '';
   if (typeof elBtnInlineFilterClear !== 'undefined' && elBtnInlineFilterClear) elBtnInlineFilterClear.hidden = true;
   if (typeof document !== 'undefined' && document.body?.classList) {
@@ -2976,11 +3018,12 @@ function scrollLetterStripTo(letter) {
 }
 
 function setSearchOpen(open, focusInput = true) {
-  if (open && !isSupportFeatureEnabled('search')) return;
+  if (open && !isSupportFeatureEnabled('search') && !isSupportFeatureEnabled('inlineFilter')) return;
   searchOpen = Boolean(open);
   selectedPreviewItem = null;
   if (!searchOpen) {
     clearSearchQueryAndInputs();
+    releaseInlineKeyboard();
   } else {
     syncSearchInputs();
   }
@@ -2995,8 +3038,8 @@ function setSearchOpen(open, focusInput = true) {
   if (searchOpen && elBtnBackTopics) elBtnBackTopics.hidden = true;
   resetToFirstPage();
   renderAll();
-  if (searchOpen && focusInput && elSearchInput && !isPhoneViewport()) {
-    setTimeout(() => { try { elSearchInput.focus(); } catch {} }, 40);
+  if (searchOpen && focusInput && elInlineLetterInput && !usesOnScreenKeyboard()) {
+    setTimeout(() => { try { elInlineLetterInput.focus(); } catch {} }, 40);
   }
 }
 
@@ -3089,14 +3132,30 @@ elBtnSearch?.addEventListener('click', () => {
   setSearchOpen(!searchOpen, true);
 });
 
-elSearchInput?.addEventListener('input', () => {
-  onSearchQueryInput(elSearchInput.value || '');
-});
-
 elInlineLetterInput?.addEventListener('input', () => {
   if (typeof isSupportFeatureEnabled === 'function' && !isSupportFeatureEnabled('inlineFilter')) return;
   onSearchQueryInput(elInlineLetterInput.value || '');
+  // Typing again after a word was added (box still focused) brings the picker back.
+  if (searchQuery.trim()) openLetterPicker();
 });
+
+// pointerdown runs before focus, so inputmode is right before a keyboard could appear.
+elInlineLetterInput?.addEventListener('pointerdown', syncInlineInputMode);
+elInlineLetterInput?.addEventListener('focus', openLetterPicker);
+// A tap on an already-focused box fires no focus event.
+elInlineLetterInput?.addEventListener('click', openLetterPicker);
+
+elBtnNativeKeyboard?.addEventListener('click', () => {
+  nativeKeyboardOn = !nativeKeyboardOn;
+  syncInlineInputMode();
+  // Mobile browsers only re-read inputmode on a fresh focus, inside the tap itself.
+  try {
+    elInlineLetterInput?.blur();
+    elInlineLetterInput?.focus();
+  } catch {}
+});
+
+syncInlineInputMode();
 
 elInlineLetterInput?.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
@@ -3124,15 +3183,6 @@ elBtnInlineFilterClear?.addEventListener('click', () => {
   resetToFirstPage();
   renderAll();
   try { elInlineLetterInput?.focus(); } catch {}
-});
-
-elSearchInput?.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') {
-    setSearchOpen(false, false);
-  } else if (e.key === 'Enter') {
-    e.preventDefault();
-    handleFilterEnter();
-  }
 });
 
 elBtnSearchBack?.addEventListener('click', () => {

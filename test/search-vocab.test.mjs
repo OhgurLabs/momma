@@ -278,7 +278,6 @@ describe('1-tap instant add and streamlined phone A–Z chooser', () => {
       searchQuery: '',
       searchOpen: false,
       previewMode: false,
-      elSearchInput: { value: '' },
       elInlineLetterInput: { value: '' },
       elBtnInlineFilterClear: { hidden: true },
       document: {
@@ -311,19 +310,16 @@ describe('1-tap instant add and streamlined phone A–Z chooser', () => {
     assert.equal(sandbox.shouldHighlightBeforeAdd(null), false);
   });
 
-  it('keeps #inline-letter-input and #word-search-input on the same searchQuery', () => {
+  it('keeps #inline-letter-input and the big letter buttons on the same searchQuery', () => {
     assert.match(app, /function syncSearchInputs\(\)/);
     assert.match(app, /getElementById\('inline-letter-input'\)/);
     assert.match(app, /getElementById\('btn-inline-filter-clear'\)/);
     assert.match(app, /elInlineLetterInput\.value = value/);
-    assert.match(app, /elSearchInput && elSearchInput\.value !== value/);
 
     const letterTap = extractSection(app, "b.addEventListener('click', () => {", 'elSearchLetters.appendChild(b);');
     assert.match(letterTap, /onSearchQueryInput\(searchQuery \+ nextChar\)/);
     const backTap = extractSection(app, "elBtnSearchBack?.addEventListener('click'", "elBtnSearchClose?.addEventListener");
     assert.match(backTap, /onSearchQueryInput\(searchQuery\.slice\(0, -1\)\)/);
-    const searchInput = extractSection(app, "elSearchInput?.addEventListener('input'", "elInlineLetterInput?.addEventListener('input'");
-    assert.match(searchInput, /onSearchQueryInput\(elSearchInput\.value \|\| ''\)/);
     const inlineInput = extractSection(app, "elInlineLetterInput?.addEventListener('input'", "elBtnInlineFilterClear?.addEventListener");
     assert.match(inlineInput, /onSearchQueryInput\(elInlineLetterInput\.value \|\| ''\)/);
     const closeTap = extractSection(app, "elBtnSearchClose?.addEventListener('click'", "document.getElementById('btn-keyboard')");
@@ -339,24 +335,20 @@ describe('1-tap instant add and streamlined phone A–Z chooser', () => {
     sandbox.searchQuery = 'e';
     sandbox.elInlineLetterInput.value = 'stale';
     sandbox.syncSearchInputs();
-    assert.equal(sandbox.elSearchInput.value, 'e');
     assert.equal(sandbox.elInlineLetterInput.value, 'e');
     assert.equal(sandbox.elBtnInlineFilterClear.hidden, false);
 
     sandbox.searchQuery = 'ma';
-    sandbox.elSearchInput.value = 'typed-in-drawer';
     sandbox.syncSearchInputs();
-    assert.equal(sandbox.elSearchInput.value, 'ma');
     assert.equal(sandbox.elInlineLetterInput.value, 'ma');
 
     sandbox.elInlineLetterInput.value = 're';
     sandbox.searchQuery = 're';
     sandbox.syncSearchInputs();
-    assert.equal(sandbox.elSearchInput.value, 're');
     assert.equal(sandbox.elInlineLetterInput.value, 're');
   });
 
-  it('clears both letter inputs when a previewed word is confirmed', () => {
+  it('clears the letter input when a previewed word is confirmed', () => {
     const addHandler = extractSection(app, "elBtnPreviewAdd?.addEventListener('click'", "elBtnPreviewHone?.addEventListener");
     assert.match(addHandler, /clearSearchQueryAndInputs\(\)/);
     assert.match(app, /function clearSearchQueryAndInputs\(\)/);
@@ -365,22 +357,16 @@ describe('1-tap instant add and streamlined phone A–Z chooser', () => {
     const { sandbox, removed } = loadFilterHarness();
     sandbox.searchQuery = 'eat';
     sandbox.searchOpen = true;
-    sandbox.elSearchInput.value = 'eat';
     sandbox.elInlineLetterInput.value = 'eat';
     sandbox.elBtnInlineFilterClear.hidden = false;
     sandbox.clearSearchQueryAndInputs();
     assert.equal(sandbox.searchQuery, '');
-    assert.equal(sandbox.elSearchInput.value, '');
     assert.equal(sandbox.elInlineLetterInput.value, '');
     assert.equal(sandbox.elBtnInlineFilterClear.hidden, true);
     assert.ok(removed.includes('is-filtering'));
   });
 
-  it('collapses stacked phone finder chrome and keeps nav-strip unless the A–Z drawer is open', () => {
-    assert.match(
-      css,
-      /@media \(max-width: 720px\) \{\s*#search-bar \.search-input-row,\s*#search-bar \.search-letter-groups \{\s*display: none;/
-    );
+  it('keeps nav-strip unless the A–Z drawer is open', () => {
     assert.match(css, /body\.is-filtering:not\(\.is-searching\) \.nav-strip \{\s*display: flex;/);
     assert.match(css, /body\.is-searching \.nav-strip \{\s*display: none !important;/);
     assert.doesNotMatch(css, /@media \(max-height: 820px\)[\s\S]*body\.is-searching \.nav-strip/);
@@ -394,7 +380,7 @@ describe('1-tap instant add and streamlined phone A–Z chooser', () => {
     assert.match(html, /id="btn-letters-prev"/);
     assert.match(html, /id="btn-letters-next"/);
 
-    const scroller = html.slice(html.indexOf('class="search-letter-scroller"'), html.indexOf('id="word-preview-bar"'));
+    const scroller = html.slice(html.indexOf('id="search-bar"'), html.indexOf('id="nav-strip"'));
     assert.match(scroller, /id="btn-search-back"/);
     assert.match(scroller, /id="btn-search-close"/);
     assert.match(scroller, /id="search-letters"/);
