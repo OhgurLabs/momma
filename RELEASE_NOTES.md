@@ -3,6 +3,7 @@
 ## v1.2.0-beta (2026-12-31) — “Momma Voice”
 
 ### What’s New
+- **iPhone/iPad voice:** Automatic English now speaks **Samantha** (premium or enhanced if installed, otherwise compact) instead of the first novelty voice such as Albert. Android is unchanged. A voice chosen in Settings still wins.
 - **Simpler Top Bar:** **Preview** now sits in the top bar (Full level). The separate **Find** button is gone because **Type letter…** opens the same A–Z word finder.
 - **Three Interface Levels:** In Settings, choose **Essential** (simplest: urgent needs, Yes/No, and People), **Standard** (the guided default), or **Full** (every board and option). **Button columns** (1–10) can be set in Standard and Full; Essential stays at 1–2 large columns.
 - **Letter Filter in the Sentence Bar:** In Standard and Full, tap **Type letter…** beside the sentence to open big A–Z buttons, tap (or type) a letter such as **e** to see large matching word buttons, then tap once to add. On phones the small **⌨** button switches to the phone’s own keyboard.

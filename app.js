@@ -1019,21 +1019,84 @@ function getVoicesForCurrentLang(langCode = getEffectiveSpeakLang()) {
   return matched.length > 0 ? sortVoicesForLocale(matched, meta) : allVoices;
 }
 
+// iOS lists novelty voices (Albert, Zarvox, Fred, …) as local en-US voices.
+// sortVoicesForLocale then picks Albert, the first name. Samantha is the
+// normal English voice on iPhone/iPad. Android is not gated through this.
+const IOS_NOVELTY_VOICE_NAMES = [
+  'albert', 'bad news', 'bahh', 'bells', 'boing', 'bubbles', 'cellos',
+  'deranged', 'fred', 'good news', 'hysterical', 'jester', 'organ',
+  'superstar', 'trinoids', 'whisper', 'wobble', 'zarvox',
+];
+
+function isAppleTouchVoiceDevice(nav = (typeof navigator !== 'undefined' ? navigator : null)) {
+  if (!nav) return false;
+  const ua = String(nav.userAgent || '');
+  if (/iPhone|iPad|iPod/i.test(ua)) return true;
+  // iPadOS 13+ desktop mode, same signal as isIPadDevice.
+  return /Macintosh/i.test(ua) && Number(nav.maxTouchPoints) > 1;
+}
+
+function iosVoiceIdentity(v) {
+  return `${v?.name || ''} ${v?.voiceURI || ''}`.toLowerCase();
+}
+
+function isIosNoveltyVoice(v) {
+  const name = String(v?.name || '').trim().toLowerCase();
+  const uri = String(v?.voiceURI || '').toLowerCase();
+  return IOS_NOVELTY_VOICE_NAMES.some((n) => {
+    const compact = n.replace(/ /g, '');
+    return name === n || name.startsWith(`${n} `) || name.startsWith(`${n}(`) || uri.includes(compact);
+  });
+}
+
+function isSamanthaVoice(v) {
+  if (/\bsamantha\b/i.test(String(v?.name || ''))) return true;
+  return /samantha/i.test(String(v?.voiceURI || ''));
+}
+
+function samanthaQualityRank(v) {
+  const id = iosVoiceIdentity(v);
+  // Web Speech does not drive Siri neural voices; they come out robotic.
+  if (id.includes('siri')) return 9;
+  if (id.includes('premium')) return 0;
+  if (id.includes('enhanced')) return 1;
+  return 2;
+}
+
+function pickIosSamantha(voices) {
+  const found = voices.filter(isSamanthaVoice);
+  found.sort((a, b) => samanthaQualityRank(a) - samanthaQualityRank(b)
+    || String(a?.name || '').localeCompare(String(b?.name || '')));
+  return found[0] || null;
+}
+
+function pickAutomaticLocalVoice(langCode = getEffectiveSpeakLang()) {
+  const meta = getLanguageMeta(langCode);
+  const matched = getMatchingOSVoices(langCode);
+  if (matched.length === 0) return null;
+  const localMatched = matched.filter(v => v.localService);
+  const pool = localMatched.length > 0 ? localMatched : matched;
+  if (normalizeBcp47(meta.code) === 'en' && isAppleTouchVoiceDevice()) {
+    const samantha = pickIosSamantha(matched);
+    if (samantha) return samantha;
+    const natural = pool.filter(v => !isIosNoveltyVoice(v));
+    if (natural.length) return sortVoicesForLocale(natural, meta)[0];
+  }
+  return sortVoicesForLocale(pool, meta)[0] || null;
+}
+
 function pickBestLocalVoice(langCode = getEffectiveSpeakLang()) {
   if (!allVoices.length && 'speechSynthesis' in window) {
     const list = window.speechSynthesis.getVoices() || [];
     if (list.length > 0) allVoices = list;
   }
-  const meta = getLanguageMeta(langCode);
   const matched = getMatchingOSVoices(langCode);
   if (matched.length === 0) return null;
   if (prefs.voiceName) {
     const exact = matched.find(v => v.name === prefs.voiceName);
     if (exact) return exact;
   }
-  const localMatched = matched.filter(v => v.localService);
-  const pool = localMatched.length > 0 ? localMatched : matched;
-  return sortVoicesForLocale(pool, meta)[0] || null;
+  return pickAutomaticLocalVoice(langCode);
 }
 
 function speakWithOS(text, { lang = getEffectiveSpeakLang(), rate = prefs.rate, volume = prefs.volume, isFullSentence = false } = {}) {
@@ -2147,9 +2210,13 @@ function renderVoiceSelect() {
   const speakLang = getEffectiveSpeakLang();
   const meta = getLanguageMeta(speakLang);
   const matched = getMatchingOSVoices(speakLang);
-  sel.innerHTML = `<option value="">${matched.length === 0 && allVoices.length > 0
+  const autoVoice = pickAutomaticLocalVoice(speakLang);
+  const autoLabel = matched.length === 0 && allVoices.length > 0
     ? `Automatic (No built-in ${meta.name} voice found)`
-    : `Automatic (${meta.name} On-Device Voice)`}</option>`;
+    : (isAppleTouchVoiceDevice() && autoVoice?.name
+      ? `Automatic (${autoVoice.name})`
+      : `Automatic (${meta.name} On-Device Voice)`);
+  sel.innerHTML = `<option value="">${autoLabel}</option>`;
   for (const v of getVoicesForCurrentLang(speakLang)) {
     const opt = document.createElement('option');
     opt.value = v.name;
