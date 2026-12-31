@@ -373,7 +373,6 @@ const elBtnNextPage = document.getElementById('btn-next-page');
 const elLblPrevPage = document.getElementById('lbl-prev-page');
 const elLblNextPage = document.getElementById('lbl-next-page');
 const elPageIndicator = document.getElementById('page-indicator');
-const elBtnSearch = document.getElementById('btn-search');
 const elSearchBar = document.getElementById('search-bar');
 const elInlineLetterInput = document.getElementById('inline-letter-input');
 const elBtnInlineFilterClear = document.getElementById('btn-inline-filter-clear');
@@ -1237,7 +1236,7 @@ function applySupportLevel() {
   const fullscreenAllowed = isSupportFeatureEnabled('fullscreen', level);
   const translationAllowed = isSupportFeatureEnabled('translation', level);
 
-  // The A–Z picker belongs to "Type letter…" (Standard + Full), not only to the Full 🔍 button.
+  // The A–Z picker belongs to "Type letter…" (Standard + Full), not only to Full.
   const letterPickerAllowed = searchAllowed || inlineFilterAllowed;
   const levelChanged = Boolean(previousLevel) && previousLevel !== level;
   if ((!letterPickerAllowed || levelChanged) && typeof searchOpen !== 'undefined' && searchOpen) {
@@ -1283,7 +1282,6 @@ function applySupportLevel() {
     if (hasDoc && document.body?.classList) document.body.classList.remove('has-word-preview');
   }
 
-  const btnSearchEl = typeof elBtnSearch !== 'undefined' ? elBtnSearch : getEl('btn-search');
   const searchBarEl = typeof elSearchBar !== 'undefined' ? elSearchBar : getEl('search-bar');
   const btnHistoryEl = getEl('btn-history');
   const btnKeyboardEl = getEl('btn-keyboard');
@@ -1292,13 +1290,8 @@ function applySupportLevel() {
   const btnFullscreenEl = typeof elBtnFullscreen !== 'undefined' ? elBtnFullscreen : getEl('btn-fullscreen');
   const btnFlipLangsEl = typeof elBtnFlipLangs !== 'undefined' ? elBtnFlipLangs : getEl('btn-flip-langs');
 
-  if (btnSearchEl) {
-    btnSearchEl.hidden = !searchAllowed;
-    if (!searchAllowed) btnSearchEl.setAttribute?.('aria-expanded', 'false');
-  }
   if (searchBarEl && (!letterPickerAllowed || typeof searchOpen === 'undefined' || !searchOpen)) {
     searchBarEl.hidden = true;
-    if (btnSearchEl) btnSearchEl.setAttribute?.('aria-expanded', 'false');
   }
   if (btnHistoryEl) {
     btnHistoryEl.hidden = !historyAllowed;
@@ -1678,7 +1671,6 @@ function renderTabs() {
           document.body.classList.remove('is-filtering');
         }
         if (typeof elSearchBar !== 'undefined' && elSearchBar) elSearchBar.hidden = true;
-        if (typeof elBtnSearch !== 'undefined' && elBtnSearch) elBtnSearch.setAttribute('aria-expanded', 'false');
         if (typeof elInlineLetterInput !== 'undefined' && elInlineLetterInput) elInlineLetterInput.value = '';
         if (typeof elBtnInlineFilterClear !== 'undefined' && elBtnInlineFilterClear) elBtnInlineFilterClear.hidden = true;
       }
@@ -1935,7 +1927,6 @@ function closeSearchDrawerAndClearFilter() {
       document.body.classList.remove('is-searching');
     }
     if (typeof elSearchBar !== 'undefined' && elSearchBar) elSearchBar.hidden = true;
-    if (typeof elBtnSearch !== 'undefined' && elBtnSearch) elBtnSearch.setAttribute('aria-expanded', 'false');
     if (typeof releaseInlineKeyboard === 'function') releaseInlineKeyboard();
   }
   clearSearchQueryAndInputs();
@@ -1964,7 +1955,6 @@ function handleTileTap(item, opts = {}) {
         document.body.classList.remove('is-searching');
       }
       if (typeof elSearchBar !== 'undefined' && elSearchBar) elSearchBar.hidden = true;
-      if (typeof elBtnSearch !== 'undefined' && elBtnSearch) elBtnSearch.setAttribute('aria-expanded', 'false');
     }
   }
 
@@ -3029,7 +3019,6 @@ function setSearchOpen(open, focusInput = true) {
     document.body.classList.remove('has-word-preview');
   }
   if (elSearchBar) elSearchBar.hidden = !searchOpen;
-  if (elBtnSearch) elBtnSearch.setAttribute('aria-expanded', searchOpen ? 'true' : 'false');
   if (searchOpen && elGrid) elGrid.classList.remove('is-topics-hub');
   if (searchOpen && elBtnBackTopics) elBtnBackTopics.hidden = true;
   resetToFirstPage();
@@ -3121,11 +3110,6 @@ elBtnPreviewNext?.addEventListener('click', () => {
   if (!elWordPreviewOptions) return;
   const step = Math.max(160, Math.floor(elWordPreviewOptions.clientWidth * 0.75));
   elWordPreviewOptions.scrollBy({ left: step, behavior: 'smooth' });
-});
-
-elBtnSearch?.addEventListener('click', () => {
-  if (!isSupportFeatureEnabled('search')) return;
-  setSearchOpen(!searchOpen, true);
 });
 
 elInlineLetterInput?.addEventListener('input', () => {

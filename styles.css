@@ -2033,9 +2033,6 @@ body.theme-night .topic-card-icon {
     min-width: 0;
   }
 
-  .preview-toggle-btn {
-    flex: 0 0 auto;
-  }
 
   .quick-edit-btn {
     min-height: 48px;
@@ -2537,36 +2534,7 @@ html[dir="rtl"] .back-topics-arrow {
   z-index: 0;
 }
 
-.preview-toggle-btn {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 46px;
-  padding: 0 14px;
-  border-radius: 12px;
-  border: 2px solid var(--border);
-  background: var(--surface);
-  color: var(--text);
-  font-size: 15px;
-  font-weight: 700;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.preview-toggle-btn[hidden] {
-  display: none !important;
-}
-.preview-toggle-btn:active {
-  transform: scale(0.96);
-}
-.preview-toggle-btn[aria-pressed="true"] {
-  background: var(--select-bg);
-  color: var(--select-text);
-  border-color: var(--select-border);
-}
-
-.icon-btn-search[aria-expanded="true"] {
+.top-bar #btn-preview-mode[aria-pressed="true"] {
   background: var(--select-bg);
   color: var(--select-text);
   border-color: var(--select-border);
@@ -2898,11 +2866,6 @@ body.theme-night .word-tile.is-selected {
     min-height: 52px;
     font-size: 19px;
   }
-  .preview-toggle-btn {
-    min-height: 42px;
-    padding: 0 10px;
-    font-size: 14px;
-  }
   .word-preview-bar {
     padding: 8px;
     gap: 6px;
@@ -2921,7 +2884,7 @@ body.theme-night .word-tile.is-selected {
   }
 }
 
-/* Narrow phone header fit (accounts for both #btn-search and #btn-fullscreen) */
+/* Narrow phone header fit (accounts for both #btn-preview-mode and #btn-fullscreen) */
 @media (max-width: 440px) {
   .top-bar {
     gap: 4px;
@@ -3101,7 +3064,17 @@ body.has-word-preview .tile-grid:not(.is-topics-hub) {
   font-size: clamp(10px, 1.2vw, 14px);
 }
 
-/* Fold 768px Header & Dense-Tile Fit (accounts for both #btn-search and #btn-fullscreen) */
+/* Small-tablet header: icon-only fullscreen keeps the IRIS title readable beside Preview */
+@media (max-width: 1180px) and (min-width: 861px) {
+  .top-bar #btn-fullscreen {
+    min-width: 52px;
+  }
+  .top-bar #btn-fullscreen .btn-label {
+    display: none;
+  }
+}
+
+/* Fold 768px Header & Dense-Tile Fit (accounts for both #btn-preview-mode and #btn-fullscreen) */
 @media (max-width: 860px) and (min-width: 601px) {
   .app-title {
     font-size: 22px;
@@ -3198,7 +3171,6 @@ body.has-word-preview .tile-grid:not(.is-topics-hub) {
 }
 
 /* ── Clinical Recovery Support Levels (Progressive Disclosure) ── */
-body[data-support-level="essential"] #btn-search,
 body[data-support-level="essential"] #search-bar,
 body[data-support-level="essential"] #btn-history,
 body[data-support-level="essential"] #btn-keyboard,
@@ -3216,7 +3188,6 @@ body[data-support-level="essential"] #sentence-filter-input,
 body[data-support-level="essential"] #speak-language-group,
 body[data-support-level="essential"] #pinned-topics-group,
 body[data-support-level="essential"] #grid-cols-select,
-body[data-support-level="standard"] #btn-search,
 body[data-support-level="standard"] #btn-history,
 body[data-support-level="standard"] #btn-keyboard,
 body[data-support-level="standard"] #btn-preview-mode,
@@ -3233,7 +3204,6 @@ body[data-support-level="standard"] #pinned-topics-group {
 [data-inline-filter][hidden],
 .inline-filter-row[hidden],
 #sentence-filter-input[hidden],
-#btn-search[hidden],
 #btn-history[hidden],
 #btn-keyboard[hidden],
 #btn-preview-mode[hidden],
@@ -3523,14 +3493,6 @@ body[data-support-level="essential"] .word-tile.is-xlong .word-tile-label {
     font-size: 14px;
   }
 
-  .preview-toggle-btn {
-    flex: 0 0 auto;
-    min-height: 38px;
-    padding: 0 10px;
-    border-radius: 11px;
-    font-size: 13px;
-    gap: 4px;
-  }
 
   .quick-edit-btn,
   #btn-quick-edit-people,
