@@ -92,7 +92,12 @@ function assembleDualChannel(prefix, mainSwOverride) {
   const workflow = fs.readFileSync(path.join(ROOT, '.github/workflows/pages.yml'), 'utf8');
   const block = workflow.match(/- name: Assemble dual-branch site[^\n]*\n\s*run: \|\n([\s\S]*?)\n\s*- name: Setup Pages/);
   assert.ok(block, 'assembly step not found in pages.yml');
-  execFileSync('bash', ['-c', block[1].replace(/^ {10}/gm, '')], { cwd: dir });
+  try {
+    execFileSync('bash', ['-c', block[1].replace(/^ {10}/gm, '')], { cwd: dir });
+  } catch (err) {
+    fs.rmSync(dir, { recursive: true, force: true });
+    throw err;
+  }
   return { dir, siteDir: path.join(dir, '_site') };
 }
 
@@ -315,6 +320,17 @@ describe('beta cache isolation', () => {
     const script = await beta.request(`${BETA}app.js`);
     assert.ok(script, 'beta app.js must remain cached offline');
     assert.equal(script.url, `${BETA}app.js`);
+  });
+
+  it('refuses to assemble a main worker the guard cannot stop from deleting beta caches', () => {
+    const unrecognized = LEGACY_MAIN_SW.replace(
+      'keys.filter((k) => k !== CACHE_NAME)',
+      'keys.filter((key) => key !== CACHE_NAME)',
+    );
+    assert.throws(
+      () => assembleDualChannel('iris-pwa-unsafe-', unrecognized),
+      /can delete beta caches/,
+    );
   });
 
   it('keeps legacy origin/main cache intact when HEAD beta activates', async () => {
