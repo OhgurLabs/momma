@@ -6269,7 +6269,7 @@ export const EN_UI = {
   pinnedCount: '{count} pinned',
   fullscreenEnter: 'Enter full screen',
   fullscreenExit: 'Exit full screen',
-  fullscreenIosFallback: 'For Fullscreen on iPhone: tap Share → Add to Home Screen',
+  fullscreenIosFallback: 'Tap Share → Add to Home Screen',
 };
 
 export function getUiStrings(langCode = 'en') {

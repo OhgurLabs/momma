@@ -1010,6 +1010,7 @@ describe('v1.2 topic hub, pin labels, and fullscreen chrome', () => {
       title: '',
       setAttribute(k, v) { attrs.set(k, String(v)); },
       getAttribute(k) { return attrs.get(k) ?? null; },
+      removeAttribute(k) { attrs.delete(k); },
       classList: {
         toggle(name, force) {
           const on = force === undefined ? !classes.has(name) : Boolean(force);
@@ -1118,6 +1119,8 @@ describe('v1.2 topic hub, pin labels, and fullscreen chrome', () => {
 
     // Initial state
     assert.equal(btnEl.hidden, false);
+    assert.equal(btnEl.getAttribute('data-mode'), 'api');
+    assert.equal(btnEl.classList.contains('is-tip'), false);
     assert.equal(btnEl.getAttribute('aria-pressed'), 'false');
     assert.equal(btnEl.getAttribute('aria-label'), getUiStrings('en').fullscreenEnter);
     assert.equal(btnEl.title, getUiStrings('en').fullscreenEnter);
@@ -1210,27 +1213,60 @@ describe('v1.2 topic hub, pin labels, and fullscreen chrome', () => {
     assert.equal(btnEl.getAttribute('aria-pressed'), 'false');
     assert.equal(labelEl.textContent, getUiStrings('en').fullscreenEnter);
 
-    // iOS Safari missing requestFullscreen -> shows localized fallback tip toast
+    // iOS Safari & iPhone Chrome missing requestFullscreen -> distinct Share → Add to Home Screen tip mode
+    const tipSvg = vm.runInContext('HOME_SCREEN_TIP_SVG', sandbox);
+    const expandSvg = vm.runInContext('FULLSCREEN_EXPAND_SVG', sandbox);
+    const compressSvg = vm.runInContext('FULLSCREEN_COMPRESS_SVG', sandbox);
     sandbox.prefs.lang = 'fr';
     doc.fullscreenEnabled = false;
     doc.webkitFullscreenEnabled = false;
     doc.documentElement = {};
-    nav.userAgent = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) Safari/604.1';
+    nav.userAgent = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/125.0.6422.80 Mobile/15E148 Safari/604.1';
     sandbox.updateFullscreenUI();
     assert.equal(btnEl.hidden, false);
+    assert.equal(btnEl.getAttribute('data-mode'), 'tip');
+    assert.equal(btnEl.classList.contains('is-tip'), true);
+    assert.equal(btnEl.classList.contains('is-active'), false);
+    assert.equal(btnEl.getAttribute('aria-pressed'), null);
     assert.equal(btnEl.title, getUiStrings('fr').fullscreenIosFallback);
-    assert.equal(btnEl.getAttribute('aria-label'), getUiStrings('fr').fullscreenEnter);
+    assert.equal(btnEl.getAttribute('aria-label'), getUiStrings('fr').fullscreenIosFallback);
+    assert.equal(labelEl.textContent, getUiStrings('fr').fullscreenIosFallback);
+    assert.equal(iconEl.innerHTML, tipSvg);
+    assert.notEqual(iconEl.innerHTML, expandSvg);
+    assert.notEqual(iconEl.innerHTML, compressSvg);
     await btnEl.click();
     assert.equal(toasts.at(-1).msg, getUiStrings('fr').fullscreenIosFallback);
 
-    // Switching language updates the iPhone fallback title and toast copy
-    sandbox.prefs.lang = 'ar';
-    sandbox.updateFullscreenUI();
-    assert.equal(btnEl.title, getUiStrings('ar').fullscreenIosFallback);
+    // Switching across all 12 languages updates tip aria-label, title, label, and toast copy with no fullscreen semantics
+    for (const { code } of SUPPORTED_LANGUAGES) {
+      const ui = getUiStrings(code);
+      sandbox.prefs.lang = code;
+      sandbox.updateFullscreenUI();
+      assert.equal(btnEl.getAttribute('data-mode'), 'tip');
+      assert.equal(btnEl.classList.contains('is-tip'), true);
+      assert.equal(btnEl.getAttribute('aria-pressed'), null);
+      assert.equal(btnEl.getAttribute('aria-label'), ui.fullscreenIosFallback, `${code}: tip aria-label`);
+      assert.equal(btnEl.title, ui.fullscreenIosFallback, `${code}: tip title`);
+      assert.equal(labelEl.textContent, ui.fullscreenIosFallback, `${code}: tip visible label`);
+      assert.equal(iconEl.innerHTML, tipSvg, `${code}: tip icon`);
+      await btnEl.click();
+      assert.equal(toasts.at(-1).msg, ui.fullscreenIosFallback, `${code}: tip toast`);
+    }
+
+    // Switching into standalone mode while in tip mode suppresses the tip completely
+    const toastsBeforeStandalone = toasts.length;
+    win._standalone = true;
+    mqListeners[0]();
+    assert.equal(btnEl.hidden, true);
+    assert.equal(btnEl.getAttribute('data-mode'), 'hidden');
+    assert.equal(btnEl.classList.contains('is-tip'), false);
+    assert.equal(btnEl.getAttribute('aria-pressed'), null);
     await btnEl.click();
-    assert.equal(toasts.at(-1).msg, getUiStrings('ar').fullscreenIosFallback);
+    assert.equal(toasts.length, toastsBeforeStandalone, 'standalone click must not show install tip');
+    win._standalone = false;
 
     // iOS Safari where requestFullscreen exists but rejects -> gracefully shows localized tip toast
+    sandbox.prefs.lang = 'ar';
     doc.fullscreenEnabled = true;
     reqBehavior = 'reject';
     doc.documentElement = {
@@ -1240,13 +1276,16 @@ describe('v1.2 topic hub, pin labels, and fullscreen chrome', () => {
     assert.equal(rejectResult, 'tip');
     assert.equal(toasts.at(-1).msg, getUiStrings('ar').fullscreenIosFallback);
 
-    // Unsupported non-iPhone browser hides the button
+    // Unsupported non-iPhone browser hides the button and clears tip state
     doc.fullscreenEnabled = false;
     doc.webkitFullscreenEnabled = false;
     doc.documentElement = {};
     nav.userAgent = 'Mozilla/5.0 (X11; Linux x86_64) UnknownBrowser/1.0';
     sandbox.updateFullscreenUI();
     assert.equal(btnEl.hidden, true);
+    assert.equal(btnEl.getAttribute('data-mode'), 'hidden');
+    assert.equal(btnEl.classList.contains('is-tip'), false);
+    assert.equal(btnEl.getAttribute('aria-pressed'), null);
 
     // Standalone PWA display-mode change hides the button dynamically
     doc.fullscreenEnabled = true;

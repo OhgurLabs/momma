@@ -31,6 +31,7 @@ function createFakeElement() {
     innerHTML: '',
     setAttribute(k, v) { attrs.set(k, String(v)); },
     getAttribute(k) { return attrs.get(k) ?? null; },
+    removeAttribute(k) { attrs.delete(k); },
     classList: {
       toggle(name, force) {
         const shouldAdd = force === undefined ? !classes.has(name) : Boolean(force);
@@ -77,6 +78,7 @@ function loadFullscreenHarness({ doc, win, nav, btnEl, iconEl, labelEl, lang = '
     constants: {
       expandSvg: vm.runInContext('FULLSCREEN_EXPAND_SVG', sandbox),
       compressSvg: vm.runInContext('FULLSCREEN_COMPRESS_SVG', sandbox),
+      tipSvg: vm.runInContext('HOME_SCREEN_TIP_SVG', sandbox),
     },
   };
 }
@@ -106,6 +108,7 @@ describe('index.html Fullscreen toggle button contract', () => {
     const openTag = topActions.slice(topActions.lastIndexOf('<button', btnStart), topActions.indexOf('>', btnStart) + 1);
     assert.match(openTag, /type="button"/);
     assert.match(openTag, /class="icon-btn"/);
+    assert.match(openTag, /data-mode="api"/);
     assert.match(openTag, /aria-label="Enter full screen"/);
     assert.match(openTag, /aria-pressed="false"/);
     assert.match(openTag, /title="Enter full screen"/);
@@ -162,6 +165,11 @@ describe('styles.css Fullscreen toggle styling contract', () => {
     assert.match(landscapeLevelBtn, /min-width:\s*44px/);
     assert.match(landscapeSection, /\.top-bar #btn-fullscreen \.btn-label[\s\S]*?display:\s*none;/);
     assert.match(stylesCss, /body\.is-translating \.top-bar #btn-fullscreen \.btn-label\s*\{\s*display:\s*none;\s*\}/);
+  });
+
+  it('styles tip mode distinctly from the fullscreen toggle', () => {
+    assert.match(stylesCss, /\.icon-btn\.is-tip,\s*#btn-fullscreen\[data-mode="tip"\]\s*\{[^}]*border-style:\s*dashed;[^}]*border-color:\s*var\(--focus\);/);
+    assert.match(stylesCss, /\.icon-btn\.is-tip \.btn-label,\s*#btn-fullscreen\[data-mode="tip"\] \.btn-label\s*\{[^}]*text-overflow:\s*ellipsis;/);
   });
 
   it('fits .app-shell cleanly in fullscreen and wraps .toast on narrow viewports', () => {
@@ -254,7 +262,29 @@ describe('Fullscreen capability & visibility decision (behavioral)', () => {
     assert.equal(cap.mode, 'tip');
     assert.equal(cap.visible, true);
     assert.equal(cap.supported, false);
-    assert.equal(cap.tip, 'For Fullscreen on iPhone: tap Share → Add to Home Screen');
+    assert.equal(cap.tip, 'Tap Share → Add to Home Screen');
+  });
+
+  it('returns tip mode on iPhone Chrome (CriOS), Firefox (FxiOS), and Edge (EdgiOS) without Fullscreen API', () => {
+    const mobileUas = [
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/125.0.6422.80 Mobile/15E148 Safari/604.1',
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/126.0 Mobile/15E148 Safari/605.1.15',
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) EdgiOS/125.0.2535.61 Mobile/15E148 Safari/605.1.15',
+    ];
+    for (const userAgent of mobileUas) {
+      const cap = h.getFullscreenCapability({
+        doc: { fullscreenEnabled: false, documentElement: {} },
+        win: makeWin({ standalone: false }),
+        nav: { userAgent, standalone: false },
+      });
+      assert.deepEqual(cap, {
+        mode: 'tip',
+        visible: true,
+        supported: false,
+        isFullscreen: false,
+        tip: EN_UI.fullscreenIosFallback,
+      });
+    }
   });
 
   it('returns hidden mode when running in standalone PWA mode via matchMedia', () => {
@@ -542,21 +572,37 @@ describe('toggleFullscreen and updateFullscreenUI (behavioral)', () => {
     assert.deepEqual(calls, ['stdRequest', 'stdExit']);
   });
 
-  it('shows the one-tap iPhone tip instead of failing silently', async () => {
-    const doc = { fullscreenEnabled: false, documentElement: {} };
-    const win = makeWin({ standalone: false });
-    const nav = { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) Safari/604.1', standalone: false };
-    const h = loadFullscreenHarness({ doc, win, nav });
+  it('shows the one-tap Share → Add to Home Screen tip without fullscreen semantics on iPhone Safari and Chrome', async () => {
+    for (const userAgent of [
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) Safari/604.1',
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/125.0.6422.80 Mobile/15E148 Safari/604.1',
+    ]) {
+      const doc = { fullscreenEnabled: false, documentElement: {} };
+      const win = makeWin({ standalone: false });
+      const nav = { userAgent, standalone: false };
+      const h = loadFullscreenHarness({ doc, win, nav });
 
-    h.updateFullscreenUI();
-    assert.equal(h.btnEl.hidden, false);
-    assert.equal(h.btnEl.title, 'For Fullscreen on iPhone: tap Share → Add to Home Screen');
+      h.updateFullscreenUI();
+      assert.equal(h.btnEl.hidden, false);
+      assert.equal(h.btnEl.getAttribute('data-mode'), 'tip');
+      assert.equal(h.btnEl.classList.contains('is-tip'), true);
+      assert.equal(h.btnEl.classList.contains('is-active'), false);
+      assert.equal(h.btnEl.getAttribute('aria-pressed'), null, 'tip mode must not expose aria-pressed');
+      assert.equal(h.btnEl.getAttribute('aria-label'), EN_UI.fullscreenIosFallback);
+      assert.equal(h.btnEl.title, EN_UI.fullscreenIosFallback);
+      assert.equal(h.labelEl.textContent, EN_UI.fullscreenIosFallback);
+      assert.doesNotMatch(h.btnEl.getAttribute('aria-label'), /full\s*screen/i);
+      assert.doesNotMatch(h.labelEl.textContent, /full\s*screen/i);
+      assert.equal(h.iconEl.innerHTML, h.constants.tipSvg);
+      assert.notEqual(h.iconEl.innerHTML, h.constants.expandSvg);
+      assert.notEqual(h.iconEl.innerHTML, h.constants.compressSvg);
 
-    const res = await h.toggleFullscreen({ doc, win, nav });
-    assert.equal(res, 'tip');
-    assert.equal(h.getTipCalls().length, 1);
-    assert.equal(h.getTipCalls()[0].msg, 'For Fullscreen on iPhone: tap Share → Add to Home Screen');
-    assert.ok(h.getTipCalls()[0].durationMs >= 4000);
+      const res = await h.toggleFullscreen({ doc, win, nav });
+      assert.equal(res, 'tip');
+      assert.equal(h.getTipCalls().length, 1);
+      assert.equal(h.getTipCalls()[0].msg, EN_UI.fullscreenIosFallback);
+      assert.ok(h.getTipCalls()[0].durationMs >= 4000);
+    }
   });
 
   it('hides the button and no-ops toggle when running in standalone PWA mode', async () => {
@@ -571,9 +617,38 @@ describe('toggleFullscreen and updateFullscreenUI (behavioral)', () => {
 
     h.updateFullscreenUI();
     assert.equal(h.btnEl.hidden, true);
+    assert.equal(h.btnEl.getAttribute('data-mode'), 'hidden');
+    assert.equal(h.btnEl.classList.contains('is-tip'), false);
+    assert.equal(h.btnEl.classList.contains('is-active'), false);
+    assert.equal(h.btnEl.getAttribute('aria-pressed'), null);
 
     const res = await h.toggleFullscreen({ doc, win, nav });
     assert.equal(res, 'hidden');
+    assert.equal(h.getTipCalls().length, 0);
+  });
+
+  it('suppresses tip mode completely when entering standalone mode dynamically', async () => {
+    const doc = { fullscreenEnabled: false, documentElement: {} };
+    const win = makeWin({ standalone: false });
+    const nav = {
+      userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) CriOS/125.0.6422.80 Mobile/15E148 Safari/604.1',
+      standalone: false,
+    };
+    const h = loadFullscreenHarness({ doc, win, nav });
+
+    h.updateFullscreenUI();
+    assert.equal(h.btnEl.hidden, false);
+    assert.equal(h.btnEl.getAttribute('data-mode'), 'tip');
+    assert.equal(h.btnEl.classList.contains('is-tip'), true);
+    assert.equal(h.btnEl.getAttribute('aria-pressed'), null);
+
+    nav.standalone = true;
+    h.updateFullscreenUI();
+    assert.equal(h.btnEl.hidden, true);
+    assert.equal(h.btnEl.getAttribute('data-mode'), 'hidden');
+    assert.equal(h.btnEl.classList.contains('is-tip'), false);
+    assert.equal(h.btnEl.getAttribute('aria-pressed'), null);
+    assert.equal(await h.toggleFullscreen({ doc, win, nav }), 'hidden');
     assert.equal(h.getTipCalls().length, 0);
   });
 
@@ -590,6 +665,10 @@ describe('toggleFullscreen and updateFullscreenUI (behavioral)', () => {
 
     h.updateFullscreenUI();
     assert.equal(h.btnEl.hidden, true);
+    assert.equal(h.btnEl.getAttribute('data-mode'), 'hidden');
+    assert.equal(h.btnEl.classList.contains('is-tip'), false);
+    assert.equal(h.btnEl.classList.contains('is-active'), false);
+    assert.equal(h.btnEl.getAttribute('aria-pressed'), null);
 
     const res = await h.toggleFullscreen({ doc, win, nav });
     assert.equal(res, 'hidden');
@@ -861,6 +940,12 @@ describe('toggleFullscreen and updateFullscreenUI (behavioral)', () => {
       assert.ok(ui.fullscreenExit && ui.fullscreenExit.trim().length > 0, `${code}: fullscreenExit missing`);
       assert.notEqual(ui.fullscreenEnter, ui.fullscreenExit, `${code}: enter and exit labels must differ`);
       assert.doesNotMatch(ui.fullscreenIosFallback, /gesture.*disable|disable.*gesture|lock.*screen|prevent.*swipe/i, `${code}: fallback must not promise disabled OS gestures`);
+      assert.match(ui.fullscreenIosFallback, /[→←]/, `${code}: Share → Add to Home Screen tip must include directional arrow`);
+      assert.doesNotMatch(
+        ui.fullscreenIosFallback,
+        /full\s*screen|pantalla completa|全屏|पूर्ण स्क्रीन|ملء الشاشة|plein écran|tela cheia|vollbild|全画面|전체 화면|puv qhov saib|լիաէկրան/i,
+        `${code}: tip must not use misleading fullscreen wording`
+      );
 
       const doc = {
         fullscreenEnabled: true,
@@ -888,12 +973,18 @@ describe('toggleFullscreen and updateFullscreenUI (behavioral)', () => {
       assert.equal(h.iconEl.innerHTML, h.constants.compressSvg);
 
       const iphoneDoc = { fullscreenEnabled: false, documentElement: {} };
-      const iphoneNav = { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X)' };
+      const iphoneNav = { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) CriOS/125.0.6422.80 Mobile/15E148 Safari/604.1' };
       const hTip = loadFullscreenHarness({ doc: iphoneDoc, win, nav: iphoneNav, lang: code });
       hTip.updateFullscreenUI();
+      assert.equal(hTip.btnEl.hidden, false);
+      assert.equal(hTip.btnEl.getAttribute('data-mode'), 'tip');
+      assert.equal(hTip.btnEl.classList.contains('is-tip'), true);
+      assert.equal(hTip.btnEl.classList.contains('is-active'), false);
       assert.equal(hTip.btnEl.title, ui.fullscreenIosFallback);
-      assert.equal(hTip.btnEl.getAttribute('aria-label'), ui.fullscreenEnter);
-      assert.equal(hTip.btnEl.getAttribute('aria-pressed'), 'false');
+      assert.equal(hTip.btnEl.getAttribute('aria-label'), ui.fullscreenIosFallback);
+      assert.equal(hTip.labelEl.textContent, ui.fullscreenIosFallback);
+      assert.equal(hTip.btnEl.getAttribute('aria-pressed'), null);
+      assert.equal(hTip.iconEl.innerHTML, hTip.constants.tipSvg);
       const res = await hTip.toggleFullscreen({ doc: iphoneDoc, win, nav: iphoneNav });
       assert.equal(res, 'tip');
       assert.equal(hTip.getTipCalls()[0].msg, ui.fullscreenIosFallback);
@@ -1035,8 +1126,10 @@ describe('toggleFullscreen and updateFullscreenUI (behavioral)', () => {
     const hAliased = loadFullscreenHarness({ doc: aliasedDoc, win, nav });
     assert.equal(await hAliased.toggleFullscreen({ doc: aliasedDoc, win, nav }), 'exit');
     assert.equal(webkitExited, true);
-    assert.equal(hAliased.btnEl.getAttribute('aria-pressed'), 'false');
-    assert.equal(hAliased.iconEl.innerHTML, hAliased.constants.expandSvg);
+    assert.equal(hAliased.btnEl.hidden, true);
+    assert.equal(hAliased.btnEl.getAttribute('data-mode'), 'hidden');
+    assert.equal(hAliased.btnEl.classList.contains('is-active'), false);
+    assert.equal(hAliased.btnEl.getAttribute('aria-pressed'), null);
 
     // Standard exit still works if fullscreenEnabled flipped to false after entry
     let stdExited = false;
@@ -1053,7 +1146,10 @@ describe('toggleFullscreen and updateFullscreenUI (behavioral)', () => {
     const hFlipped = loadFullscreenHarness({ doc: flippedDoc, win, nav });
     assert.equal(await hFlipped.toggleFullscreen({ doc: flippedDoc, win, nav }), 'exit');
     assert.equal(stdExited, true);
-    assert.equal(hFlipped.btnEl.getAttribute('aria-pressed'), 'false');
+    assert.equal(hFlipped.btnEl.hidden, true);
+    assert.equal(hFlipped.btnEl.getAttribute('data-mode'), 'hidden');
+    assert.equal(hFlipped.btnEl.classList.contains('is-active'), false);
+    assert.equal(hFlipped.btnEl.getAttribute('aria-pressed'), null);
 
     // Silent denial (resolves without setting fullscreenElement) syncs UI back to enter state
     const silentDoc = {
