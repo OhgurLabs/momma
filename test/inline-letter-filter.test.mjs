@@ -16,6 +16,11 @@ import {
   paginateItems,
 } from '../predictions.js';
 import { searchVocabulary, COMMON_WORDS, COMMON_FIRST_NAMES } from '../search-vocab.js';
+import {
+  letterAlphabetErrors,
+  matchOptionErrors,
+  starterOptionErrors,
+} from '../scripts/audit-chains.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
@@ -1313,5 +1318,101 @@ describe('type-a-letter word options in the side strip', () => {
     assert.equal(h.elGrid.classList.contains('is-letter-alphabet'), false);
     assert.equal(h.getActiveTab(), 'next');
     assert.ok(h.elGrid.children.every(btn => btn.classList.contains('word-tile')));
+  });
+});
+
+describe('visual inline-filter audit', () => {
+  const auditSrc = fs.readFileSync(path.join(rootDir, 'scripts', 'audit-chains.mjs'), 'utf8');
+  const letters = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
+
+  function passingAlphabet(extra = {}) {
+    return {
+      letterCount: 26,
+      letters,
+      letterOrder: letters,
+      tileCount: 0,
+      letterAlphabet: true,
+      view: 'letters',
+      minLetterWidth: 112,
+      maxLetterWidth: 112,
+      minLetterHeight: 108,
+      maxLetterHeight: 108,
+      letterRowCount: 3,
+      letterGridTemplateColumns: '112px 112px 112px',
+      letterOverflowY: 'auto',
+      letterScrollHeight: 900,
+      letterClientHeight: 280,
+      letterScrolledTo: 80,
+      groupsPresent: false,
+      letterStripPresent: false,
+      legacyLetterBtnCount: 0,
+      groupsVisible: false,
+      paginationShown: false,
+      searching: true,
+      filtering: true,
+      searchBarVisible: true,
+      wordStripPresent: true,
+      wordStripChildCount: 12,
+      wordOptionCount: 12,
+      wordStripLabel: 'Matching words',
+      backVisible: true,
+      doneVisible: true,
+      lettersPrevVisible: true,
+      lettersNextVisible: true,
+      keyboardPresent: true,
+      keyboardVisible: true,
+      innerWidth: 390,
+      innerHeight: 690,
+      docScrollWidth: 390,
+      previewVisible: false,
+      ...extra,
+    };
+  }
+
+  it('asserts the A–Z grid and word-option strip, not the removed letter jumps', () => {
+    assert.doesNotMatch(auditSrc, /#search-letters \[data-letter="E"\]/);
+    assert.doesNotMatch(auditSrc, /A–I\/J–R\/S–Z group jumps not visible/);
+    assert.doesNotMatch(auditSrc, /Expected a page of large e tiles/);
+    assert.match(auditSrc, /#tile-grid \.grid-letter-btn\[data-letter="E"\]/);
+    assert.match(auditSrc, /#search-word-options \.search-word-option/);
+    assert.match(auditSrc, /Use "zzqx"/);
+
+    const removed = letterAlphabetErrors({
+      letterCount: 0,
+      letters: [],
+      letterOrder: [],
+      tileCount: 8,
+      groupsPresent: true,
+      groupsVisible: true,
+      letterStripPresent: true,
+      paginationShown: true,
+      searching: false,
+      wordStripPresent: false,
+    }, 'sample');
+    assert.ok(removed.some(error => error.includes('26 .grid-letter-btn')));
+    assert.ok(removed.some(error => error.includes('removed letter-strip')));
+    assert.ok(removed.some(error => error.includes('pagination')));
+    assert.equal(letterAlphabetErrors(passingAlphabet(), 'sample', { requireVerticalScroll: true }).length, 0);
+    assert.ok(letterAlphabetErrors(passingAlphabet({ minLetterWidth: 56, maxLetterWidth: 56, minLetterHeight: 54, maxLetterHeight: 54 }), 'sample')
+      .some(error => error.includes('112×108')));
+  });
+
+  it('expects starter words, query matches, and Use "<typed>" in the side strip', () => {
+    const starters = starterOptionErrors({
+      wordOptionLabels: ['email', 'search', 'find', 'doctor', 'Dad', 'phone', 'message', 'nurse'],
+    }, 'Open');
+    assert.deepEqual(starters, []);
+    assert.ok(starterOptionErrors({ wordOptionLabels: ['A', 'B', 'C'] }, 'Open').length > 0);
+
+    assert.deepEqual(matchOptionErrors({
+      wordOptionLabels: ['each', 'early', 'Head', 'Please', 'Use "ea"'],
+      wordStripScrollWidth: 800,
+      wordStripClientWidth: 240,
+      innerWidth: 390,
+    }, 'ea', 'Typed ea'), []);
+    assert.ok(matchOptionErrors({
+      wordOptionLabels: ['water'],
+      innerWidth: 390,
+    }, 'e', 'Typed e').some(error => error.includes('do not match')));
   });
 });
