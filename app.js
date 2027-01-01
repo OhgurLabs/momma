@@ -1821,6 +1821,38 @@ function renderPagination(paged, isPaging, ui) {
   if (elBtnNextPage) elBtnNextPage.disabled = !paged.hasNext;
 }
 
+const GRID_LETTER_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+
+function gridLetterOrder() {
+  const fromGrid = (typeof elGrid !== 'undefined' && elGrid && typeof elGrid.getAttribute === 'function')
+    ? String(elGrid.getAttribute('data-letter-alphabet') || '')
+    : '';
+  return fromGrid || GRID_LETTER_ALPHABET;
+}
+
+function createGridLetterButton(ch) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'grid-letter-btn';
+  b.dataset.letter = ch;
+  b.setAttribute('aria-label', `Letter ${ch}`);
+  const label = document.createElement('span');
+  label.className = 'grid-letter-label';
+  label.textContent = ch;
+  b.appendChild(label);
+  b.addEventListener('click', () => {
+    onSearchQueryInput(String(searchQuery || '') + ch.toLowerCase());
+  });
+  return b;
+}
+
+function renderGridLetterAlphabet() {
+  elGrid.innerHTML = '';
+  for (const ch of gridLetterOrder()) {
+    elGrid.appendChild(createGridLetterButton(ch));
+  }
+}
+
 function renderTiles() {
   const ui = getUiStrings(prefs.lang);
   if (typeof getActiveCols === 'function' && typeof getGridRows === 'function' && typeof getColsTier === 'function') {
@@ -1844,7 +1876,14 @@ function renderTiles() {
   const isPaging = prefs.navigationMode === 'paging';
   let visibleItems = allItems;
 
+  const letterPickerOpen = typeof searchOpen !== 'undefined' && Boolean(searchOpen);
   elGrid.classList.toggle('is-topics-hub', isTopicsHub);
+  elGrid.classList.toggle('is-letter-alphabet', letterPickerOpen);
+  if (letterPickerOpen) {
+    elGrid.setAttribute('aria-label', 'Letters A to Z');
+  } else if (elGrid.getAttribute('aria-label') === 'Letters A to Z') {
+    elGrid.setAttribute('aria-label', 'Word choices');
+  }
   if (isSearching && elBtnBackTopics) {
     elBtnBackTopics.hidden = true;
   }
@@ -1901,6 +1940,19 @@ function renderTiles() {
     if (typeof syncInlineFilterUI === 'function') syncInlineFilterUI();
     if (typeof renderWordPreview === 'function') renderWordPreview();
     if (typeof updateScrollingGridMetrics === 'function') updateScrollingGridMetrics(0);
+    return;
+  }
+
+  // Type-a-letter: A–Z in the word grid. Word matches stay in searchVocabulary()
+  // for Enter / the side strip; do not paginate them while the alphabet is up.
+  if (letterPickerOpen) {
+    renderPagination({ page: 1, totalPages: 1, hasPrev: false, hasNext: false }, false, ui);
+    elModeBadge.textContent = searchQuery.trim() ? `Find: "${searchQuery.trim()}"` : 'Find Word or Name';
+    elGrid.dataset.view = 'letters';
+    renderGridLetterAlphabet();
+    if (typeof syncInlineFilterUI === 'function') syncInlineFilterUI();
+    if (typeof renderWordPreview === 'function') renderWordPreview();
+    if (typeof updateScrollingGridMetrics === 'function') updateScrollingGridMetrics(elGrid.children.length);
     return;
   }
 

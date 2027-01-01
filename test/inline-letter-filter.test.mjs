@@ -293,6 +293,7 @@ function loadInlineFilterHarness({
     elBtnInlineFilterClear,
     elBtnQuickEditPeople,
     elBtnBackTopics,
+    elPaginationBar,
     elWordPreviewBar: withWordPreview ? elWordPreviewBar : null,
     bodyClassList,
     spokenCalls,
@@ -325,6 +326,9 @@ function loadInlineFilterHarness({
     },
     getTileLabels() {
       return elGrid.children.map(btn => btn.children[0]?.textContent || '');
+    },
+    getMatchLabels() {
+      return Array.from(vm.runInContext('getCurrentTiles()', sandbox)).map(item => item.text);
     },
     getTokenTexts() {
       return Array.from(vm.runInContext('getTokenTexts()', sandbox));
@@ -444,10 +448,10 @@ describe('app.js inline letter filter behavioral tests', () => {
   it('shows everyday words instead of strangers\' names in the first page when typing "e"', () => {
     const h = loadInlineFilterHarness();
     h.type('e');
-    const labels = h.getTileLabels();
+    const labels = h.getMatchLabels();
     const pageSize = vm.runInContext('getPageSize()', h.sandbox);
     const firstPage = labels.slice(0, pageSize);
-    assert.ok(firstPage.length > 0, 'Expected tiles for "e"');
+    assert.ok(firstPage.length > 0, 'Expected matches for "e"');
     assert.ok(
       firstPage.some(l => COMMON_WORDS.includes(l)),
       `Expected an everyday word in the first page, got ${firstPage.join(', ')}`
@@ -456,9 +460,10 @@ describe('app.js inline letter filter behavioral tests', () => {
       firstPage.every(l => !COMMON_FIRST_NAMES.includes(l)),
       `Common first names should not crowd the first page, got ${firstPage.join(', ')}`
     );
+    assert.deepEqual(h.getTileLabels(), [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'], 'the open picker shows letters, not names');
   });
 
-  it('live-filters #tile-grid via searchVocabulary() for e, ma, and re while the A–Z picker is open', () => {
+  it('keeps searchVocabulary() matches for e, ma, and re while #tile-grid shows A–Z', () => {
     const h = loadInlineFilterHarness();
 
     assert.equal(h.bodyClassList.contains('is-filtering'), false);
@@ -472,12 +477,16 @@ describe('app.js inline letter filter behavioral tests', () => {
       assert.equal(h.bodyClassList.contains('is-filtering'), true);
       assert.equal(h.elBtnInlineFilterClear.hidden, false);
       assert.equal(h.elModeBadge.textContent, `Find: "${q}"`);
+      assert.equal(h.elGrid.classList.contains('is-letter-alphabet'), true);
+      assert.deepEqual(h.getTileLabels(), [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ']);
+      assert.equal(h.elPaginationBar.hidden, true, 'word-result pagination stays hidden while the alphabet is up');
+      assert.ok(h.elGrid.children.every(btn => btn.classList.contains('grid-letter-btn') && !btn.classList.contains('word-tile')));
 
-      const labels = h.getTileLabels();
-      assert.ok(labels.length > 0, `Expected matching tiles for "${q}"`);
+      const labels = h.getMatchLabels();
+      assert.ok(labels.length > 0, `Expected matching words for "${q}"`);
       assert.ok(
         labels.some(l => l.toLowerCase().startsWith(q.toLowerCase())),
-        `Expected tiles starting with "${q}", got ${labels.slice(0, 6).join(', ')}`
+        `Expected matches starting with "${q}", got ${labels.slice(0, 6).join(', ')}`
       );
       if (q === 'e') {
         assert.ok(labels.some(l => l.toLowerCase() === 'email' || l.toLowerCase() === 'eat' || l.toLowerCase() === 'everyone'));
@@ -493,13 +502,16 @@ describe('app.js inline letter filter behavioral tests', () => {
     const h = loadInlineFilterHarness();
 
     h.type('ma');
-    const labels = h.getTileLabels();
-    const makeIdx = labels.findIndex(l => l.toLowerCase() === 'make');
-    assert.ok(makeIdx !== -1, `Expected "make" tile in results: ${labels.slice(0, 10).join(', ')}`);
+    assert.deepEqual(h.getTileLabels(), [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ']);
+    const matches = h.sandbox.getCurrentTiles();
+    const make = matches.find(item => item.text.toLowerCase() === 'make');
+    assert.ok(make, `Expected "make" in results: ${matches.slice(0, 10).map(item => item.text).join(', ')}`);
 
-    h.tapTileAt(makeIdx);
+    h.sandbox.handleTileTap(make);
 
-    assert.deepEqual(h.getTokenTexts(), [labels[makeIdx]]);
+    assert.deepEqual(h.getTokenTexts(), [make.text]);
+    assert.equal(h.elGrid.classList.contains('is-letter-alphabet'), false);
+    assert.ok(h.elGrid.children.every(btn => btn.classList.contains('word-tile')));
     assert.equal(h.getSearchQuery(), '');
     assert.equal(h.elInlineLetterInput.value, '');
     assert.equal(h.elBtnInlineFilterClear.hidden, true);
@@ -517,7 +529,7 @@ describe('app.js inline letter filter behavioral tests', () => {
 
     // Non-empty Enter picks top match
     h.type('re');
-    const topLabel = h.getTileLabels()[0];
+    const topLabel = h.getMatchLabels()[0];
     assert.ok(topLabel, 'Expected a top match for "re"');
     const { prevented } = h.keydown('Enter');
     assert.equal(prevented, true);
@@ -530,7 +542,7 @@ describe('app.js inline letter filter behavioral tests', () => {
   it('adds the top match on Enter with Preview off at Full support and clears the filter', () => {
     const h = loadInlineFilterHarness({ supportLevel: 'full', previewMode: false, withWordPreview: true });
     h.type('e');
-    const topLabel = h.getTileLabels()[0];
+    const topLabel = h.getMatchLabels()[0];
     assert.ok(topLabel, 'Expected a top match for "e"');
     assert.equal(h.sandbox.shouldHighlightBeforeAdd({ text: topLabel, role: 'next' }), false);
 
@@ -548,10 +560,10 @@ describe('app.js inline letter filter behavioral tests', () => {
   it('Enter with Preview on highlights the top match without adding, and a second Enter adds it', () => {
     const h = loadInlineFilterHarness({ supportLevel: 'full', previewMode: true, withWordPreview: true });
     h.type('ma');
-    const topLabel = h.getTileLabels()[0];
+    const topLabel = h.getMatchLabels()[0];
     assert.ok(topLabel, 'Expected a top match for "ma"');
-    const topTile = h.elGrid.children[0];
-    assert.equal(topTile.dataset.role === 'urgent', false, 'Top "ma" match must be previewable');
+    assert.equal(h.sandbox.shouldHighlightBeforeAdd({ text: topLabel, role: 'next' }), true);
+    assert.equal(h.elGrid.classList.contains('is-letter-alphabet'), true);
 
     h.keydown('Enter');
     assert.deepEqual(h.getTokenTexts(), [], 'Preview ON must not append on the first Enter');
@@ -559,9 +571,9 @@ describe('app.js inline letter filter behavioral tests', () => {
     assert.equal(h.elInlineLetterInput.value, 'ma');
     assert.equal(h.elWordPreviewBar.hidden, false);
     assert.equal(h.bodyClassList.contains('has-word-preview'), true);
-    const selected = h.elGrid.children.filter(btn => btn.classList.contains('is-selected'));
-    assert.equal(selected.length, 1);
-    assert.equal(selected[0].children[0].textContent, topLabel);
+    assert.equal(h.elGrid.classList.contains('is-letter-alphabet'), true, 'alphabet stays up while Preview confirms');
+    assert.equal(h.elGrid.children.some(btn => btn.classList.contains('is-selected')), false);
+    assert.match(h.sandbox.elBtnPreviewAdd.textContent, new RegExp(topLabel, 'i'));
 
     h.keydown('Enter');
     assert.deepEqual(h.getTokenTexts(), [topLabel], 'Second Enter confirms the highlighted word');
@@ -718,15 +730,15 @@ describe('app.js inline letter filter behavioral tests', () => {
     assert.equal(h.elGrid.classList.contains('is-topics-hub'), false);
     assert.equal(h.elWordPreviewBar.hidden, true, 'typing alone must not open the preview bar');
 
-    const matchIdx = h.elGrid.children.findIndex(btn => btn.dataset.role !== 'urgent');
-    assert.ok(matchIdx !== -1, `Expected a non-urgent e-word tile, got ${h.getTileLabels().slice(0, 8).join(', ')}`);
-    const matchLabel = h.getTileLabels()[matchIdx];
+    assert.equal(h.elGrid.classList.contains('is-letter-alphabet'), true);
+    assert.deepEqual(h.getTileLabels(), [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ']);
+    const match = h.sandbox.getCurrentTiles().find(item => item.role !== 'urgent');
+    assert.ok(match, `Expected a non-urgent e-word, got ${h.getMatchLabels().slice(0, 8).join(', ')}`);
 
-    h.tapTileAt(matchIdx);
+    h.sandbox.handleTilePress(match);
 
-    const selected = h.elGrid.children.filter(btn => btn.classList.contains('is-selected'));
-    assert.equal(selected.length, 1);
-    assert.equal(selected[0].children[0].textContent, matchLabel);
+    assert.equal(h.elGrid.classList.contains('is-letter-alphabet'), true, 'Preview keeps the alphabet up');
+    assert.equal(h.elGrid.children.some(btn => btn.classList.contains('word-tile')), false);
     assert.deepEqual(h.getTokenTexts(), [], 'Preview ON must not append the word on the first tap');
     assert.equal(h.getSearchQuery(), 'e');
     assert.equal(h.elWordPreviewBar.hidden, false, '#word-preview-bar must open so the word can be confirmed');
@@ -756,12 +768,13 @@ describe('app.js inline letter filter behavioral tests', () => {
     instant.type('ma');
     assert.equal(instant.getSearchOpen(), true);
     assert.equal(instant.elInlineLetterInput.value, 'ma');
+    assert.equal(instant.elGrid.classList.contains('is-letter-alphabet'), true);
     assert.equal(instant.sandbox.shouldHighlightBeforeAdd({ text: 'make', role: 'next' }), false);
 
-    const makeIdx = instant.getTileLabels().findIndex(l => l.toLowerCase() === 'make');
-    assert.ok(makeIdx !== -1, `Expected "make" in A–Z results: ${instant.getTileLabels().slice(0, 8).join(', ')}`);
-    const added = instant.getTileLabels()[makeIdx];
-    instant.tapTileAt(makeIdx);
+    const make = instant.sandbox.getCurrentTiles().find(item => item.text.toLowerCase() === 'make');
+    assert.ok(make, `Expected "make" in A–Z results: ${instant.getMatchLabels().slice(0, 8).join(', ')}`);
+    const added = make.text;
+    instant.sandbox.handleTileTap(make);
 
     assert.deepEqual(instant.getTokenTexts(), [added]);
     assert.equal(instant.getSearchQuery(), '');
@@ -780,24 +793,24 @@ describe('app.js inline letter filter behavioral tests', () => {
     preview.sandbox.searchOpen = true;
     preview.elSearchBar.hidden = false;
     preview.type('ma');
-    const previewIdx = preview.getTileLabels().findIndex(l => l.toLowerCase() === 'make');
-    assert.ok(previewIdx !== -1);
+    const previewMake = preview.sandbox.getCurrentTiles().find(item => item.text.toLowerCase() === 'make');
+    assert.ok(previewMake);
     assert.equal(preview.sandbox.shouldHighlightBeforeAdd({ text: 'make', role: 'next' }), true);
-    preview.tapTileAt(previewIdx);
+    preview.sandbox.handleTilePress(previewMake);
 
-    assert.deepEqual(preview.getTokenTexts(), [], 'Preview ON must not append on the first A–Z tile tap');
+    assert.deepEqual(preview.getTokenTexts(), [], 'Preview ON must not append on the first A–Z confirm');
     assert.equal(preview.getSearchQuery(), 'ma');
     assert.equal(preview.elWordPreviewBar.hidden, false);
     assert.equal(preview.bodyClassList.contains('has-word-preview'), true);
     assert.equal(preview.elSearchBar.hidden, false, 'chooser stays open while confirming Preview');
-    const selected = preview.elGrid.children.filter(btn => btn.classList.contains('is-selected'));
-    assert.equal(selected.length, 1);
+    assert.equal(preview.elGrid.classList.contains('is-letter-alphabet'), true);
+    assert.equal(preview.elGrid.children.some(btn => btn.classList.contains('is-selected')), false);
   });
 });
 
 describe('Tapping "Type letter…" opens the big A–Z picker', () => {
   for (const supportLevel of ['standard', 'full']) {
-    it(`${supportLevel}: tap box -> picker opens -> E filters -> 1 tile tap adds and closes the picker`, () => {
+    it(`${supportLevel}: tap box -> A–Z grid -> E filters -> Enter adds the top match and closes the picker`, () => {
       const h = loadInlineFilterHarness({ supportLevel });
       assert.equal(h.elSearchBar.hidden, true);
 
@@ -805,15 +818,18 @@ describe('Tapping "Type letter…" opens the big A–Z picker', () => {
       assert.equal(h.getSearchOpen(), true);
       assert.equal(h.elSearchBar.hidden, false);
       assert.equal(h.elSearchLetters.children.length, 26);
+      assert.equal(h.elGrid.classList.contains('is-letter-alphabet'), true);
+      assert.deepEqual(h.getTileLabels(), [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ']);
       assert.equal(h.elInlineLetterInput.getAttribute('inputmode'), 'none');
 
       h.tapLetter('E');
       assert.equal(h.elInlineLetterInput.value, 'e');
-      const labels = h.getTileLabels();
-      assert.ok(labels.length > 0 && labels.every(l => l.toLowerCase().startsWith('e')), labels.join(', '));
+      assert.deepEqual(h.getTileLabels(), [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ']);
+      const top = h.getMatchLabels()[0];
+      assert.ok(top && top.toLowerCase().startsWith('e'), top);
 
-      h.tapTileAt(0);
-      assert.deepEqual(h.getTokenTexts(), [labels[0]]);
+      h.keydown('Enter');
+      assert.deepEqual(h.getTokenTexts(), [top]);
       assert.equal(h.getSearchOpen(), false);
       assert.equal(h.elSearchBar.hidden, true);
       assert.equal(h.elInlineLetterInput.value, '');
@@ -844,7 +860,8 @@ describe('Tapping "Type letter…" opens the big A–Z picker', () => {
     h.tapInlineInput();
     h.type('m');
     assert.equal(h.getSearchOpen(), true);
-    assert.ok(h.getTileLabels().every(l => l.toLowerCase().startsWith('m')));
+    assert.deepEqual(h.getTileLabels(), [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ']);
+    assert.ok(h.getMatchLabels().every(l => l.toLowerCase().startsWith('m')));
     h.keydown('Enter');
     assert.equal(h.getTokenTexts().length, 1);
     assert.equal(h.getSearchOpen(), false);
@@ -863,7 +880,7 @@ describe('Tapping "Type letter…" opens the big A–Z picker', () => {
     assert.equal(h.elInlineLetterInput.focused, true);
     assert.equal(h.elBtnNativeKeyboard.getAttribute('aria-pressed'), 'true');
     h.type('e');
-    h.tapTileAt(0);
+    h.keydown('Enter');
     assert.equal(h.elInlineLetterInput.getAttribute('inputmode'), 'none');
     assert.equal(h.elBtnNativeKeyboard.getAttribute('aria-pressed'), 'false');
   });
@@ -956,5 +973,122 @@ describe('shared 1-tap searchQuery', () => {
     assert.equal(preview.getSearchQuery(), 'ma');
     assert.equal(preview.elWordPreviewBar.hidden, false);
     assert.equal(preview.bodyClassList.contains('has-word-preview'), true);
+  });
+});
+
+describe('type-a-letter alphabet in #tile-grid', () => {
+  const LETTERS = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
+
+  it('declares A–Z order on #tile-grid and renders that order as letter buttons', () => {
+    const gridTag = indexHtml.match(/<main[^>]*id="tile-grid"[^>]*>/);
+    assert.ok(gridTag, 'Missing #tile-grid');
+    assert.match(gridTag[0], /data-letter-alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZ"/);
+    assert.match(appJs, /function gridLetterOrder\(\)/);
+    assert.match(appJs, /getAttribute\('data-letter-alphabet'\)/);
+    assert.match(appJs, /className = 'grid-letter-btn'/);
+    assert.match(appJs, /setAttribute\('aria-label', `Letter \$\{ch\}`\)/);
+    assert.match(appJs, /className = 'grid-letter-label'/);
+    assert.match(appJs, /is-letter-alphabet/);
+    assert.doesNotMatch(
+      extractSection(appJs, 'function createGridLetterButton(', 'function renderGridLetterAlphabet()'),
+      /word-tile/
+    );
+
+    const h = loadInlineFilterHarness();
+    h.elGrid.setAttribute('data-letter-alphabet', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ');
+    h.tapInlineInput();
+    assert.equal(h.elGrid.getAttribute('aria-label'), 'Letters A to Z');
+    assert.equal(h.elGrid.dataset.view, 'letters');
+    assert.equal(h.elGrid.classList.contains('is-letter-alphabet'), true);
+    assert.equal(h.elGrid.children.length, 26);
+    assert.deepEqual(h.elGrid.children.map(btn => btn.dataset.letter), LETTERS);
+    assert.deepEqual(h.getTileLabels(), LETTERS);
+    assert.ok(h.elGrid.children.every((btn, i) => {
+      return btn.classList.contains('grid-letter-btn')
+        && !btn.classList.contains('word-tile')
+        && btn.getAttribute('aria-label') === `Letter ${LETTERS[i]}`
+        && btn.children[0].classList.contains('grid-letter-label')
+        && btn.children[0].textContent === LETTERS[i];
+    }));
+  });
+
+  it('sizes letter keys at 2× .search-letter-btn, wraps them, and does not stretch to word-tile size', () => {
+    const strip = extractSection(stylesCss, '.search-letter-btn {', '}');
+    const stripW = Number(strip.match(/min-width:\s*(\d+)px/)[1]);
+    const stripH = Number(strip.match(/min-height:\s*(\d+)px/)[1]);
+    assert.equal(stripW, 56);
+    assert.equal(stripH, 54);
+
+    const letterCss = extractSection(stylesCss, '/* letter-alphabet-grid */', '/* letter-alphabet-grid-end */');
+    const btn = extractSection(letterCss, '.grid-letter-btn {', '}');
+    assert.equal(Number(btn.match(/min-width:\s*(\d+)px/)[1]), stripW * 2);
+    assert.equal(Number(btn.match(/min-height:\s*(\d+)px/)[1]), stripH * 2);
+    assert.match(btn, /width:\s*112px/);
+    assert.match(btn, /height:\s*108px/);
+    assert.match(btn, /max-width:\s*112px/);
+    assert.match(btn, /max-height:\s*108px/);
+    assert.match(btn, /font-size:\s*46px/);
+    assert.doesNotMatch(btn, /word-tile|1fr/);
+
+    assert.match(letterCss, /\.tile-grid\.is-letter-alphabet/);
+    assert.match(letterCss, /\.tile-grid\.is-paging\.is-letter-alphabet/);
+    assert.match(letterCss, /\.tile-grid\.is-scrolling\.is-letter-alphabet/);
+    assert.match(letterCss, /\.tile-grid\.is-scrolling\.is-letter-alphabet\[data-scroll-fit="scroll"\]/);
+    assert.match(letterCss, /\.tile-grid\.is-scrolling\.is-letter-alphabet\[data-scroll-fit="stretch"\]/);
+    assert.match(letterCss, /grid-template-columns:\s*repeat\(auto-fill,\s*112px\)\s*!important/);
+    assert.match(letterCss, /grid-template-rows:\s*none\s*!important/);
+    assert.match(letterCss, /grid-auto-rows:\s*108px\s*!important/);
+    assert.match(letterCss, /align-content:\s*start\s*!important/);
+    assert.match(letterCss, /overflow-y:\s*auto\s*!important/);
+    assert.match(letterCss, /-webkit-overflow-scrolling:\s*touch/);
+    assert.match(letterCss, /touch-action:\s*pan-y/);
+    assert.doesNotMatch(letterCss, /minmax\(0,\s*1fr\)|minmax\(var\(--scroll-row-height/);
+    assert.doesNotMatch(letterCss, /overflow-y:\s*hidden/);
+    assert.doesNotMatch(letterCss, /@media/);
+    assert.match(letterCss, /body\.is-searching #pagination-bar/);
+    assert.match(letterCss, /\.tile-grid\.is-letter-alphabet \+ #pagination-bar/);
+    assert.match(letterCss, /display:\s*none\s*!important/);
+  });
+
+  it('appends a tapped letter, hides word pagination in scrolling and paging, and restores the word grid on Done', () => {
+    const scrolling = loadInlineFilterHarness({ activeTab: 'starters' });
+    scrolling.sandbox.prefs.navigationMode = 'scrolling';
+    scrolling.elGrid.classList.add('is-scrolling');
+    scrolling.sandbox.renderAll();
+    scrolling.tapInlineInput();
+    assert.equal(scrolling.elGrid.classList.contains('is-letter-alphabet'), true);
+    assert.equal(scrolling.elGrid.classList.contains('is-scrolling'), true);
+    assert.equal(scrolling.elPaginationBar.hidden, true);
+    assert.deepEqual(scrolling.getTileLabels(), LETTERS);
+
+    scrolling.elGrid.children.find(btn => btn.dataset.letter === 'M').click();
+    assert.equal(scrolling.getSearchQuery(), 'm');
+    assert.equal(scrolling.elInlineLetterInput.value, 'm');
+    assert.deepEqual(scrolling.getTokenTexts(), []);
+    scrolling.elGrid.children.find(btn => btn.dataset.letter === 'A').click();
+    assert.equal(scrolling.getSearchQuery(), 'ma');
+    assert.equal(scrolling.elGrid.classList.contains('is-letter-alphabet'), true);
+    assert.equal(scrolling.elPaginationBar.hidden, true);
+
+    scrolling.elBtnSearchClose.click();
+    assert.equal(scrolling.getSearchOpen(), false);
+    assert.equal(scrolling.elGrid.classList.contains('is-letter-alphabet'), false);
+    assert.equal(scrolling.elGrid.getAttribute('aria-label'), 'Word choices');
+    assert.equal(scrolling.elGrid.dataset.view === 'letters', false);
+    assert.ok(scrolling.elGrid.children.every(btn => btn.classList.contains('word-tile')));
+
+    const paging = loadInlineFilterHarness({ activeTab: 'starters' });
+    paging.sandbox.prefs.navigationMode = 'paging';
+    paging.elGrid.classList.add('is-paging');
+    paging.sandbox.renderAll();
+    assert.equal(paging.elPaginationBar.hidden, false, 'paging word board still paginates before the alphabet opens');
+    assert.ok(paging.elGrid.children.every(btn => btn.classList.contains('word-tile')));
+    paging.tapInlineInput();
+    assert.equal(paging.elGrid.classList.contains('is-paging'), true, 'paging nav class stays; letter layout is the shared CSS grid');
+    assert.equal(paging.elGrid.classList.contains('is-letter-alphabet'), true);
+    assert.equal(paging.elGrid.children.length, 26);
+    assert.deepEqual(paging.getTileLabels(), LETTERS);
+    assert.equal(paging.elPaginationBar.hidden, true, 'word-result pagination is hidden while the alphabet is shown');
+    assert.ok(paging.elGrid.children.every(btn => !btn.classList.contains('word-tile')));
   });
 });

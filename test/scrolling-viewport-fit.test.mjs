@@ -762,6 +762,45 @@ describe('bottom safe-area consolidation, zero-inset minimum, and viewport-fit a
     assert.match(appJs, /window\.visualViewport\.addEventListener\('resize',\s*onVisualViewportResize\)/);
   });
 
+  it('keeps type-a-letter alphabet keys at 2× strip size in paging, scrolling, phone, and tablet', () => {
+    const strip = extractSection(stylesCss, '.search-letter-btn {', '}');
+    assert.match(strip, /min-width:\s*56px/);
+    assert.match(strip, /min-height:\s*54px/);
+
+    const letterCss = extractSection(stylesCss, '/* letter-alphabet-grid */', '/* letter-alphabet-grid-end */');
+    assert.match(letterCss, /\.tile-grid\.is-paging\.is-letter-alphabet/);
+    assert.match(letterCss, /\.tile-grid\.is-scrolling\.is-letter-alphabet\[data-scroll-fit="scroll"\]/);
+    assert.match(letterCss, /\.tile-grid\.is-scrolling\.is-letter-alphabet\[data-scroll-fit="stretch"\]/);
+    assert.match(letterCss, /body\.is-filtering \.tile-grid\.is-letter-alphabet:not\(\.is-topics-hub\)/);
+    assert.match(letterCss, /grid-template-columns:\s*repeat\(auto-fill,\s*112px\)\s*!important/);
+    assert.match(letterCss, /grid-template-rows:\s*none\s*!important/);
+    assert.match(letterCss, /grid-auto-rows:\s*108px\s*!important/);
+    assert.match(letterCss, /align-content:\s*start\s*!important/);
+    assert.match(letterCss, /overflow-y:\s*auto\s*!important/);
+    assert.match(letterCss, /-webkit-overflow-scrolling:\s*touch/);
+    assert.match(letterCss, /touch-action:\s*pan-y/);
+    assert.doesNotMatch(letterCss, /1fr|minmax\(var\(--scroll-row-height|overflow-y:\s*hidden|@media/);
+
+    const btn = extractSection(letterCss, '.grid-letter-btn {', '}');
+    assert.match(btn, /min-width:\s*112px/);
+    assert.match(btn, /min-height:\s*108px/);
+    assert.match(btn, /max-width:\s*112px/);
+    assert.match(btn, /max-height:\s*108px/);
+    assert.match(btn, /font-size:\s*46px/);
+    assert.doesNotMatch(btn, /word-tile/);
+
+    assert.match(letterCss, /body\.is-searching #pagination-bar[\s\S]*display:\s*none\s*!important/);
+    assert.match(appJs, /letterPickerOpen/);
+    assert.match(appJs, /renderGridLetterAlphabet\(\)/);
+    assert.match(appJs, /renderPagination\(\{ page: 1, totalPages: 1, hasPrev: false, hasNext: false \}, false, ui\)/);
+    assert.match(indexHtml, /data-letter-alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZ"/);
+
+    const renderSrc = extractSection(appJs, 'function renderTiles()', 'function renderAll()');
+    const letterIdx = renderSrc.indexOf('if (letterPickerOpen)');
+    const pagingIdx = renderSrc.indexOf('if (isPaging)');
+    assert.ok(letterIdx !== -1 && pagingIdx !== -1 && letterIdx < pagingIdx, 'alphabet replaces paged word tiles while the picker is open');
+  });
+
   it('exports SAFE_AREA_VIEWPORTS (390x690 & 690x390) and wires runSafeAreaAudit into runV12FeatureAudit', () => {
     assert.deepEqual(
       SAFE_AREA_VIEWPORTS.map((v) => [v.width, v.height]),
