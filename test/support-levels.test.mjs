@@ -537,6 +537,42 @@ describe('Progressive disclosure DOM visibility, tabs & column clamping', () => 
     assert.match(h.elGridColsNote.textContent, /1–2 column/);
   });
 
+  it('Essential hides type-a-letter and does not leave the alphabet up if the picker was open', () => {
+    const h = loadSupportLevelHarness({ initialPrefs: { supportLevel: 'standard' } });
+    assert.equal(h.sandbox.isSupportFeatureEnabled('inlineFilter'), true);
+
+    h.sandbox.searchOpen = true;
+    h.sandbox.searchQuery = 'ma';
+    h.body.classList.add('is-searching');
+    h.body.classList.add('is-filtering');
+    h.els.get('search-bar').hidden = false;
+    h.els.get('inline-letter-input').value = 'ma';
+    h.sandbox.renderTiles();
+    assert.equal(h.elGrid.classList.contains('is-letter-alphabet'), true, 'standard type-a-letter shows A–Z');
+
+    h.setLevel('essential');
+    assert.equal(h.body.dataset.supportLevel, 'essential');
+    assert.equal(h.sandbox.isSupportFeatureEnabled('inlineFilter'), false);
+    assert.equal(h.sandbox.isSupportFeatureEnabled('search'), false);
+    assert.equal(h.sandbox.searchOpen, false);
+    assert.equal(h.sandbox.searchQuery, '');
+    assert.equal(h.els.get('search-bar').hidden, true);
+    assert.equal(h.els.get('inline-letter-input').value, '');
+    assert.equal(h.body.classList.contains('is-filtering'), false);
+    assert.equal(h.body.classList.contains('is-searching'), false);
+    assert.equal(h.elGrid.classList.contains('is-letter-alphabet'), false);
+    assert.equal(h.elGrid.children.some(btn => btn.classList.contains('grid-letter-btn')), false);
+    assert.ok(h.elGrid.children.length > 0);
+    assert.ok(h.elGrid.children.every(btn => btn.classList.contains('word-tile')));
+
+    h.sandbox.searchOpen = true;
+    h.sandbox.searchQuery = 'e';
+    h.sandbox.renderAll();
+    assert.equal(h.sandbox.searchOpen, false, 'Essential render must not keep type-a-letter open');
+    assert.equal(h.elGrid.classList.contains('is-letter-alphabet'), false);
+    assert.equal(h.els.get('search-bar').hidden, true);
+  });
+
   it('Level 2 (Standard, default): shows core tabs (+ Next Words when building) and hides Full-only chrome', () => {
     const h = loadSupportLevelHarness({
       initialPrefs: { cols: 8, pinnedTopics: ['sports', 'food'] },
