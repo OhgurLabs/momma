@@ -379,8 +379,7 @@ const elBtnInlineFilterClear = document.getElementById('btn-inline-filter-clear'
 const elBtnNativeKeyboard = document.getElementById('btn-native-keyboard');
 const elBtnSearchBack = document.getElementById('btn-search-back');
 const elBtnSearchClose = document.getElementById('btn-search-close');
-const elSearchLetters = document.getElementById('search-letters');
-const elSearchLetterGroups = document.getElementById('search-letter-groups');
+const elSearchWordOptions = document.getElementById('search-word-options');
 const elBtnLettersPrev = document.getElementById('btn-letters-prev');
 const elBtnLettersNext = document.getElementById('btn-letters-next');
 const elBtnPreviewMode = document.getElementById('btn-preview-mode');
@@ -1853,6 +1852,33 @@ function renderGridLetterAlphabet() {
   }
 }
 
+function renderSearchWordOptions(items) {
+  if (typeof elSearchWordOptions === 'undefined' || !elSearchWordOptions) return;
+  const open = typeof searchOpen !== 'undefined' && Boolean(searchOpen);
+  elSearchWordOptions.innerHTML = '';
+  if (!open) return;
+  const list = Array.isArray(items)
+    ? items
+    : (typeof getCurrentTiles === 'function' ? getCurrentTiles() : []);
+  elSearchWordOptions.scrollLeft = 0;
+  for (const item of list) {
+    const label = String(item?.text || '').trim();
+    if (!label) continue;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'search-word-option';
+    b.dataset.role = item.role || 'next';
+    if (item.insertText) b.dataset.insertText = String(item.insertText);
+    if (item.isCustomSearchInsert) b.dataset.customInsert = 'true';
+    b.textContent = label;
+    b.addEventListener('click', () => {
+      if (typeof handleTilePress === 'function') handleTilePress(item);
+      else handleTileTap(item);
+    });
+    elSearchWordOptions.appendChild(b);
+  }
+}
+
 function renderTiles() {
   const ui = getUiStrings(prefs.lang);
   if (typeof getActiveCols === 'function' && typeof getGridRows === 'function' && typeof getColsTier === 'function') {
@@ -1872,6 +1898,7 @@ function renderTiles() {
     : ((typeof searchOpen !== 'undefined' && Boolean(searchOpen))
       || (typeof searchQuery !== 'undefined' && String(searchQuery).trim().length > 0));
   const allItems = getCurrentTiles();
+  if (typeof renderSearchWordOptions === 'function') renderSearchWordOptions(allItems);
   const isTopicsHub = !isSearching && activeTab === 'topics';
   const isPaging = prefs.navigationMode === 'paging';
   let visibleItems = allItems;
@@ -3110,28 +3137,6 @@ function renderWordPreview() {
   }
 }
 
-function updateActiveLetterGroup(letter) {
-  if (!elSearchLetterGroups) return;
-  const code = (letter || 'A').toUpperCase().charCodeAt(0);
-  const activeGroup = code >= 83 ? 'S' : code >= 74 ? 'J' : 'A';
-  for (const btn of elSearchLetterGroups.querySelectorAll('.letter-group-btn')) {
-    btn.classList.toggle('is-active', btn.dataset.group === activeGroup);
-  }
-}
-
-function scrollLetterStripTo(letter) {
-  if (!elSearchLetters) return;
-  const targetBtn = elSearchLetters.querySelector(`[data-letter="${letter}"]`);
-  if (targetBtn) {
-    const leftOffset = targetBtn.offsetLeft - elSearchLetters.offsetLeft;
-    elSearchLetters.scrollTo({
-      left: Math.max(0, leftOffset - 2),
-      behavior: 'smooth',
-    });
-  }
-  updateActiveLetterGroup(letter);
-}
-
 function setSearchOpen(open, focusInput = true) {
   if (open && !isSupportFeatureEnabled('search') && !isSupportFeatureEnabled('inlineFilter')) return;
   searchOpen = Boolean(open);
@@ -3157,41 +3162,16 @@ function setSearchOpen(open, focusInput = true) {
   }
 }
 
-if (elSearchLetters) {
-  elSearchLetters.innerHTML = '';
-  for (const ch of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'search-letter-btn';
-    b.dataset.letter = ch;
-    b.textContent = ch;
-    b.setAttribute('aria-label', `Letter ${ch}`);
-    b.addEventListener('click', () => {
-      const nextChar = ch.toLowerCase();
-      onSearchQueryInput(searchQuery + nextChar);
-    });
-    elSearchLetters.appendChild(b);
-  }
-}
-
-if (elSearchLetterGroups) {
-  for (const gBtn of elSearchLetterGroups.querySelectorAll('.letter-group-btn')) {
-    gBtn.addEventListener('click', () => {
-      scrollLetterStripTo(gBtn.dataset.group || 'A');
-    });
-  }
-}
-
 elBtnLettersPrev?.addEventListener('click', () => {
-  if (!elSearchLetters) return;
-  const step = Math.max(180, Math.floor(elSearchLetters.clientWidth * 0.8));
-  elSearchLetters.scrollBy({ left: -step, behavior: 'smooth' });
+  if (!elSearchWordOptions) return;
+  const step = Math.max(180, Math.floor(elSearchWordOptions.clientWidth * 0.8));
+  elSearchWordOptions.scrollBy({ left: -step, behavior: 'smooth' });
 });
 
 elBtnLettersNext?.addEventListener('click', () => {
-  if (!elSearchLetters) return;
-  const step = Math.max(180, Math.floor(elSearchLetters.clientWidth * 0.8));
-  elSearchLetters.scrollBy({ left: step, behavior: 'smooth' });
+  if (!elSearchWordOptions) return;
+  const step = Math.max(180, Math.floor(elSearchWordOptions.clientWidth * 0.8));
+  elSearchWordOptions.scrollBy({ left: step, behavior: 'smooth' });
 });
 
 elBtnPreviewMode?.addEventListener('click', () => {
@@ -3216,12 +3196,6 @@ elBtnPreviewHone?.addEventListener('click', () => {
   if (chosenText) searchQuery = chosenText;
   syncSearchInputs();
   setSearchOpen(true, false);
-  if (chosenText) {
-    const firstLetter = chosenText[0].toUpperCase();
-    if (/^[A-Z]$/.test(firstLetter)) {
-      scrollLetterStripTo(firstLetter);
-    }
-  }
 });
 
 elBtnPreviewClear?.addEventListener('click', () => {

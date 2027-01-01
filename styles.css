@@ -2558,35 +2558,6 @@ html[dir="rtl"] .back-topics-arrow {
   border-color: var(--select-border);
 }
 
-.search-letter-groups {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.letter-group-btn {
-  min-height: 46px;
-  padding: 0 8px;
-  border-radius: 12px;
-  border: 2px solid var(--border);
-  background: var(--surface-2);
-  color: var(--text);
-  font-size: 17px;
-  font-weight: 800;
-  letter-spacing: 0.03em;
-  cursor: pointer;
-}
-.letter-group-btn:active {
-  transform: scale(0.96);
-}
-.letter-group-btn.is-active {
-  background: var(--select-bg);
-  color: var(--select-text);
-  border-color: var(--select-border);
-}
-
 .search-letter-scroller {
   display: flex;
   align-items: stretch;
@@ -2614,7 +2585,7 @@ html[dir="rtl"] .back-topics-arrow {
   transform: scale(0.95);
 }
 
-.search-letter-strip {
+.search-word-strip {
   flex: 1 1 auto;
   min-width: 0;
   display: flex;
@@ -2626,30 +2597,8 @@ html[dir="rtl"] .back-topics-arrow {
   scrollbar-width: none;
   padding: 2px 2px 4px;
 }
-.search-letter-strip::-webkit-scrollbar {
+.search-word-strip::-webkit-scrollbar {
   display: none;
-}
-
-.search-letter-btn {
-  flex: 0 0 auto;
-  min-width: 56px;
-  min-height: 54px;
-  padding: 0 10px;
-  border-radius: 12px;
-  border: 2px solid var(--tile-border);
-  border-bottom: 4px solid var(--tile-edge);
-  background: var(--tile-bg);
-  color: var(--tile-text);
-  font-size: 23px;
-  font-weight: 800;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-.search-letter-btn:active {
-  transform: scale(0.94);
-  background: var(--tile-bg-press);
 }
 
 /* ── Highlighted Word Preview Strip ──────────────────── */
@@ -2784,7 +2733,8 @@ body.theme-night .word-tile.is-selected:active {
   display: none;
 }
 
-.preview-opt-btn {
+.preview-opt-btn,
+.search-word-option {
   flex: 0 0 auto;
   min-height: 50px;
   padding: 0 16px;
@@ -2798,7 +2748,8 @@ body.theme-night .word-tile.is-selected:active {
   cursor: pointer;
   white-space: nowrap;
 }
-.preview-opt-btn:active {
+.preview-opt-btn:active,
+.search-word-option:active {
   transform: scale(0.95);
   background: var(--tile-bg-press);
 }
@@ -2817,16 +2768,6 @@ body.theme-night .word-tile.is-selected:active {
   .search-picker-head {
     gap: 5px;
   }
-  .search-letter-groups {
-    gap: 5px;
-  }
-  .letter-group-btn {
-    min-height: 46px;
-    padding: 0 2px;
-    font-size: 16px;
-    letter-spacing: 0;
-    white-space: nowrap;
-  }
   .letter-scroll-btn {
     min-width: 44px;
     min-height: 52px;
@@ -2840,7 +2781,8 @@ body.theme-night .word-tile.is-selected:active {
   .preview-hone-btn,
   .preview-clear-btn,
   .preview-scroll-btn,
-  .preview-opt-btn {
+  .preview-opt-btn,
+  .search-word-option {
     min-height: 46px;
     font-size: 16px;
   }
@@ -2965,15 +2907,8 @@ body.has-word-preview .tile-grid:not(.is-topics-hub) {
   body.has-word-preview .tile-grid:not(.is-topics-hub) {
     grid-auto-rows: minmax(58px, 1fr);
   }
-  body.is-searching.has-word-preview .search-letter-groups {
-    gap: 6px;
-  }
-  body.is-searching.has-word-preview .letter-group-btn {
-    min-height: 36px;
-    font-size: 15px;
-  }
   body.is-searching.has-word-preview .letter-scroll-btn,
-  body.is-searching.has-word-preview .search-letter-btn {
+  body.is-searching.has-word-preview .search-word-option {
     min-height: 46px;
   }
   body.is-searching.has-word-preview .word-preview-sub {
@@ -3590,11 +3525,10 @@ body[data-support-level="essential"] .word-tile.is-xlong .word-tile-label {
     border-radius: 12px;
   }
 
-  #search-bar .letter-group-btn {
+  #search-bar .search-word-option {
     min-height: 44px;
-    padding: 0 6px;
-    font-size: 15px;
-    white-space: nowrap;
+    padding: 0 12px;
+    font-size: 16px;
   }
 
   #search-bar .letter-scroll-btn {
@@ -3608,7 +3542,7 @@ body[data-support-level="essential"] .word-tile.is-xlong .word-tile-label {
     font-size: 15px;
   }
 
-  /* Height is scarce: groups, controls, and the 56×54 letters share one row. */
+  /* Height is scarce: controls and the word strip share one row on wide screens. */
   @media (min-width: 720px) {
     #search-bar {
       flex-direction: row;
@@ -3619,11 +3553,6 @@ body[data-support-level="essential"] .word-tile.is-xlong .word-tile-label {
       flex: 0 0 auto;
       order: 2;
       gap: 5px;
-    }
-
-    #search-bar .search-letter-groups {
-      grid-template-columns: repeat(3, 46px);
-      gap: 4px;
     }
 
     #search-bar .search-letter-scroller {
@@ -3953,7 +3882,7 @@ body.theme-night:has(.tab-btn.is-urgent-tab.is-active) #tile-grid .word-tile.is-
 }
 
 /* letter-alphabet-grid */
-/* Type-a-letter: A–Z in #tile-grid at 2× .search-letter-btn (56×54 → 112×108).
+/* Type-a-letter: A–Z in #tile-grid at 2× the old strip letter buttons (56×54 → 112×108).
    Fixed keys, not stretched word tiles. Same wrap in paging and scrolling,
    on phone and tablet. The grid scrolls vertically when the letters do not fit. */
 .tile-grid.is-letter-alphabet,

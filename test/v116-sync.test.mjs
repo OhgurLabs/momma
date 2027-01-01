@@ -57,21 +57,22 @@ describe('v1.1.2–v1.1.6 sync verification', () => {
     assert.match(watermarkMatch[1], /pointer-events:\s*none;/);
   });
 
-  it('wires A–I / J–R / S–Z letter groups and ◀ / ▶ scroller controls in index.html and app.js', () => {
-    assert.match(html, /id="search-letter-groups"/);
-    assert.match(html, /data-group="A"[^>]*>A\s*[–-]\s*I</);
-    assert.match(html, /data-group="J"[^>]*>J\s*[–-]\s*R</);
-    assert.match(html, /data-group="S"[^>]*>S\s*[–-]\s*Z</);
+  it('wires the word-option strip and ◀ / ▶ scroller controls without A–I / J–R / S–Z jumps', () => {
+    assert.doesNotMatch(html, /id="search-letter-groups"/);
+    assert.doesNotMatch(html, /id="search-letters"/);
+    assert.doesNotMatch(html, /class="letter-group-btn"/);
+    assert.match(html, /id="search-word-options"/);
 
     assert.match(html, /id="btn-letters-prev"[^>]*>◀</);
     assert.match(html, /id="btn-letters-next"[^>]*>▶</);
 
     assert.match(app, /const elBtnLettersPrev = document\.getElementById\('btn-letters-prev'\);/);
     assert.match(app, /const elBtnLettersNext = document\.getElementById\('btn-letters-next'\);/);
-    assert.match(app, /querySelectorAll\('\.letter-group-btn'\)/);
+    assert.match(app, /function renderSearchWordOptions\(/);
     assert.match(app, /elBtnLettersPrev\?\.addEventListener\('click'/);
     assert.match(app, /elBtnLettersNext\?\.addEventListener\('click'/);
-    assert.match(app, /function scrollLetterStripTo\(/);
+    assert.doesNotMatch(app, /querySelectorAll\('\.letter-group-btn'\)/);
+    assert.doesNotMatch(app, /function scrollLetterStripTo\(/);
   });
 
   it('wires #word-preview-bar select and deselect controls in index.html and app.js', () => {
