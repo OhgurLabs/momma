@@ -122,6 +122,7 @@ function loadInlineFilterHarness({
   previewMode = false,
   withWordPreview = false,
   onScreenKeyboard = true,
+  speakOnTap = false,
 } = {}) {
   const bodyClassList = createClassList();
   const elGrid = createFakeEl('main', 'tile-grid');
@@ -173,6 +174,13 @@ function loadInlineFilterHarness({
     "elInlineLetterInput?.addEventListener('input'",
     "document.getElementById('btn-keyboard')"
   );
+  const previewAddSrc = withWordPreview
+    ? extractSection(
+      appJs,
+      "elBtnPreviewAdd?.addEventListener('click'",
+      "elBtnPreviewClear?.addEventListener('click'"
+    )
+    : '';
 
   let now = 1000;
   let spokenCalls = [];
@@ -199,7 +207,7 @@ function loadInlineFilterHarness({
     prefs: {
       lang: 'en',
       speakLang: 'same',
-      speakOnTap: false,
+      speakOnTap,
       cols: 'auto',
       navigationMode: 'scrolling',
       supportLevel,
@@ -269,7 +277,7 @@ function loadInlineFilterHarness({
   sandbox.PREDICTION_SEARCH_WORDS = ['email', 'everyone', 'everything', 'make', 'maybe', 'ready', 'really', 'restroom'];
 
   vm.runInContext(
-    `${supportLevelSrc}\n${getTokenTextsSrc}\n${colsSrc}\n${pageSizeSrc}\n${tabAndTileSrc}\n${undoClearSrc}\n${finderHelpersSrc}\n${previewSrc}\n${pickerSrc}\n${inlineWiringSrc}`,
+    `${supportLevelSrc}\n${getTokenTextsSrc}\n${colsSrc}\n${pageSizeSrc}\n${tabAndTileSrc}\n${undoClearSrc}\n${finderHelpersSrc}\n${previewSrc}\n${pickerSrc}\n${inlineWiringSrc}\n${previewAddSrc}`,
     sandbox
   );
   if (withWordPreview && !String(sandbox.renderWordPreview).includes('elWordPreviewBar')) {
@@ -614,6 +622,11 @@ describe('app.js inline letter filter behavioral tests', () => {
     assert.equal(h.elInlineLetterInput.value, '');
     assert.equal(h.elBtnInlineFilterClear.hidden, true);
     assert.equal(h.bodyClassList.contains('is-filtering'), false);
+    assert.equal(h.getSearchOpen(), false);
+    assert.equal(h.elSearchBar.hidden, true);
+    assert.equal(h.elGrid.classList.contains('is-letter-alphabet'), false);
+    assert.equal(h.elGrid.getAttribute('aria-label'), 'Word choices');
+    assert.ok(h.elGrid.children.every(btn => btn.classList.contains('word-tile')));
     assert.equal(h.getActiveTab(), 'questions');
 
     // Clear button (✕)
@@ -627,6 +640,10 @@ describe('app.js inline letter filter behavioral tests', () => {
     h.elBtnSearchClose.click();
     assert.equal(h.getSearchOpen(), false);
     assert.equal(h.bodyClassList.contains('is-filtering'), false);
+    assert.equal(h.elSearchBar.hidden, true);
+    assert.equal(h.elGrid.classList.contains('is-letter-alphabet'), false);
+    assert.equal(h.elGrid.getAttribute('aria-label'), 'Word choices');
+    assert.ok(h.elGrid.children.every(btn => btn.classList.contains('word-tile')));
     assert.equal(h.getActiveTab(), 'questions');
 
     // Tab click resets filter
@@ -635,6 +652,11 @@ describe('app.js inline letter filter behavioral tests', () => {
     assert.equal(h.getSearchQuery(), '');
     assert.equal(h.elInlineLetterInput.value, '');
     assert.equal(h.elBtnInlineFilterClear.hidden, true);
+    assert.equal(h.getSearchOpen(), false);
+    assert.equal(h.elSearchBar.hidden, true);
+    assert.equal(h.bodyClassList.contains('is-filtering'), false);
+    assert.equal(h.elGrid.classList.contains('is-letter-alphabet'), false);
+    assert.ok(h.elGrid.children.every(btn => btn.classList.contains('word-tile')));
     assert.equal(h.getActiveTab(), 'urgent');
 
     // Undo resets filter
@@ -892,8 +914,15 @@ describe('Tapping "Type letter…" opens the big A–Z picker', () => {
   it('stays closed in Essential', () => {
     const h = loadInlineFilterHarness({ supportLevel: 'essential' });
     h.tapInlineInput();
+    h.elInlineLetterInput.value = 'ma';
+    h.elInlineLetterInput.dispatch('input');
     assert.equal(h.getSearchOpen(), false);
     assert.equal(h.elSearchBar.hidden, true);
+    assert.equal(h.getSearchQuery(), '');
+    assert.deepEqual(h.getWordOptionLabels(), []);
+    assert.equal(h.elGrid.classList.contains('is-letter-alphabet'), false);
+    assert.ok(h.elGrid.children.every(btn => btn.classList.contains('word-tile')));
+    assert.equal(h.elGrid.children.some(btn => btn.classList.contains('grid-letter-btn')), false);
   });
 
   it('has one letter box: the picker sits between the sentence bar and the tabs with no second input', () => {
@@ -1167,5 +1196,122 @@ describe('type-a-letter word options in the side strip', () => {
     assert.equal(preview.elWordPreviewBar.hidden, false);
     assert.equal(preview.elGrid.classList.contains('is-letter-alphabet'), true);
     assert.ok(preview.getWordOptionLabels().some(label => label.toLowerCase() === 'make'));
+  });
+
+  it('speaks a side-strip word on tap when speakOnTap is on, in scrolling and paging, and stays silent when it is off', () => {
+    const silent = loadInlineFilterHarness({ speakOnTap: false });
+    silent.tapInlineInput();
+    silent.type('ma');
+    silent.elSearchWordOptions.children.find(btn => btn.textContent.toLowerCase() === 'make').click();
+    assert.deepEqual(silent.getTokenTexts(), ['make']);
+    assert.deepEqual(silent.spokenCalls, []);
+    assert.equal(silent.getActiveTab(), 'next');
+    assert.equal(silent.elGrid.classList.contains('is-letter-alphabet'), false);
+
+    for (const navigationMode of ['scrolling', 'paging']) {
+      const voiced = loadInlineFilterHarness({ speakOnTap: true });
+      voiced.sandbox.prefs.navigationMode = navigationMode;
+      if (navigationMode === 'paging') voiced.elGrid.classList.add('is-paging');
+      voiced.tapInlineInput();
+      voiced.type('ma');
+      assert.equal(voiced.elGrid.classList.contains('is-letter-alphabet'), true);
+      assert.equal(voiced.elPaginationBar.hidden, true);
+      const makeBtn = voiced.elSearchWordOptions.children.find(btn => btn.textContent.toLowerCase() === 'make');
+      assert.ok(makeBtn, voiced.getWordOptionLabels().slice(0, 8).join(', '));
+      makeBtn.click();
+      assert.deepEqual(voiced.getTokenTexts(), ['make'], navigationMode);
+      assert.equal(voiced.spokenCalls.length, 1, navigationMode);
+      assert.equal(voiced.spokenCalls[0].text, 'make');
+      assert.equal(voiced.spokenCalls[0].opts.isFullSentence, false);
+      assert.equal(voiced.spokenCalls[0].opts.lang, 'en');
+      assert.equal(voiced.getSearchOpen(), false);
+      assert.equal(voiced.elSearchBar.hidden, true);
+      assert.equal(voiced.elGrid.classList.contains('is-letter-alphabet'), false);
+      assert.equal(voiced.getActiveTab(), 'next');
+      assert.ok(voiced.elModeBadge.textContent.startsWith('After '), navigationMode);
+      assert.ok(voiced.elGrid.children.every(btn => btn.classList.contains('word-tile')));
+      assert.deepEqual(voiced.getWordOptionLabels(), []);
+    }
+  });
+
+  it('Preview Add confirms a highlighted side-strip word, speaks it, and returns to Next Words', () => {
+    const h = loadInlineFilterHarness({
+      supportLevel: 'full',
+      previewMode: true,
+      withWordPreview: true,
+      speakOnTap: true,
+    });
+    h.tapInlineInput();
+    h.type('ma');
+    const makeBtn = h.elSearchWordOptions.children.find(btn => btn.textContent.toLowerCase() === 'make');
+    assert.ok(makeBtn);
+    makeBtn.click();
+    assert.deepEqual(h.getTokenTexts(), [], 'first side-strip tap only highlights');
+    assert.deepEqual(h.spokenCalls, [], 'highlight must not speak');
+    assert.equal(h.elWordPreviewBar.hidden, false);
+    assert.match(h.sandbox.elBtnPreviewAdd.textContent, /make/i);
+    assert.equal(h.elGrid.classList.contains('is-letter-alphabet'), true);
+
+    h.sandbox.elBtnPreviewAdd.click();
+    assert.deepEqual(h.getTokenTexts(), ['make']);
+    assert.equal(h.spokenCalls.length, 1);
+    assert.equal(h.spokenCalls[0].text, 'make');
+    assert.equal(h.spokenCalls[0].opts.lang, 'en');
+    assert.equal(h.spokenCalls[0].opts.isFullSentence, false);
+    assert.equal(h.getSearchQuery(), '');
+    assert.equal(h.getSearchOpen(), false);
+    assert.equal(h.elSearchBar.hidden, true);
+    assert.equal(h.elWordPreviewBar.hidden, true);
+    assert.equal(h.bodyClassList.contains('has-word-preview'), false);
+    assert.equal(h.elGrid.classList.contains('is-letter-alphabet'), false);
+    assert.equal(h.getActiveTab(), 'next');
+    assert.ok(h.elGrid.children.every(btn => btn.classList.contains('word-tile')));
+  });
+
+  it('adds Use "<typed>" in one tap even when Preview is on, and speaks the typed text', () => {
+    const h = loadInlineFilterHarness({
+      supportLevel: 'full',
+      previewMode: true,
+      withWordPreview: true,
+      speakOnTap: true,
+    });
+    h.tapInlineInput();
+    h.type('Kowalski');
+    const useBtn = h.elSearchWordOptions.children.find(btn => btn.dataset.customInsert === 'true');
+    assert.ok(useBtn);
+    assert.equal(useBtn.dataset.insertText, 'Kowalski');
+    useBtn.click();
+    assert.deepEqual(h.getTokenTexts(), ['Kowalski']);
+    assert.equal(h.spokenCalls.length, 1);
+    assert.equal(h.spokenCalls[0].text, 'Kowalski');
+    assert.equal(h.spokenCalls[0].opts.lang, 'en');
+    assert.equal(h.elWordPreviewBar.hidden, true);
+    assert.equal(h.getSearchOpen(), false);
+    assert.equal(h.elGrid.classList.contains('is-letter-alphabet'), false);
+    assert.equal(h.getActiveTab(), 'next');
+  });
+
+  it('Enter still selects the first side-strip match and restores the word grid', () => {
+    const h = loadInlineFilterHarness({ speakOnTap: true });
+    h.keydown('Enter');
+    assert.deepEqual(h.getTokenTexts(), []);
+    assert.deepEqual(h.spokenCalls, []);
+
+    h.tapInlineInput();
+    h.type('re');
+    const top = h.getWordOptionLabels()[0];
+    assert.ok(top);
+    assert.equal(h.getMatchLabels()[0], top);
+    assert.equal(h.elGrid.classList.contains('is-letter-alphabet'), true);
+    const { prevented } = h.keydown('Enter');
+    assert.equal(prevented, true);
+    assert.deepEqual(h.getTokenTexts(), [top]);
+    assert.equal(h.spokenCalls.length, 1);
+    assert.equal(h.spokenCalls[0].text, top);
+    assert.equal(h.getSearchOpen(), false);
+    assert.equal(h.elInlineLetterInput.value, '');
+    assert.equal(h.elGrid.classList.contains('is-letter-alphabet'), false);
+    assert.equal(h.getActiveTab(), 'next');
+    assert.ok(h.elGrid.children.every(btn => btn.classList.contains('word-tile')));
   });
 });

@@ -1297,6 +1297,170 @@ describe('v1.2 topic hub, pin labels, and fullscreen chrome', () => {
   });
 });
 
+describe('type-a-letter side-strip taps speak Display Language', () => {
+  function createClassList() {
+    const classes = new Set();
+    return {
+      add(...names) { for (const n of names) if (n) classes.add(n); },
+      remove(...names) { for (const n of names) classes.delete(n); },
+      toggle(name, force) {
+        const on = force === undefined ? !classes.has(name) : Boolean(force);
+        if (on) classes.add(name);
+        else classes.delete(name);
+      },
+      contains(name) { return classes.has(name); },
+    };
+  }
+
+  function createTapEl(tag = 'button') {
+    const listeners = new Map();
+    const el = {
+      tagName: String(tag).toUpperCase(),
+      type: 'button',
+      textContent: '',
+      dataset: {},
+      hidden: false,
+      children: [],
+      classList: createClassList(),
+      set className(val) {
+        for (const name of String(val || '').split(/\s+/).filter(Boolean)) el.classList.add(name);
+      },
+      get className() { return ''; },
+      set innerHTML(val) {
+        if (val === '') this.children = [];
+      },
+      get innerHTML() { return ''; },
+      setAttribute() {},
+      getAttribute() { return null; },
+      appendChild(node) { this.children.push(node); return node; },
+      append(...nodes) { this.children.push(...nodes); },
+      addEventListener(type, fn) {
+        const list = listeners.get(type) || [];
+        list.push(fn);
+        listeners.set(type, list);
+      },
+      click() {
+        for (const fn of (listeners.get('click') || [])) fn();
+      },
+    };
+    return el;
+  }
+
+  function loadSideStripTapHarness({ speakOnTap = true, previewMode = false } = {}) {
+    const buildTokenSrc = extractSection(appJs, 'function buildTokenObject(', 'function getEffectiveSpeakLang(');
+    const getTokenTextsSrc = extractSection(appJs, 'function getTokenTexts()', 'function getEffectiveSpeakLang()');
+    const closeSrc = extractSection(appJs, 'function syncSearchInputs()', 'function onSearchQueryInput(');
+    const handleTileTapSrc = extractSection(appJs, 'function handleTileTap(', 'function handleSpeakSentence(');
+    const highlightSrc = extractSection(appJs, 'function shouldHighlightBeforeAdd(item)', 'function handleTilePress(');
+    const pressSrc = extractSection(appJs, 'function handleTilePress(item)', 'function renderWordPreview(');
+    const wordOptSrc = extractSection(appJs, 'function renderSearchWordOptions(', 'function renderTiles()');
+
+    const spokenCalls = [];
+    let now = 1000;
+    const bodyClassList = createClassList();
+    const elSearchWordOptions = createTapEl('div');
+    const elSearchBar = createTapEl('section');
+    const agua = getLocalizedBoards('es').urgent.items.find(item => item.conceptId === 'urgent.water');
+    assert.ok(agua);
+    assert.notEqual(agua.text, 'Water');
+
+    const sandbox = {
+      document: {
+        body: { classList: bodyClassList },
+        createElement: (tag) => createTapEl(tag),
+      },
+      Date: { now: () => now },
+      normalizeKey,
+      prefs: {
+        lang: 'es',
+        speakLang: 'en',
+        speakOnTap,
+        supportLevel: 'full',
+        peopleList: ['Dad'],
+      },
+      tokenObjects: [],
+      activeTab: 'starters',
+      searchOpen: true,
+      searchQuery: 'ag',
+      previewMode,
+      selectedPreviewItem: null,
+      lastTapKey: '',
+      lastTapAt: 0,
+      elSearchWordOptions,
+      elSearchBar,
+      getCurrentTiles: () => [{ text: agua.text, role: agua.role || 'urgent' }],
+      isTranslationActive: () => true,
+      hasMissingOSVoice: () => false,
+      hasCachedNeuralVoiceForLang: () => false,
+      isSupportFeatureEnabled: () => true,
+      resetToFirstPage: () => {},
+      renderAll: () => {},
+      renderTiles: () => {},
+      speakText: (text, opts) => { spokenCalls.push({ text, opts }); },
+    };
+
+    vm.createContext(sandbox);
+    vm.runInContext(
+      `${buildTokenSrc}\n${getTokenTextsSrc}\n${closeSrc}\n${handleTileTapSrc}\n${highlightSrc}\n${pressSrc}\n${wordOptSrc}`,
+      sandbox
+    );
+    sandbox.renderSearchWordOptions();
+
+    return {
+      sandbox,
+      spokenCalls,
+      agua,
+      elSearchWordOptions,
+      elSearchBar,
+      bodyClassList,
+      tapOption() {
+        now += 400;
+        const btn = elSearchWordOptions.children.find(child => child.textContent === agua.text);
+        assert.ok(btn, 'Expected the Spanish display word in the side strip');
+        assert.equal(btn.classList.contains('search-word-option'), true);
+        btn.click();
+      },
+      tokens() {
+        return sandbox.tokenObjects.map(token => token.text);
+      },
+    };
+  }
+
+  it('speaks the side-strip display word in prefs.lang, not the speakLang translation', () => {
+    const h = loadSideStripTapHarness({ speakOnTap: true });
+    const translated = translateTokens(
+      [h.agua],
+      'en',
+      { peopleList: ['Dad'] }
+    );
+    assert.notEqual(translated.translatedSentence, h.agua.text);
+    assert.notEqual(translated.translatedSentence.toLowerCase(), h.agua.text.toLowerCase());
+
+    h.tapOption();
+
+    assert.deepEqual(h.tokens(), [h.agua.text]);
+    assert.equal(h.spokenCalls.length, 1);
+    assert.equal(h.spokenCalls[0].text, h.agua.text);
+    assert.notEqual(h.spokenCalls[0].text, translated.translatedSentence);
+    assert.equal(h.spokenCalls[0].opts.isFullSentence, false);
+    assert.equal(h.spokenCalls[0].opts.lang, 'es');
+    assert.notEqual(h.spokenCalls[0].opts.lang, 'en');
+    assert.equal(h.sandbox.searchOpen, false);
+    assert.equal(h.elSearchBar.hidden, true);
+    assert.equal(h.sandbox.searchQuery, '');
+    assert.equal(h.sandbox.activeTab, 'next');
+  });
+
+  it('still adds the side-strip word without speaking when speakOnTap is off', () => {
+    const h = loadSideStripTapHarness({ speakOnTap: false });
+    h.tapOption();
+    assert.deepEqual(h.tokens(), [h.agua.text]);
+    assert.deepEqual(h.spokenCalls, []);
+    assert.equal(h.sandbox.searchOpen, false);
+    assert.equal(h.sandbox.activeTab, 'next');
+  });
+});
+
 describe('sw.js cache version', () => {
   it('bumps CACHE_NAME to momma-voice-v39', () => {
     assert.match(swJs, /const CACHE_NAME = 'momma-voice-v39';/);
