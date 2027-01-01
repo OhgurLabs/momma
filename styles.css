@@ -2633,14 +2633,16 @@ html[dir="rtl"] .back-topics-arrow {
 }
 
 /* ── Highlighted Word Preview Strip ──────────────────── */
-.word-tile.is-selected {
+.word-tile.is-selected,
+.search-word-option.is-selected {
   outline: 4px solid var(--focus);
   outline-offset: -2px;
   box-shadow: 0 0 0 4px rgba(255, 217, 138, 0.35);
   background: #FFF6DC;
   border-color: var(--focus);
 }
-body.theme-night .word-tile.is-selected {
+body.theme-night .word-tile.is-selected,
+body.theme-night .search-word-option.is-selected {
   background: #463724;
   border-color: var(--focus);
 }

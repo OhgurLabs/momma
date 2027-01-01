@@ -588,6 +588,7 @@ describe('app.js inline letter filter behavioral tests', () => {
     assert.equal(h.bodyClassList.contains('has-word-preview'), true);
     assert.equal(h.elGrid.classList.contains('is-letter-alphabet'), true, 'alphabet stays up while Preview confirms');
     assert.equal(h.elGrid.children.some(btn => btn.classList.contains('is-selected')), false);
+    assert.equal(h.elSearchWordOptions.children[0].getAttribute('aria-pressed'), 'true');
     assert.match(h.sandbox.elBtnPreviewAdd.textContent, new RegExp(topLabel, 'i'));
 
     h.keydown('Enter');
@@ -1237,6 +1238,29 @@ describe('type-a-letter word options in the side strip', () => {
       assert.ok(voiced.elGrid.children.every(btn => btn.classList.contains('word-tile')));
       assert.deepEqual(voiced.getWordOptionLabels(), []);
     }
+  });
+
+  it('Preview keeps the strip in place for a second tap and resets it on a new query', () => {
+    const h = loadInlineFilterHarness({ supportLevel: 'full', previewMode: true, withWordPreview: true });
+    h.tapInlineInput();
+    const strip = h.elSearchWordOptions;
+    const basketball = () => strip.children.find(btn => btn.textContent === 'basketball');
+    const selected = () => strip.children.filter(btn => btn.classList.contains('is-selected'));
+    strip.scrollLeft = 805;
+    basketball().click();
+    assert.equal(strip.scrollLeft, 805);
+    assert.deepEqual(selected().map(btn => btn.textContent), ['basketball']);
+    assert.equal(basketball().getAttribute('aria-pressed'), 'true');
+
+    basketball().click();
+    assert.equal(strip.scrollLeft, 805);
+    assert.equal(selected().length, 0);
+    assert.equal(basketball().getAttribute('aria-pressed'), 'false');
+    assert.equal(h.elWordPreviewBar.hidden, true);
+    assert.deepEqual(h.getTokenTexts(), []);
+
+    h.type('ma');
+    assert.equal(strip.scrollLeft, 0);
   });
 
   it('Preview Add confirms a highlighted side-strip word, speaks it, and returns to Next Words', () => {

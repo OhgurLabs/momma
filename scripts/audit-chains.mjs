@@ -3763,6 +3763,7 @@ async function inspectInlineFilterDom(cdp) {
       paginationHidden: Boolean(!pagination || pagination.hidden),
       paginationDisplay: pagination ? getComputedStyle(pagination).display : '',
       wordOptionCount: wordOptions.length,
+      selectedWordOptions: wordOptions.filter(b => b.matches('.is-selected[aria-pressed="true"]')).map(b => b.textContent.trim()),
       wordOptionLabels: wordOptions.map(b => (b.textContent || '').trim()),
       wordOptionInserts: wordOptions.map(b => b.dataset.insertText || ''),
       wordStripChildCount: wordStrip ? wordStrip.children.length : 0,
@@ -4029,6 +4030,9 @@ export async function runInlineLetterFilterAudit({
     if (!previewOpen?.previewVisible || !previewOpen?.hasWordPreview) {
       previewErrors.push(`#word-preview-bar did not open on a Preview-mode word-option tap (visible=${previewOpen?.previewVisible}, body=${previewOpen?.hasWordPreview})`);
     }
+    if (previewOpen?.selectedWordOptions?.length !== 1 || previewOpen.selectedWordOptions[0] !== previewTap) {
+      previewErrors.push(`Expected only "${previewTap}" to be highlighted in the word strip`);
+    }
     if (previewTap && previewOpen?.previewAddText && !normalizeKey(previewOpen.previewAddText).includes(normalizeKey(previewTap))) {
       previewErrors.push(`Preview Add button does not name "${previewTap}" (got ${JSON.stringify(previewOpen?.previewAddText)})`);
     }
@@ -4235,7 +4239,7 @@ export async function runInlineLetterFilterAudit({
           sentence: previewOpen.sentence,
           previewVisible: previewOpen.previewVisible,
           hasWordPreview: previewOpen.hasWordPreview,
-          selectedTileCount: previewOpen.selectedTileCount,
+          selectedWordOptions: previewOpen.selectedWordOptions,
         } : null,
         afterPreviewAdd: afterPreviewAdd ? {
           sentence: afterPreviewAdd.sentence,

@@ -1855,18 +1855,28 @@ function renderGridLetterAlphabet() {
 function renderSearchWordOptions(items) {
   if (typeof elSearchWordOptions === 'undefined' || !elSearchWordOptions) return;
   const open = typeof searchOpen !== 'undefined' && Boolean(searchOpen);
+  // Preview re-renders the same matches. Keep the tapped word in reach for deselection.
+  const scrollLeft = open && elSearchWordOptions.dataset.query === searchQuery
+    ? elSearchWordOptions.scrollLeft : 0;
   elSearchWordOptions.innerHTML = '';
-  if (!open) return;
+  if (!open) {
+    delete elSearchWordOptions.dataset.query;
+    return;
+  }
+  elSearchWordOptions.dataset.query = searchQuery;
+  const selectedKey = selectedPreviewItem?.insertText || selectedPreviewItem?.text;
   const list = Array.isArray(items)
     ? items
     : (typeof getCurrentTiles === 'function' ? getCurrentTiles() : []);
-  elSearchWordOptions.scrollLeft = 0;
   for (const item of list) {
     const label = String(item?.text || '').trim();
     if (!label) continue;
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'search-word-option';
+    const selected = selectedKey === (item.insertText || item.text);
+    if (selected) b.classList.add('is-selected');
+    b.setAttribute('aria-pressed', String(selected));
     b.dataset.role = item.role || 'next';
     if (item.insertText) b.dataset.insertText = String(item.insertText);
     if (item.isCustomSearchInsert) b.dataset.customInsert = 'true';
@@ -1877,6 +1887,7 @@ function renderSearchWordOptions(items) {
     });
     elSearchWordOptions.appendChild(b);
   }
+  elSearchWordOptions.scrollLeft = scrollLeft;
 }
 
 function renderTiles() {
