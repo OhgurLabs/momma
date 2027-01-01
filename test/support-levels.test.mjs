@@ -753,7 +753,7 @@ describe('Essential Home composition & 1-tap Urgent instant speak across all 3 l
     h.sandbox.elWordPreviewLabel = createFakeElement('p', 'word-preview-label');
     h.sandbox.elWordPreviewOptions = createFakeElement('div', 'word-preview-options');
     vm.runInContext(
-      extractSection(appJs, 'function renderWordPreview()', 'function updateActiveLetterGroup('),
+      extractSection(appJs, 'function renderWordPreview()', 'function setSearchOpen('),
       h.sandbox
     );
 

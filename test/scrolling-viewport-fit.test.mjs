@@ -603,8 +603,8 @@ describe('updateScrollingGridMetrics behavioral matrix across viewports', () => 
 
 describe('Shared 1-tap searchQuery', () => {
   it('keeps letter taps and #inline-letter-input on the same searchQuery, with 1-tap add unless previewMode', () => {
-    const letterTap = extractSection(appJs, "b.addEventListener('click', () => {", 'if (elSearchLetterGroups)');
-    assert.match(letterTap, /onSearchQueryInput\(searchQuery \+ nextChar\)/);
+    const letterTap = extractSection(appJs, 'function createGridLetterButton(', 'function renderGridLetterAlphabet()');
+    assert.match(letterTap, /onSearchQueryInput\(String\(searchQuery \|\| ''\) \+ ch\.toLowerCase\(\)\)/);
 
     const inlineInput = extractSection(
       appJs,
@@ -763,9 +763,8 @@ describe('bottom safe-area consolidation, zero-inset minimum, and viewport-fit a
   });
 
   it('keeps type-a-letter alphabet keys at 2× strip size in paging, scrolling, phone, and tablet', () => {
-    const strip = extractSection(stylesCss, '.search-letter-btn {', '}');
-    assert.match(strip, /min-width:\s*56px/);
-    assert.match(strip, /min-height:\s*54px/);
+    assert.doesNotMatch(stylesCss, /\.search-letter-btn\b/);
+    assert.match(stylesCss, /56×54 → 112×108/);
 
     const letterCss = extractSection(stylesCss, '/* letter-alphabet-grid */', '/* letter-alphabet-grid-end */');
     assert.match(letterCss, /\.tile-grid\.is-paging\.is-letter-alphabet/);

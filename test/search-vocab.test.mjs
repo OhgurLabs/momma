@@ -146,13 +146,20 @@ describe('IRIS Brand Metadata, Iris Icon, Large Letter Scroller & Word Preview W
     assert.match(langs, /momma:\s*'Momma'/);
   });
 
-  it('exposes large letter group jumps (A-I, J-R, S-Z) and big scroll-step arrows for dexterity', () => {
-    assert.match(html, /id="search-letter-groups"/);
-    assert.match(html, /data-group="A"/);
-    assert.match(html, /data-group="J"/);
-    assert.match(html, /data-group="S"/);
+  it('puts searchVocabulary word options in the side strip and keeps the scroll arrows', () => {
+    assert.doesNotMatch(html, /id="search-letter-groups"|id="search-letters"|letter-group-btn|A–I|J–R|S–Z/);
+    assert.match(html, /id="search-word-options"/);
+    assert.match(html, /class="search-word-strip"/);
     assert.match(html, /id="btn-letters-prev"/);
     assert.match(html, /id="btn-letters-next"/);
+    assert.match(html, /id="btn-search-back"/);
+    assert.match(html, /id="btn-native-keyboard"/);
+    assert.match(html, /id="btn-search-close"/);
+    assert.match(app, /function renderSearchWordOptions\(/);
+    assert.match(app, /className = 'search-word-option'/);
+    assert.doesNotMatch(app, /function scrollLetterStripTo|search-letter-btn|elSearchLetterGroups/);
+    assert.match(css, /\.preview-opt-btn,\s*\.search-word-option \{/);
+    assert.doesNotMatch(css, /\.search-letter-groups|\.letter-group-btn|\.search-letter-btn/);
     assert.ok(css.includes('min-width: 56px;'));
   });
 
@@ -318,15 +325,15 @@ describe('1-tap instant add and streamlined phone A–Z chooser', () => {
     assert.match(app, /getElementById\('btn-inline-filter-clear'\)/);
     assert.match(app, /elInlineLetterInput\.value = value/);
 
-    const letterTap = extractSection(app, "b.addEventListener('click', () => {", 'elSearchLetters.appendChild(b);');
-    assert.match(letterTap, /onSearchQueryInput\(searchQuery \+ nextChar\)/);
+    const letterTap = extractSection(app, 'function createGridLetterButton(', 'function renderGridLetterAlphabet()');
+    assert.match(letterTap, /onSearchQueryInput\(String\(searchQuery \|\| ''\) \+ ch\.toLowerCase\(\)\)/);
     const backTap = extractSection(app, "elBtnSearchBack?.addEventListener('click'", "elBtnSearchClose?.addEventListener");
     assert.match(backTap, /onSearchQueryInput\(searchQuery\.slice\(0, -1\)\)/);
     const inlineInput = extractSection(app, "elInlineLetterInput?.addEventListener('input'", "elBtnInlineFilterClear?.addEventListener");
     assert.match(inlineInput, /onSearchQueryInput\(elInlineLetterInput\.value \|\| ''\)/);
     const closeTap = extractSection(app, "elBtnSearchClose?.addEventListener('click'", "document.getElementById('btn-keyboard')");
     assert.match(closeTap, /setSearchOpen\(false, false\)/);
-    const setOpen = extractSection(app, 'function setSearchOpen(', 'if (elSearchLetters)');
+    const setOpen = extractSection(app, 'function setSearchOpen(', 'elBtnLettersPrev?.addEventListener');
     assert.match(setOpen, /clearSearchQueryAndInputs\(\)/);
     assert.match(setOpen, /syncSearchInputs\(\)/);
     const hone = extractSection(app, "elBtnPreviewHone?.addEventListener('click'", "elBtnPreviewClear?.addEventListener");
@@ -374,17 +381,14 @@ describe('1-tap instant add and streamlined phone A–Z chooser', () => {
     assert.doesNotMatch(css, /@media \(max-height: 820px\)[\s\S]*body\.is-searching \.nav-strip/);
     assert.match(css, /body\.is-searching \.tile-grid:not\(\.is-topics-hub\)/);
     assert.match(css, /body\.has-word-preview \.tile-grid:not\(\.is-topics-hub\)/);
-    assert.ok(css.includes('min-width: 56px;'));
-    assert.match(html, /id="search-letter-groups"/);
-    assert.match(html, /data-group="A"/);
-    assert.match(html, /data-group="J"/);
-    assert.match(html, /data-group="S"/);
     assert.match(html, /id="btn-letters-prev"/);
     assert.match(html, /id="btn-letters-next"/);
+    assert.doesNotMatch(html, /id="search-letter-groups"|data-group="A"|data-group="J"|data-group="S"/);
 
     const scroller = html.slice(html.indexOf('id="search-bar"'), html.indexOf('id="nav-strip"'));
     assert.match(scroller, /id="btn-search-back"/);
     assert.match(scroller, /id="btn-search-close"/);
-    assert.match(scroller, /id="search-letters"/);
+    assert.match(scroller, /id="search-word-options"/);
+    assert.doesNotMatch(scroller, /id="search-letters"|letter-group-btn/);
   });
 });

@@ -129,7 +129,7 @@ function loadInlineFilterHarness({
   const elModeBadge = createFakeEl('span', 'mode-badge');
   const elSearchBar = createFakeEl('section', 'search-bar');
   elSearchBar.hidden = true;
-  const elSearchLetters = createFakeEl('div', 'search-letters');
+  const elSearchWordOptions = createFakeEl('div', 'search-word-options');
   const elBtnSearchBack = createFakeEl('button', 'btn-search-back');
   const elBtnSearchClose = createFakeEl('button', 'btn-search-close');
   const elBtnNativeKeyboard = createFakeEl('button', 'btn-native-keyboard');
@@ -165,9 +165,9 @@ function loadInlineFilterHarness({
     'function renderWordPreview()'
   );
   const previewSrc = withWordPreview
-    ? extractSection(appJs, 'function renderWordPreview()', 'function updateActiveLetterGroup(')
+    ? extractSection(appJs, 'function renderWordPreview()', 'function setSearchOpen(')
     : '';
-  const pickerSrc = extractSection(appJs, 'function updateActiveLetterGroup(', 'elBtnLettersPrev?.addEventListener');
+  const pickerSrc = extractSection(appJs, 'function setSearchOpen(', 'elBtnLettersPrev?.addEventListener');
   const inlineWiringSrc = extractSection(
     appJs,
     "elInlineLetterInput?.addEventListener('input'",
@@ -224,8 +224,7 @@ function loadInlineFilterHarness({
     elTabs,
     elModeBadge,
     elSearchBar,
-    elSearchLetters,
-    elSearchLetterGroups: null,
+    elSearchWordOptions,
     elBtnSearchBack,
     elBtnSearchClose,
     elBtnNativeKeyboard,
@@ -285,7 +284,7 @@ function loadInlineFilterHarness({
     elTabs,
     elModeBadge,
     elSearchBar,
-    elSearchLetters,
+    elSearchWordOptions,
     elBtnSearchBack,
     elBtnSearchClose,
     elBtnNativeKeyboard,
@@ -314,9 +313,12 @@ function loadInlineFilterHarness({
     },
     tapLetter(letter) {
       now += 400;
-      const btn = elSearchLetters.children.find(b => b.dataset.letter === letter);
-      assert.ok(btn, `Expected big ${letter} button`);
+      const btn = elGrid.children.find(b => b.dataset.letter === letter);
+      assert.ok(btn, `Expected grid letter ${letter}`);
       btn.click();
+    },
+    getWordOptionLabels() {
+      return elSearchWordOptions.children.map(btn => btn.textContent);
     },
     tapTileAt(index) {
       now += 400;
@@ -817,7 +819,9 @@ describe('Tapping "Type letter…" opens the big A–Z picker', () => {
       h.tapInlineInput();
       assert.equal(h.getSearchOpen(), true);
       assert.equal(h.elSearchBar.hidden, false);
-      assert.equal(h.elSearchLetters.children.length, 26);
+      assert.ok(h.getWordOptionLabels().includes('email'), 'empty filter shows starter suggestions');
+      assert.ok(h.elSearchWordOptions.children.every(btn => btn.classList.contains('search-word-option')));
+      assert.equal(h.elSearchWordOptions.children.some(btn => btn.dataset.letter), false);
       assert.equal(h.elGrid.classList.contains('is-letter-alphabet'), true);
       assert.deepEqual(h.getTileLabels(), [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ']);
       assert.equal(h.elInlineLetterInput.getAttribute('inputmode'), 'none');
@@ -897,23 +901,27 @@ describe('Tapping "Type letter…" opens the big A–Z picker', () => {
     assert.doesNotMatch(appJs, /word-search-input|elSearchInput/);
     const picker = extractSection(indexHtml, '<section class="search-bar"', '</section>');
     assert.doesNotMatch(picker, /<input/);
-    for (const id of ['search-letter-groups', 'search-letters', 'btn-letters-prev', 'btn-letters-next', 'btn-search-back', 'btn-native-keyboard', 'btn-search-close']) {
+    for (const id of ['search-word-options', 'btn-letters-prev', 'btn-letters-next', 'btn-search-back', 'btn-native-keyboard', 'btn-search-close']) {
       assert.ok(picker.includes(`id="${id}"`), `Missing #${id}`);
     }
+    assert.doesNotMatch(picker, /id="search-letter-groups"|id="search-letters"|letter-group-btn|search-letter-btn|A–I|J–R|S–Z/);
+    assert.match(indexHtml, /id="btn-inline-filter-clear"/);
     assert.ok(indexHtml.indexOf('class="sentence-bar"') < indexHtml.indexOf('id="search-bar"'));
     assert.ok(indexHtml.indexOf('id="search-bar"') < indexHtml.indexOf('id="nav-strip"'));
     assert.doesNotMatch(stylesCss, /body\[data-support-level="standard"\] #search-bar/);
     assert.match(stylesCss, /body\[data-support-level="essential"\] #search-bar/);
-    assert.doesNotMatch(stylesCss, /\.search-letter-groups \{\s*display:\s*none/);
+    assert.doesNotMatch(stylesCss, /\.search-letter-groups|\.letter-group-btn|\.search-letter-btn|\.search-letter-strip|#search-letters/);
+    assert.doesNotMatch(appJs, /function scrollLetterStripTo|function updateActiveLetterGroup|elSearchLetters|elSearchLetterGroups/);
+    assert.doesNotMatch(stylesCss, /\.search-word-strip \{\s*display:\s*none/);
     assert.doesNotMatch(stylesCss, /\.letter-scroll-btn \{\s*display:\s*none/);
+    assert.match(stylesCss, /\.preview-opt-btn,\s*\.search-word-option \{/);
   });
 });
 
 describe('shared 1-tap searchQuery', () => {
   it('letter taps write the same searchQuery as #inline-letter-input, and tiles add in 1 tap unless Preview', () => {
-    const letterTap = extractSection(appJs, "b.addEventListener('click', () => {", 'if (elSearchLetterGroups)');
-    assert.match(letterTap, /const nextChar = ch\.toLowerCase\(\);/);
-    assert.match(letterTap, /onSearchQueryInput\(searchQuery \+ nextChar\)/);
+    const letterTap = extractSection(appJs, 'function createGridLetterButton(', 'function renderGridLetterAlphabet()');
+    assert.match(letterTap, /onSearchQueryInput\(String\(searchQuery \|\| ''\) \+ ch\.toLowerCase\(\)\)/);
 
     const inlineKeydown = extractSection(
       appJs,
@@ -1012,17 +1020,14 @@ describe('type-a-letter alphabet in #tile-grid', () => {
     }));
   });
 
-  it('sizes letter keys at 2× .search-letter-btn, wraps them, and does not stretch to word-tile size', () => {
-    const strip = extractSection(stylesCss, '.search-letter-btn {', '}');
-    const stripW = Number(strip.match(/min-width:\s*(\d+)px/)[1]);
-    const stripH = Number(strip.match(/min-height:\s*(\d+)px/)[1]);
-    assert.equal(stripW, 56);
-    assert.equal(stripH, 54);
+  it('sizes letter keys at 2× the old strip letters, wraps them, and does not stretch to word-tile size', () => {
+    assert.doesNotMatch(stylesCss, /\.search-letter-btn\b/);
+    assert.match(stylesCss, /56×54 → 112×108/);
 
     const letterCss = extractSection(stylesCss, '/* letter-alphabet-grid */', '/* letter-alphabet-grid-end */');
     const btn = extractSection(letterCss, '.grid-letter-btn {', '}');
-    assert.equal(Number(btn.match(/min-width:\s*(\d+)px/)[1]), stripW * 2);
-    assert.equal(Number(btn.match(/min-height:\s*(\d+)px/)[1]), stripH * 2);
+    assert.equal(Number(btn.match(/min-width:\s*(\d+)px/)[1]), 112);
+    assert.equal(Number(btn.match(/min-height:\s*(\d+)px/)[1]), 108);
     assert.match(btn, /width:\s*112px/);
     assert.match(btn, /height:\s*108px/);
     assert.match(btn, /max-width:\s*112px/);
@@ -1090,5 +1095,77 @@ describe('type-a-letter alphabet in #tile-grid', () => {
     assert.deepEqual(paging.getTileLabels(), LETTERS);
     assert.equal(paging.elPaginationBar.hidden, true, 'word-result pagination is hidden while the alphabet is shown');
     assert.ok(paging.elGrid.children.every(btn => !btn.classList.contains('word-tile')));
+  });
+});
+
+describe('type-a-letter word options in the side strip', () => {
+  it('shows searchVocabulary starters, then matches, including Use "<typed>"', () => {
+    assert.match(appJs, /function renderSearchWordOptions\(/);
+    assert.match(
+      extractSection(appJs, 'function renderSearchWordOptions(', 'function renderTiles()'),
+      /getCurrentTiles\(\)/
+    );
+    assert.match(appJs, /elSearchWordOptions\.scrollBy\(\{ left: -step/);
+    assert.match(appJs, /elSearchWordOptions\.scrollBy\(\{ left: step/);
+    assert.doesNotMatch(appJs, /scrollLetterStripTo|search-letter-btn|search-letters/);
+
+    const h = loadInlineFilterHarness({ peopleList: ['Dad', 'Mom', 'Brett'] });
+    assert.deepEqual(h.getWordOptionLabels(), [], 'strip stays empty until type-a-letter opens');
+
+    h.tapInlineInput();
+    const starters = h.getMatchLabels();
+    assert.deepEqual(h.getWordOptionLabels(), starters);
+    assert.equal(starters[0], 'email');
+    assert.ok(starters.includes('not right now'));
+    assert.ok(starters.includes('Dad'));
+    assert.ok(starters.includes('Brett'));
+    assert.ok(h.elSearchWordOptions.children.every(btn => {
+      return btn.classList.contains('search-word-option')
+        && btn.dataset.role
+        && !btn.classList.contains('search-letter-btn')
+        && !btn.classList.contains('word-tile');
+    }));
+    assert.deepEqual(h.getTileLabels(), [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ']);
+
+    h.type('ma');
+    const matches = h.getMatchLabels();
+    assert.deepEqual(h.getWordOptionLabels(), matches);
+    assert.ok(matches.some(label => label.toLowerCase() === 'make'));
+    assert.equal(h.elPaginationBar.hidden, true);
+
+    h.type('Kowalski');
+    const rare = h.getWordOptionLabels();
+    assert.ok(rare.includes('Use "Kowalski"'), rare.slice(0, 6).join(', '));
+    const useBtn = h.elSearchWordOptions.children.find(btn => btn.textContent === 'Use "Kowalski"');
+    assert.equal(useBtn.dataset.customInsert, 'true');
+    assert.equal(useBtn.dataset.insertText, 'Kowalski');
+  });
+
+  it('adds a side-strip word in 1 tap, and highlights it in Preview without leaving the alphabet', () => {
+    const instant = loadInlineFilterHarness({ previewMode: false });
+    instant.tapInlineInput();
+    instant.type('ma');
+    const makeBtn = instant.elSearchWordOptions.children.find(btn => btn.textContent.toLowerCase() === 'make');
+    assert.ok(makeBtn, instant.getWordOptionLabels().slice(0, 8).join(', '));
+    makeBtn.click();
+    assert.deepEqual(instant.getTokenTexts(), ['make']);
+    assert.equal(instant.getSearchOpen(), false);
+    assert.equal(instant.elSearchBar.hidden, true);
+    assert.equal(instant.elGrid.classList.contains('is-letter-alphabet'), false);
+    assert.deepEqual(instant.getWordOptionLabels(), []);
+    assert.ok(instant.elGrid.children.every(btn => btn.classList.contains('word-tile')));
+
+    const preview = loadInlineFilterHarness({ supportLevel: 'full', previewMode: true, withWordPreview: true });
+    preview.tapInlineInput();
+    preview.type('ma');
+    const previewMake = preview.elSearchWordOptions.children.find(btn => btn.textContent.toLowerCase() === 'make');
+    assert.ok(previewMake);
+    previewMake.click();
+    assert.deepEqual(preview.getTokenTexts(), []);
+    assert.equal(preview.getSearchQuery(), 'ma');
+    assert.equal(preview.getSearchOpen(), true);
+    assert.equal(preview.elWordPreviewBar.hidden, false);
+    assert.equal(preview.elGrid.classList.contains('is-letter-alphabet'), true);
+    assert.ok(preview.getWordOptionLabels().some(label => label.toLowerCase() === 'make'));
   });
 });
