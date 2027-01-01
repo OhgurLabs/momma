@@ -155,6 +155,7 @@ describe('IRIS Brand Metadata, Iris Icon, Large Letter Scroller & Word Preview W
     assert.match(html, /id="btn-search-back"/);
     assert.match(html, /id="btn-native-keyboard"/);
     assert.match(html, /id="btn-search-close"/);
+    assert.match(html, /id="btn-preview-hone"/);
     assert.match(app, /function renderSearchWordOptions\(/);
     assert.match(app, /className = 'search-word-option'/);
     assert.doesNotMatch(app, /function scrollLetterStripTo|search-letter-btn|elSearchLetterGroups/);
