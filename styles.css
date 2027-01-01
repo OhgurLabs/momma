@@ -1,18 +1,18 @@
 :root {
   color-scheme: dark;
-  --bg: #2F2A2C;
-  --surface: #3B3537;
-  --surface-2: #463F41;
-  --border: #978888;
+  --bg: #121212;
+  --surface: #1E1E1E;
+  --surface-2: #2A2A2A;
+  --border: #909095;
   --text: #FAF4EA;
   --text-muted: #E2D8CC;
   --text-disabled: #BDB2A8;
 
-  --tile-bg: #FAF4E8;
-  --tile-bg-press: #EBDDC6;
+  --tile-bg: #D9D9D9;
+  --tile-bg-press: #C6C6C6;
   --tile-text: #2A2224;
-  --tile-border: #D9CBB5;
-  --tile-edge: #BFAE94;
+  --tile-border: #BDBDBD;
+  --tile-edge: #969696;
 
   --urgent-bg: #F8D3B8;
   --urgent-press: #EDBB98;
@@ -53,6 +53,10 @@
   --accent-custom: #8A6410;
   --accent-next: #4F7396;
 
+  --undo-bg: #FFFFFF;
+  --undo-text: #1A1A1A;
+  --undo-border: #AFC8E3;
+
   --cols: 4;
 
   --safe-top: env(safe-area-inset-top, 0px);
@@ -65,59 +69,13 @@
   --safe-left-min: 12px;
 }
 
+/* Night inherits the default palette; only tiles and shared tile surfaces differ. */
 body.theme-night {
-  --bg: #14100D;
-  --surface: #1F1915;
-  --surface-2: #2A221C;
-  --border: #8A745D;
-  --text: #EBDCC3;
-  --text-muted: #C4B196;
-  --text-disabled: #A08F79;
-
-  --tile-bg: #2D251E;
-  --tile-bg-press: #443729;
-  --tile-text: #F0E0C6;
-  --tile-border: #7D6852;
-  --tile-edge: #0A0705;
-
-  --urgent-bg: #5A2A16;
-  --urgent-press: #74381F;
-  --urgent-text: #FFE3C8;
-  --urgent-border: #D07F4B;
-  --urgent-edge: #2B1108;
-  --urgent-tab-bg: #40200F;
-  --urgent-tab-text: #FFD2AE;
-  --urgent-tab-border: #C07A4C;
-
-  --speak-bg: #34502C;
-  --speak-text: #F6EDD2;
-  --speak-border: #8FAE7A;
-  --speak-edge: #1A2A15;
-  --speak-ring: rgba(143, 174, 122, .40);
-  --speak-off-bg: #262B20;
-  --speak-off-text: #A3A68C;
-
-  --clear-bg: #3A1F1A;
-  --clear-text: #F2C9B8;
-  --clear-border: #A0634F;
-
-  --select-bg: #D9BC8C;
-  --select-text: #24190D;
-  --select-border: #EBDCC3;
-
-  --danger: #F0A890;
-  --focus: #FFCF87;
-  --scrim: rgba(8, 5, 3, .82);
-
-  --accent-starter: #8FA3A8;
-  --accent-question: #B595A8;
-  --accent-action: #8FAE8E;
-  --accent-urgent: #E08A52;
-  --accent-polite: #A9B06A;
-  --accent-person: #D0938F;
-  --accent-topic: #A89F90;
-  --accent-custom: #D6AC5A;
-  --accent-next: #9DA79A;
+  --tile-bg: #E0D6B4;
+  --tile-bg-press: #CFC39E;
+  --tile-text: #2A2224;
+  --tile-border: #C5B994;
+  --tile-edge: #9E926F;
 }
 
 * {
@@ -414,7 +372,7 @@ body.is-filtering .inline-letter-input::placeholder {
 
 body.theme-night .inline-filter-wrap:focus-within .inline-letter-input::placeholder,
 body.theme-night.is-filtering .inline-letter-input::placeholder {
-  color: var(--text-muted);
+  color: #2A2224;
 }
 
 .inline-letter-input::-webkit-search-cancel-button,
@@ -652,10 +610,25 @@ body.theme-night.is-filtering .inline-letter-input::placeholder {
   border-color: var(--border);
 }
 
+/* Mockup: main Undo reads as white-out in both themes. */
+:root body #btn-undo:not(:disabled) {
+  background: var(--undo-bg);
+  color: var(--undo-text);
+  border-color: var(--undo-border);
+  box-shadow: 0 0 0 2px rgba(175, 200, 227, .45);
+}
+
 .btn-clear {
   background: var(--clear-bg);
   color: var(--clear-text);
   border-color: var(--clear-border);
+}
+
+/* Mockup: clearer red for the main Clear button in both themes. */
+:root body #btn-clear:not(:disabled) {
+  background: #9C2C2C;
+  color: #FFFFFF;
+  border-color: #D97878;
 }
 
 /* ── Large Category Tabs (ALL >= 54px tall, zero tiny pills) ── */
@@ -867,10 +840,6 @@ body.theme-night.is-filtering .inline-letter-input::placeholder {
 .topic-card-icon svg {
   width: 30px;
   height: 30px;
-}
-
-body.theme-night .topic-card-icon {
-  color: #14100D;
 }
 
 .topic-card-title {
@@ -2640,9 +2609,13 @@ html[dir="rtl"] .back-topics-arrow {
   background: #FFF6DC;
   border-color: var(--focus);
 }
-body.theme-night .word-tile.is-selected {
-  background: #463724;
+body.theme-night .word-tile.is-selected,
+body.theme-night .word-tile.is-selected:active {
+  background: #CFC39E;
+  color: var(--tile-text);
   border-color: var(--focus);
+  outline: 4px solid var(--focus);
+  outline-offset: 2px;
 }
 
 .word-preview-bar {
@@ -3878,3 +3851,93 @@ body.is-searching #pagination-bar,
   display: none !important;
 }
 /* letter-alphabet-grid-end */
+
+/* Mockup: only the Urgent tab itself matches the solid red Clear button. */
+:root body .tab-btn.is-urgent-tab,
+:root body .tab-btn.is-urgent-tab:not(.is-active) {
+  background: #9C2C2C;
+  color: #FFFFFF;
+  border-color: #D97878;
+}
+
+:root body .tab-btn.is-urgent-tab.is-active {
+  background: #9C2C2C;
+  color: #FFFFFF;
+  border-color: #FFFFFF;
+  box-shadow: 0 0 0 2px #D97878;
+}
+
+:root body .tab-btn.is-urgent-tab:active {
+  background: #7C2020;
+  color: #FFFFFF;
+}
+
+/* Urgent phrase tiles keep the normal tile fill and text, with a red border. */
+:root body .word-tile[data-role="urgent"],
+:root body:has(.tab-btn.is-urgent-tab.is-active) #tile-grid .word-tile {
+  --role: #C0392B;
+  --tile-edge: #7C2020;
+  background: var(--tile-bg);
+  color: var(--tile-text);
+  border: 3px solid #C0392B;
+}
+
+:root body .word-tile[data-role="urgent"]:active,
+:root body:has(.tab-btn.is-urgent-tab.is-active) #tile-grid .word-tile:active {
+  background: var(--tile-bg-press);
+  color: var(--tile-text);
+  border: 3px solid #9C2C2C;
+}
+
+:root body .word-tile[data-role="urgent"].is-selected,
+:root body:has(.tab-btn.is-urgent-tab.is-active) #tile-grid .word-tile.is-selected {
+  background: #FFF6DC;
+  color: var(--tile-text);
+  border: 3px solid #C0392B;
+  outline: 4px solid var(--focus);
+  outline-offset: 2px;
+}
+
+:root body .word-tile[data-role="urgent"].is-selected:active,
+:root body:has(.tab-btn.is-urgent-tab.is-active) #tile-grid .word-tile.is-selected:active {
+  background: var(--tile-bg-press);
+  color: var(--tile-text);
+  border: 3px solid #9C2C2C;
+  outline: 4px solid var(--focus);
+  outline-offset: 2px;
+}
+
+body.theme-night .word-tile[data-role="urgent"].is-selected,
+body.theme-night .word-tile[data-role="urgent"].is-selected:active,
+body.theme-night:has(.tab-btn.is-urgent-tab.is-active) #tile-grid .word-tile.is-selected,
+body.theme-night:has(.tab-btn.is-urgent-tab.is-active) #tile-grid .word-tile.is-selected:active {
+  background: #CFC39E;
+  color: var(--tile-text);
+  border: 3px solid #C0392B;
+  outline: 4px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Variant: disabled main actions keep their colors, dimmed. */
+:root body #btn-speak:disabled {
+  background: var(--speak-bg);
+  color: var(--speak-text);
+  border-color: var(--speak-border);
+  box-shadow: 0 4px 0 var(--speak-edge);
+  opacity: 0.45;
+}
+
+:root body #btn-undo:disabled {
+  background: var(--undo-bg);
+  color: var(--undo-text);
+  border-color: var(--undo-border);
+  box-shadow: 0 0 0 2px rgba(175, 200, 227, .45);
+  opacity: 0.45;
+}
+
+:root body #btn-clear:disabled {
+  background: #9C2C2C;
+  color: #FFFFFF;
+  border-color: #D97878;
+  opacity: 0.45;
+}

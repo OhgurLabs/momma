@@ -1462,7 +1462,7 @@ describe('type-a-letter side-strip taps speak Display Language', () => {
 });
 
 describe('sw.js cache version', () => {
-  it('bumps CACHE_NAME to momma-voice-v39', () => {
-    assert.match(swJs, /const CACHE_NAME = 'momma-voice-v39';/);
+  it('bumps CACHE_NAME to momma-voice-v40', () => {
+    assert.match(swJs, /const CACHE_NAME = 'momma-voice-v40';/);
   });
 });
