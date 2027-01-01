@@ -1461,6 +1461,8 @@ describe('type-a-letter side-strip taps speak Display Language', () => {
   });
 });
 
+// Cache chain: beta ships momma-voice-v38, the letter-screen campaign bumped to v39,
+// and the IRIS palette rebuild bumps once more to v40 so tablets pick it up.
 describe('sw.js cache version', () => {
   it('bumps CACHE_NAME past beta v38 to momma-voice-v40', () => {
     assert.match(swJs, /const CACHE_NAME = 'momma-voice-v40';/);
