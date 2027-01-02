@@ -846,6 +846,35 @@ describe('Pain screen behavioral contract (VM harness)', () => {
     assert.equal(h.document.activeElement, h.getNumberButtons()[0]);
   });
 
+  it('focuses the active style group on open and Change in both Faces and Numbers modes', () => {
+    const faces = createPainHarness({ painScaleStyle: 'faces' });
+    faces.elBtnPain.focus();
+    faces.elBtnPain.click();
+    assert.equal(faces.elPainPanel.hidden, false);
+    assert.equal(faces.elPainNumberGrid.hidden, true);
+    assert.equal(faces.getNumberButtons().length, 0);
+    assert.equal(faces.document.activeElement, faces.getFaceButtons()[0]);
+
+    const selectedFace = faces.getFaceButtons()[4];
+    selectedFace.click();
+    assert.equal(faces.sandbox.painSelectedLevel, resolveFaceToLevel(selectedFace.dataset.faceId));
+    faces.elBtnPainChange.click();
+    assert.equal(faces.sandbox.painSelectedLevel, null);
+    assert.equal(faces.document.activeElement, faces.getFaceButtons()[0]);
+
+    const numbers = createPainHarness({ painScaleStyle: 'numbers' });
+    numbers.elBtnPain.focus();
+    numbers.elBtnPain.click();
+    assert.equal(numbers.elPainFaceRow.hidden, true);
+    assert.equal(numbers.getFaceButtons().length, 0);
+    assert.equal(numbers.document.activeElement, numbers.getNumberButtons()[0]);
+
+    numbers.getNumberButtons()[6].click();
+    numbers.elBtnPainChange.click();
+    assert.equal(numbers.sandbox.painSelectedLevel, null);
+    assert.equal(numbers.document.activeElement, numbers.getNumberButtons()[0]);
+  });
+
   it('preserves composed sentence tokens, #sentence-content, history, and localStorage across open/select/close', () => {
     const h = createPainHarness({
       painScaleStyle: 'numbers',
