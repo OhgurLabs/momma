@@ -114,7 +114,7 @@ html, body {
 }
 
 .app-shell {
-  --app-pad-top: max(var(--safe-top-min), var(--safe-top));
+  --app-pad-top: calc(var(--safe-top) + var(--safe-top-min));
   --app-pad-right: max(var(--safe-right-min), var(--safe-right));
   --app-pad-bottom: max(var(--safe-bottom-min), var(--safe-bottom));
   --app-pad-left: max(var(--safe-left-min), var(--safe-left));
@@ -4012,14 +4012,43 @@ body.is-translating .top-actions #btn-pain {
   background: #6E3E29;
 }
 
+#btn-pain.is-active {
+  border-color: var(--focus);
+  background: #7A442B;
+  color: #FFF5EC;
+  box-shadow: 0 0 0 2px rgba(255, 217, 138, 0.35);
+}
+
 body.theme-night #btn-pain {
   border-color: #E6A882;
   background: #462618;
   color: #FFE8D6;
 }
 
-.pain-modal-card {
-  width: min(860px, 100%);
+body.theme-night #btn-pain.is-active {
+  border-color: var(--focus);
+  background: #6B3B24;
+  color: #FFF7EE;
+}
+
+.tile-grid[hidden] {
+  display: none !important;
+}
+
+.pain-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  border: 2px solid var(--border);
+  background: var(--surface);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
   --pain-face-bg: transparent;
   --pain-face-stroke: currentColor;
   --pain-none-bg: #183D2A;
@@ -4040,7 +4069,15 @@ body.theme-night #btn-pain {
   --pain-severe-border: #F06D75;
 }
 
-body.theme-night .pain-modal-card {
+.pain-panel[hidden] {
+  display: none;
+}
+
+.pain-panel > * {
+  flex-shrink: 0;
+}
+
+body.theme-night .pain-panel {
   --pain-face-bg: rgba(255, 248, 224, 0.06);
   --pain-face-stroke: #FFF4D6;
   --pain-none-bg: #122E1F;
@@ -4061,12 +4098,26 @@ body.theme-night .pain-modal-card {
   --pain-severe-border: #FF838A;
 }
 
-.pain-modal-body {
-  gap: 12px;
+.pain-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
 }
 
-.pain-modal-body > * {
-  flex-shrink: 0;
+.pain-panel-head-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pain-panel-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--text);
 }
 
 .pain-instructions {
@@ -4327,27 +4378,59 @@ body.theme-night .pain-modal-card {
 
 /* iPhone & narrow Z Fold cover screens */
 @media (max-width: 600px) {
+  .pain-panel {
+    gap: 6px;
+    padding: 8px;
+    border-radius: 14px;
+  }
+
+  .pain-panel-title {
+    font-size: 16px;
+  }
+
+  .pain-instructions {
+    font-size: 13px;
+    line-height: 1.25;
+  }
+
+  .pain-result {
+    min-height: 44px;
+    padding: 8px 12px;
+  }
+
+  .pain-result-main {
+    font-size: 17px;
+  }
+
   .pain-face-row {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .pain-face-art {
+    width: 34px;
+    height: 34px;
   }
 
   .pain-number-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
   }
 
   .pain-num-btn {
-    min-height: 60px;
-    padding: 12px 4px 8px;
+    min-height: 54px;
+    padding: 10px 4px 6px;
   }
 
   .pain-face-btn {
-    min-height: 82px;
-    padding: 6px 4px;
+    min-height: 70px;
+    padding: 5px 4px;
+    gap: 2px;
   }
 
   .pain-ctrl-btn {
-    flex: 1 1 92px;
-    min-height: 52px;
+    flex: 1 1 88px;
+    min-height: 48px;
     font-size: 16px;
   }
 }
@@ -4396,17 +4479,17 @@ body.theme-night .pain-modal-card {
 
 @media (max-width: 380px) {
   .pain-number-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 6px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 5px;
   }
 
   .pain-face-row {
-    gap: 6px;
+    gap: 5px;
   }
 
   .pain-num-btn {
     min-width: 48px;
-    min-height: 56px;
+    min-height: 52px;
   }
 
   .top-actions #btn-pain,

@@ -104,7 +104,7 @@ describe('pain-faces.js original SVG artwork', () => {
 describe('offline precache and packaging', () => {
   it('lists pain-scale.js and pain-faces.js in sw.js ASSETS', () => {
     const sw = read('sw.js');
-    assert.match(sw, /const CACHE_NAME = 'momma-voice-v44';/);
+    assert.match(sw, /const CACHE_NAME = 'momma-voice-v45';/);
     const block = sw.match(/const ASSETS\s*=\s*\[([\s\S]*?)\]/);
     assert.ok(block, 'ASSETS list missing from sw.js');
     for (const asset of [
@@ -120,7 +120,7 @@ describe('offline precache and packaging', () => {
     }
   });
 
-  it('serves all pain-screen assets offline after beta sw activation and opens #pain-modal with 6 SVG faces and 0-10 selection with zero fetch/XHR calls', async () => {
+  it('serves all pain-screen assets offline after beta sw activation and opens inline #pain-panel with 6 SVG faces and 0-10 selection with zero fetch/XHR calls', async () => {
     const betaScope = 'https://example.test/momma-voice/beta/';
     const betaSwSource = read('sw.js').replace(
       /const CACHE_NAME\s*=\s*'([^']+)'/,
@@ -191,7 +191,7 @@ describe('offline precache and packaging', () => {
     assert.equal(store.has('momma-voice-v42-beta'), false, 'momma-voice-v42-beta must be evicted');
     assert.equal(store.has('momma-voice-v42'), true, 'main cache momma-voice-v42 must be preserved');
     assert.equal(store.has('transformers-cache'), true, 'transformers-cache must be preserved');
-    assert.equal(store.has('momma-voice-v44-beta'), true, 'momma-voice-v44-beta must be created');
+    assert.equal(store.has('momma-voice-v45-beta'), true, 'momma-voice-v45-beta must be created');
 
     net.online = false;
     const swRequest = async (url, mode = 'no-cors') => {
@@ -284,8 +284,9 @@ describe('offline precache and packaging', () => {
     };
     const elBtnPain = makeEl('button', 'btn-pain');
     makeEl('span', 'lbl-pain');
-    const elPainModal = makeEl('div', 'pain-modal');
-    elPainModal.hidden = true;
+    const elPainPanel = makeEl('section', 'pain-panel');
+    elPainPanel.hidden = true;
+    const elGrid = makeEl('main', 'tile-grid');
     const elPainResult = makeEl('div', 'pain-result');
     const elPainResultText = makeEl('div', 'pain-result-text');
     const elPainResultSeverity = makeEl('div', 'pain-result-severity');
@@ -319,12 +320,18 @@ describe('offline precache and packaging', () => {
       tokenObjects: [],
       editingPersonIndex: -1,
       confirmingResetPeople: false,
+      painOpen: false,
       painSelectedLevel: null,
       painReturnFocusEl: null,
       painGridFocusIndex: 0,
       elBtnPain,
-      elPainModal,
-      elPainTitle: makeEl('h2', 'pain-modal-title'),
+      elPainPanel,
+      elGrid,
+      elPaginationBar: makeEl('nav', 'pagination-bar'),
+      elSearchBar: makeEl('section', 'search-bar'),
+      elWordPreviewBar: makeEl('section', 'word-preview-bar'),
+      elModeBadge: makeEl('span', 'mode-badge'),
+      elPainTitle: makeEl('h2', 'pain-panel-title'),
       elPainInstructions: makeEl('p', 'pain-instructions'),
       elPainResult,
       elPainResultText,
@@ -349,7 +356,8 @@ describe('offline precache and packaging', () => {
     vm.runInContext(`${painScaleSrc}\n${painFacesSrc}\n${openCloseSrc}\n${painSectionSrc}`, sandbox);
 
     elBtnPain.click();
-    assert.equal(elPainModal.hidden, false);
+    assert.equal(elPainPanel.hidden, false);
+    assert.equal(elGrid.hidden, true);
     assert.equal(sandbox.painSelectedLevel, null);
     assert.equal(elPainFaceRow.children.length, 6);
     for (const faceBtn of elPainFaceRow.children) {

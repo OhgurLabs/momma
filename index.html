@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#121212" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black" />
   <meta name="apple-mobile-web-app-title" content="IRIS" />
   <title>IRIS — Intuitive Recovery Interface for Speech</title>
   <link rel="manifest" href="./manifest.webmanifest" />
@@ -57,7 +57,7 @@
           <span class="btn-label" id="lbl-preview-mode">Preview</span>
         </button>
         <span class="persistent-header-slot" data-persistent-slot="header">
-          <button type="button" class="icon-btn btn-pain" id="btn-pain" aria-label="Pain level (0–10)" aria-haspopup="dialog" aria-controls="pain-modal">
+          <button type="button" class="icon-btn btn-pain" id="btn-pain" aria-label="Pain level (0–10)" aria-controls="pain-panel" aria-expanded="false" aria-pressed="false">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 14.5a8.5 8.5 0 0 1 17 0"/><line x1="12" y1="6" x2="12" y2="8"/><line x1="12" y1="14.5" x2="16" y2="10"/><circle cx="12" cy="14.5" r="1.5" fill="currentColor" stroke="none"/><line x1="4" y1="19" x2="20" y2="19"/><line x1="5" y1="17" x2="5" y2="21"/><line x1="12" y1="17.5" x2="12" y2="20.5"/><line x1="19" y1="17" x2="19" y2="21"/></svg>
             <span class="btn-label" id="lbl-pain">Pain level</span>
           </button>
@@ -157,6 +157,29 @@
     </section>
 
     <main class="tile-grid" id="tile-grid" data-letter-alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZ" aria-label="Word choices"></main>
+
+    <!-- Inline Pain Scale (replaces word/letter buttons in place, no modal popup) -->
+    <section class="pain-panel" id="pain-panel" role="region" aria-labelledby="pain-panel-title" aria-describedby="pain-instructions" hidden>
+      <div class="pain-panel-head">
+        <div class="pain-panel-head-text">
+          <h2 class="pain-panel-title" id="pain-panel-title">Pain Level (0–10)</h2>
+          <p class="pain-instructions" id="pain-instructions">Tap a face or a number from 0 to 10 to show your pain level.</p>
+        </div>
+        <button type="button" class="icon-btn pain-close-btn" id="btn-pain-close" aria-label="Close pain scale">✕ Close</button>
+      </div>
+      <div class="pain-result" id="pain-result" role="status" aria-live="polite" aria-atomic="true" data-band="empty">
+        <div class="pain-result-main" id="pain-result-text">No pain level selected yet.</div>
+        <div class="pain-result-severity" id="pain-result-severity" hidden></div>
+      </div>
+      <div class="pain-face-row" id="pain-face-row" role="group" aria-label="Pain faces"></div>
+      <div class="pain-number-grid" id="pain-number-grid" role="group" aria-label="Pain scale 0 to 10"></div>
+      <div class="pain-controls" role="group" aria-label="Pain response controls">
+        <button type="button" class="action-btn btn-speak pain-ctrl-btn" id="btn-pain-repeat" disabled>Repeat</button>
+        <button type="button" class="action-btn btn-undo pain-ctrl-btn" id="btn-pain-change" disabled>Change</button>
+        <button type="button" class="action-btn btn-clear pain-ctrl-btn" id="btn-pain-back">Close</button>
+      </div>
+      <p class="pain-disclaimer" id="pain-disclaimer">Self-report communication aid only. Not clinically validated and does not diagnose.</p>
+    </section>
 
     <nav class="pagination-bar" id="pagination-bar" aria-label="More word choices" hidden>
       <button type="button" class="page-btn page-prev" id="btn-prev-page" disabled>
@@ -477,31 +500,6 @@
             <button type="button" class="qp-btn qp-btn-cancel" id="qp-reset-cancel">Cancel</button>
           </div>
         </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Pain-Response Modal (0–10 Scale & Original SVG Faces) -->
-  <div class="modal-backdrop" id="pain-modal" hidden>
-    <div class="modal-card pain-modal-card" role="dialog" aria-modal="true" aria-labelledby="pain-modal-title" aria-describedby="pain-instructions">
-      <div class="modal-header">
-        <h2 id="pain-modal-title">Pain Level (0–10)</h2>
-        <button type="button" class="icon-btn" id="btn-pain-close" data-close-modal="pain-modal" aria-label="Close pain scale">✕ Close</button>
-      </div>
-      <div class="modal-body pain-modal-body">
-        <p class="pain-instructions" id="pain-instructions">Tap a face or a number from 0 to 10 to show your pain level.</p>
-        <div class="pain-result" id="pain-result" role="status" aria-live="polite" aria-atomic="true" data-band="empty">
-          <div class="pain-result-main" id="pain-result-text">No pain level selected yet.</div>
-          <div class="pain-result-severity" id="pain-result-severity" hidden></div>
-        </div>
-        <div class="pain-face-row" id="pain-face-row" role="group" aria-label="Pain faces"></div>
-        <div class="pain-number-grid" id="pain-number-grid" role="group" aria-label="Pain scale 0 to 10"></div>
-        <div class="pain-controls" role="group" aria-label="Pain response controls">
-          <button type="button" class="action-btn btn-speak pain-ctrl-btn" id="btn-pain-repeat" disabled>Repeat</button>
-          <button type="button" class="action-btn btn-undo pain-ctrl-btn" id="btn-pain-change" disabled>Change</button>
-          <button type="button" class="action-btn btn-clear pain-ctrl-btn" id="btn-pain-back" data-close-modal="pain-modal">Close</button>
-        </div>
-        <p class="pain-disclaimer" id="pain-disclaimer">Self-report communication aid only. Not clinically validated and does not diagnose.</p>
       </div>
     </div>
   </div>

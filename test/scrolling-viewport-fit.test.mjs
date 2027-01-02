@@ -764,8 +764,13 @@ describe('bottom safe-area consolidation, zero-inset minimum, and viewport-fit a
     assert.match(appJs, /\['gesturestart', 'gesturechange'\][\s\S]{0,120}preventDefault\(\), \{ passive: false \}/);
   });
 
-  it('preserves viewport-fit=cover in index.html', () => {
+  it('preserves viewport-fit=cover and uses opaque black iOS status bar + additive safe-top clearance', () => {
     assert.match(indexHtml, /<meta\s+name="viewport"\s+content="[^"]*viewport-fit=cover[^"]*"\s*\/>/);
+    assert.match(indexHtml, /<meta\s+name="apple-mobile-web-app-status-bar-style"\s+content="black"\s*\/>/);
+    assert.doesNotMatch(indexHtml, /apple-mobile-web-app-status-bar-style"\s+content="black-translucent"/);
+    assert.match(indexHtml, /<meta\s+name="theme-color"\s+content="#121212"\s*\/>/);
+    const shellBlock = extractSection(stylesCss, '.app-shell {', '}');
+    assert.match(shellBlock, /--app-pad-top:\s*calc\(var\(--safe-top\)\s*\+\s*var\(--safe-top-min\)\);/);
   });
 
   it('consolidates env(safe-area-inset-bottom) into :root custom properties without double-padding #tile-grid or .pagination-bar', () => {
@@ -818,7 +823,7 @@ describe('bottom safe-area consolidation, zero-inset minimum, and viewport-fit a
     assert.equal(mRes.availableHeight, 524);
     assert.equal(mRes.safeAreaExtraPx, 0);
 
-    // Fallback (clientHeight = 0) subtracts only extra inset above baseline minimums (34-12 = 22, 47-10 = 37 => 59)
+    // Fallback (clientHeight = 0) adds full safeTop (--app-pad-top = safeTop + safeTopMin) plus extra bottom inset (47 + (34-12) = 69)
     const fallbackZero = loadScrollingHarness({
       width: 1366,
       height: 768,
@@ -838,8 +843,8 @@ describe('bottom safe-area consolidation, zero-inset minimum, and viewport-fit a
       safeTop: 47,
     });
     const nzRes = fallbackNonzero.updateScrollingGridMetrics(24);
-    assert.equal(nzRes.safeAreaExtraPx, 59);
-    assert.equal(nzRes.availableHeight, 524 - 59);
+    assert.equal(nzRes.safeAreaExtraPx, 69);
+    assert.equal(nzRes.availableHeight, 524 - 69);
 
     // visualViewport resize listener wired for mobile browser chrome changes
     assert.match(appJs, /window\.visualViewport\.addEventListener\('resize',\s*onVisualViewportResize\)/);

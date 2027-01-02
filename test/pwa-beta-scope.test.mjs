@@ -261,7 +261,7 @@ describe('beta offline launch', () => {
     assert.equal(store.has('momma-voice-v42-beta'), false, 'old beta cache momma-voice-v42-beta must be evicted');
     assert.equal(store.has('momma-voice-v42'), true, 'main cache momma-voice-v42 must be preserved');
     assert.equal(store.has('transformers-cache'), true, 'transformers-cache must be preserved');
-    assert.equal(store.has('momma-voice-v44-beta'), true, 'new beta cache momma-voice-v44-beta must exist');
+    assert.equal(store.has('momma-voice-v45-beta'), true, 'new beta cache momma-voice-v45-beta must exist');
 
     // Disable network and serve app shell + all pain-screen assets from cache.
     beta.net.online = false;
@@ -283,7 +283,8 @@ describe('beta offline launch', () => {
     }
 
     assert.match(cachedAssets['index.html'], /id="btn-pain"/);
-    assert.match(cachedAssets['index.html'], /id="pain-modal"/);
+    assert.match(cachedAssets['index.html'], /id="pain-panel"/);
+    assert.doesNotMatch(cachedAssets['index.html'], /id="pain-modal"/);
 
     // Strip ES module import/export syntax so we execute the exact cached module bodies.
     const stripExports = (src) =>
@@ -382,8 +383,9 @@ describe('beta offline launch', () => {
 
     const elBtnPain = makeEl('button', 'btn-pain');
     makeEl('span', 'lbl-pain');
-    const elPainModal = makeEl('div', 'pain-modal');
-    elPainModal.hidden = true;
+    const elPainPanel = makeEl('section', 'pain-panel');
+    elPainPanel.hidden = true;
+    const elGrid = makeEl('main', 'tile-grid');
     const elPainResult = makeEl('div', 'pain-result');
     const elPainResultText = makeEl('div', 'pain-result-text');
     const elPainResultSeverity = makeEl('div', 'pain-result-severity');
@@ -402,12 +404,18 @@ describe('beta offline launch', () => {
       tokenObjects: [{ text: 'I need' }, { text: 'water' }],
       editingPersonIndex: -1,
       confirmingResetPeople: false,
+      painOpen: false,
       painSelectedLevel: null,
       painReturnFocusEl: null,
       painGridFocusIndex: 0,
       elBtnPain,
-      elPainModal,
-      elPainTitle: makeEl('h2', 'pain-modal-title'),
+      elPainPanel,
+      elGrid,
+      elPaginationBar: makeEl('nav', 'pagination-bar'),
+      elSearchBar: makeEl('section', 'search-bar'),
+      elWordPreviewBar: makeEl('section', 'word-preview-bar'),
+      elModeBadge: makeEl('span', 'mode-badge'),
+      elPainTitle: makeEl('h2', 'pain-panel-title'),
       elPainInstructions: makeEl('p', 'pain-instructions'),
       elPainResult,
       elPainResultText,
@@ -430,10 +438,11 @@ describe('beta offline launch', () => {
     vm.createContext(sandbox);
     vm.runInContext(`${painScaleSrc}\n${painFacesSrc}\n${openCloseSrc}\n${painSectionSrc}`, sandbox);
 
-    // Open pain modal while offline.
+    // Open inline pain panel while offline.
     elBtnPain.click();
-    assert.equal(elPainModal.hidden, false, '#pain-modal must open offline');
-    assert.equal(sandbox.painSelectedLevel, null, 'opening #pain-modal must not preselect a value');
+    assert.equal(elPainPanel.hidden, false, '#pain-panel must open inline offline');
+    assert.equal(elGrid.hidden, true, '#tile-grid must hide while #pain-panel is open');
+    assert.equal(sandbox.painSelectedLevel, null, 'opening #pain-panel must not preselect a value');
 
     const faces = [...elPainFaceRow.children];
     assert.equal(faces.length, 6, 'all 6 inline SVG faces must render offline');
@@ -455,7 +464,7 @@ describe('beta offline launch', () => {
       assert.equal(spokenCalls[0].text, sandbox.formatPainSentence(level));
     }
 
-    assert.equal(fetchCalls, 0, 'opening #pain-modal and selecting 0-10 must make zero fetch() calls');
+    assert.equal(fetchCalls, 0, 'opening #pain-panel and selecting 0-10 must make zero fetch() calls');
   });
 });
 

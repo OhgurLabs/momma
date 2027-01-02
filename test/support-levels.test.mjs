@@ -148,8 +148,8 @@ function loadSupportLevelHarness({
   const elBtnKeyboard = register('btn-keyboard');
   const elBtnPreviewMode = register('btn-preview-mode');
   const elBtnPain = register('btn-pain');
-  const elPainModal = register('pain-modal', 'div');
-  elPainModal.hidden = true;
+  const elPainPanel = register('pain-panel', 'section');
+  elPainPanel.hidden = true;
   const elWordPreviewBar = register('word-preview-bar', 'section');
   const elBtnFullscreen = register('btn-fullscreen');
   const elFullscreenIcon = register('fullscreen-icon', 'span');
@@ -750,9 +750,9 @@ describe('Progressive disclosure DOM visibility, tabs & column clamping', () => 
 
       assert.equal(h.body.dataset.supportLevel, level);
       assert.equal(h.els.get('btn-pain').hidden, false, `${level}: #btn-pain must stay visible`);
-      assert.equal(h.els.get('pain-modal').hidden, true, `${level}: #pain-modal must stay closed`);
+      assert.equal(h.els.get('pain-panel').hidden, true, `${level}: #pain-panel must stay closed`);
 
-      // Tapping urgent.pain still 1-tap instant-speaks 'I am in pain' without opening #pain-modal.
+      // Tapping urgent.pain still 1-tap instant-speaks 'I am in pain' without opening #pain-panel.
       h.sandbox.tokenObjects = [];
       h.spokenCalls.length = 0;
       const urgentPainTile = getLocalizedBoards('en').urgent.items.find(i => i.conceptId === 'urgent.pain');
@@ -762,7 +762,7 @@ describe('Progressive disclosure DOM visibility, tabs & column clamping', () => 
       assert.equal(h.spokenCalls.length, 1, `${level}: urgent.pain must speak once`);
       assert.equal(h.spokenCalls[0].full, true);
       assert.equal(h.spokenCalls[0].text, 'I am in pain');
-      assert.equal(h.els.get('pain-modal').hidden, true, `${level}: urgent.pain must not open #pain-modal`);
+      assert.equal(h.els.get('pain-panel').hidden, true, `${level}: urgent.pain must not open #pain-panel`);
 
       // Essential Home composition keeps urgent.pain at index 2 with 1-tap instantSpeak.
       if (level === 'essential') {

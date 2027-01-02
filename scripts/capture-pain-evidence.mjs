@@ -608,7 +608,7 @@ async function measureMainState(cdp) {
     ${BROWSER_MEASURE_HELPERS}
     const btnPain = document.getElementById('btn-pain');
     const lblPain = document.getElementById('lbl-pain');
-    const painModal = document.getElementById('pain-modal');
+    const painModal = document.getElementById('pain-panel');
     const targets = [measureTapTarget('btn-pain', '#btn-pain', btnPain)];
     const btnPainTextTarget = (lblPain && isElementVisible(lblPain)) ? lblPain : btnPain;
     const contrast = [
@@ -646,9 +646,9 @@ async function measureMainState(cdp) {
 async function measureModalState(cdp, state) {
   return evalJson(cdp, `(() => {
     ${BROWSER_MEASURE_HELPERS}
-    const modal = document.getElementById('pain-modal');
-    const card = modal ? modal.querySelector('.pain-modal-card') : null;
-    const body = modal ? modal.querySelector('.pain-modal-body') : null;
+    const modal = document.getElementById('pain-panel');
+    const card = modal;
+    const body = modal;
     const btnClose = document.getElementById('btn-pain-close');
     const faceBtns = [...document.querySelectorAll('#pain-face-row .pain-face-btn')];
     const numBtns = [...document.querySelectorAll('#pain-number-grid .pain-num-btn')];
@@ -890,7 +890,7 @@ async function run() {
 
         // Ensure modal starts closed & toast hidden for clean main shot.
         await evalJson(cdp, `(() => {
-          const modal = document.getElementById('pain-modal');
+          const modal = document.getElementById('pain-panel');
           if (modal && !modal.hidden) {
             const closeBtn = document.getElementById('btn-pain-close');
             if (closeBtn) closeBtn.click();
@@ -912,7 +912,7 @@ async function run() {
         for (const state of STATES) {
           if (!state.modalOpen) {
             await evalJson(cdp, `(() => {
-              const modal = document.getElementById('pain-modal');
+              const modal = document.getElementById('pain-panel');
               if (modal && !modal.hidden) document.getElementById('btn-pain-close').click();
               const toast = document.getElementById('toast');
               if (toast) toast.hidden = true;
@@ -942,30 +942,30 @@ async function run() {
             if (state.selectLevel === null) {
               // Open fresh pain modal via #btn-pain.
               await evalJson(cdp, `(() => {
-                const modal = document.getElementById('pain-modal');
+                const modal = document.getElementById('pain-panel');
                 if (modal && !modal.hidden) document.getElementById('btn-pain-close').click();
                 document.getElementById('btn-pain').click();
                 const toast = document.getElementById('toast');
                 if (toast) toast.hidden = true;
-                const card = modal.querySelector('.pain-modal-card');
+                const card = modal;
                 if (card) card.scrollTop = 0;
-                const body = modal.querySelector('.pain-modal-body');
+                const body = modal;
                 if (body) body.scrollTop = 0;
                 return true;
               })()`);
             } else {
               // Select exact level button so real app click handler runs.
               await evalJson(cdp, `(() => {
-                const modal = document.getElementById('pain-modal');
+                const modal = document.getElementById('pain-panel');
                 if (!modal || modal.hidden) document.getElementById('btn-pain').click();
                 const btn = document.querySelector('#pain-number-grid .pain-num-btn[data-level="${state.selectLevel}"]');
                 if (!btn) throw new Error('Missing pain num button ${state.selectLevel}');
                 btn.click();
                 const toast = document.getElementById('toast');
                 if (toast) toast.hidden = true;
-                const card = modal.querySelector('.pain-modal-card');
+                const card = modal;
                 if (card) card.scrollTop = 0;
-                const body = modal.querySelector('.pain-modal-body');
+                const body = modal;
                 if (body) body.scrollTop = 0;
                 return true;
               })()`);

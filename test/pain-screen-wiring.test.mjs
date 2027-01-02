@@ -240,10 +240,11 @@ function createPainHarness({
 
   const elBtnPain = register('btn-pain', 'button');
   register('lbl-pain', 'span');
-  const elPainModal = register('pain-modal', 'div');
-  elPainModal.hidden = true;
-  const elPainCard = register('pain-modal-card', 'div');
-  const elPainTitle = register('pain-modal-title', 'h2');
+  const elPainPanel = register('pain-panel', 'section');
+  elPainPanel.hidden = true;
+  const elPainTitle = register('pain-panel-title', 'h2');
+  const elPaginationBar = register('pagination-bar', 'nav');
+  const elModeBadge = register('mode-badge', 'span');
   const elPainInstructions = register('pain-instructions', 'p');
   const elPainResult = register('pain-result', 'div');
   const elPainResultText = register('pain-result-text', 'div');
@@ -276,13 +277,12 @@ function createPainHarness({
   const elBtnFlipLangs = register('btn-flip-langs', 'button');
   const elBtnSpeak = register('btn-speak', 'button');
 
-  elPainModal.appendChild(elPainCard);
-  elPainCard.appendChild(elBtnPainClose);
-  elPainCard.appendChild(elPainFaceRow);
-  elPainCard.appendChild(elPainNumberGrid);
-  elPainCard.appendChild(elBtnPainRepeat);
-  elPainCard.appendChild(elBtnPainChange);
-  elPainCard.appendChild(elBtnPainBack);
+  elPainPanel.appendChild(elBtnPainClose);
+  elPainPanel.appendChild(elPainFaceRow);
+  elPainPanel.appendChild(elPainNumberGrid);
+  elPainPanel.appendChild(elBtnPainRepeat);
+  elPainPanel.appendChild(elBtnPainChange);
+  elPainPanel.appendChild(elBtnPainBack);
 
   const spokenCalls = [];
   const neuralCalls = [];
@@ -408,11 +408,14 @@ function createPainHarness({
     lastTapAt: 0,
     editingPersonIndex: -1,
     confirmingResetPeople: false,
+    painOpen: false,
     painSelectedLevel: null,
     painReturnFocusEl: null,
     painGridFocusIndex: 0,
     elBtnPain,
-    elPainModal,
+    elPainPanel,
+    elPaginationBar,
+    elModeBadge,
     elPainTitle,
     elPainInstructions,
     elPainResult,
@@ -510,8 +513,7 @@ function createPainHarness({
     };
   }
 
-  elBtnPainClose.addEventListener('click', () => sandbox.closeModal('pain-modal'));
-  elBtnPainBack.addEventListener('click', () => sandbox.closeModal('pain-modal'));
+
 
   vm.createContext(sandbox);
   vm.runInContext(`${extraSrc}\n${realSpeechSrc}\n${openCloseSrc}\n${painSectionSrc}`, sandbox);
@@ -530,7 +532,8 @@ function createPainHarness({
     xhrCalls,
     getSynthCancelCount: () => synthCancelCount,
     elBtnPain,
-    elPainModal,
+    elPainPanel,
+    elPainModal: elPainPanel,
     elPainResult,
     elPainResultText,
     elPainResultSeverity,
@@ -573,8 +576,10 @@ describe('index.html pain screen markup & accessibility', () => {
     const btnBlock = topActions.slice(topActions.lastIndexOf('<button', start), topActions.indexOf('</button>', start) + '</button>'.length);
     assert.doesNotMatch(openTag, /\bhidden\b/, '#btn-pain must not be hidden');
     assert.match(openTag, /\baria-label=/);
-    assert.match(openTag, /\baria-controls="pain-modal"/);
-    assert.match(openTag, /\baria-haspopup="dialog"/);
+    assert.match(openTag, /\baria-controls="pain-panel"/);
+    assert.match(openTag, /\baria-expanded="false"/);
+    assert.match(openTag, /\baria-pressed="false"/);
+    assert.doesNotMatch(openTag, /\baria-haspopup="dialog"/);
     assert.match(btnBlock, /<span class="btn-label" id="lbl-pain">Pain level<\/span>/);
 
     // Must use an original pain-scale/meter SVG, distinct from exclamation-circle alert icons.
@@ -586,23 +591,23 @@ describe('index.html pain screen markup & accessibility', () => {
     assert.match(svgMatch[0], /stroke="currentColor"/);
   });
 
-  it('defines #pain-modal hidden with dialog role, aria-modal, aria-labelledby, live region, and controls', () => {
-    const modal = extractSection(indexHtml, 'id="pain-modal"', '<div class="toast"');
-    const outerStart = indexHtml.indexOf('id="pain-modal"');
-    const outerTag = indexHtml.slice(indexHtml.lastIndexOf('<div', outerStart), indexHtml.indexOf('>', outerStart) + 1);
-    assert.match(outerTag, /\bhidden\b/, '#pain-modal must start hidden');
-    assert.match(modal, /class="modal-card pain-modal-card"/);
-    assert.match(modal, /role="dialog"/);
-    assert.match(modal, /aria-modal="true"/);
-    assert.match(modal, /aria-labelledby="pain-modal-title"/);
-    assert.match(modal, /id="pain-modal-title"/);
-    assert.match(modal, /id="pain-result"[^>]*aria-live="polite"/);
-    assert.match(modal, /id="pain-face-row"/);
-    assert.match(modal, /id="pain-number-grid"/);
-    assert.match(modal, /id="btn-pain-repeat"/);
-    assert.match(modal, /id="btn-pain-change"/);
-    assert.match(modal, /id="btn-pain-close"[^>]*data-close-modal="pain-modal"/);
-    assert.match(modal, /id="btn-pain-back"[^>]*data-close-modal="pain-modal"/);
+  it('defines inline #pain-panel right beside #tile-grid with no modal dialog popup', () => {
+    assert.doesNotMatch(indexHtml, /id="pain-modal"/, '#pain-modal popup must not exist');
+    const panel = extractSection(indexHtml, 'id="pain-panel"', '<nav class="pagination-bar"');
+    const outerStart = indexHtml.indexOf('id="pain-panel"');
+    const outerTag = indexHtml.slice(indexHtml.lastIndexOf('<section', outerStart), indexHtml.indexOf('>', outerStart) + 1);
+    assert.match(outerTag, /\bhidden\b/, '#pain-panel must start hidden');
+    assert.match(outerTag, /role="region"/);
+    assert.doesNotMatch(panel, /role="dialog"|aria-modal="true"/, 'inline pain panel must not be a modal dialog');
+    assert.match(outerTag, /aria-labelledby="pain-panel-title"/);
+    assert.match(panel, /id="pain-panel-title"/);
+    assert.match(panel, /id="pain-result"[^>]*aria-live="polite"/);
+    assert.match(panel, /id="pain-face-row"/);
+    assert.match(panel, /id="pain-number-grid"/);
+    assert.match(panel, /id="btn-pain-repeat"/);
+    assert.match(panel, /id="btn-pain-change"/);
+    assert.match(panel, /id="btn-pain-close"/);
+    assert.match(panel, /id="btn-pain-back"/);
   });
 
   it('does not hide #btn-pain at any support level or search/filter state in CSS or app.js', () => {
@@ -612,7 +617,7 @@ describe('index.html pain screen markup & accessibility', () => {
     assert.doesNotMatch(stylesCss, /#btn-pain\s*\{[^}]*display:\s*none/);
     assert.doesNotMatch(stylesCss, /\.persistent-header-slot\s*\{[^}]*display:\s*none/);
     const applySupportSrc = extractSection(appJs, 'function applySupportLevel()', 'function renderSentenceBar()');
-    assert.doesNotMatch(applySupportSrc, /btn-pain|pain-modal/);
+    assert.doesNotMatch(applySupportSrc, /btn-pain|pain-panel/);
   });
 });
 
@@ -644,22 +649,22 @@ describe('styles.css tap targets, themes, contrast, and responsive layouts', () 
     assert.ok(minWidths.every((px) => px >= 44), `Found pain CSS min size under 44px: ${minWidths.join(', ')}`);
   });
 
-  it('prevents flex-column children inside .pain-modal-body from shrinking on narrow viewports', () => {
-    const rule = extractSection(painCss, '.pain-modal-body > * {', '}');
+  it('prevents flex-column children inside .pain-panel from shrinking on narrow viewports', () => {
+    const rule = extractSection(painCss, '.pain-panel > * {', '}');
     assert.match(rule, /flex-shrink:\s*0\s*;/);
   });
 
   it('defines night theme rules and responsive layouts for Z Fold, iPad, and iPhone widths', () => {
     assert.match(painCss, /body\.theme-night #btn-pain\s*\{/);
-    assert.match(painCss, /body\.theme-night \.pain-modal-card\s*\{/);
+    assert.match(painCss, /body\.theme-night \.pain-panel\s*\{/);
     assert.match(painCss, /@media \(max-width: 860px\) and \(min-width: 601px\)/);
     assert.match(painCss, /@media \(max-width: 600px\)/);
     assert.match(painCss, /@media \(max-width: 380px\)/);
   });
 
   it('maintains WCAG AA (>= 4.5:1) text contrast for all severity bands in default and night themes', () => {
-    const defaultCard = extractSection(painCss, '.pain-modal-card {', '}');
-    const nightCard = extractSection(painCss, 'body.theme-night .pain-modal-card {', '}');
+    const defaultCard = extractSection(painCss, '.pain-panel {', '}');
+    const nightCard = extractSection(painCss, 'body.theme-night .pain-panel {', '}');
 
     for (const [label, block] of [['default', defaultCard], ['night', nightCard]]) {
       for (const band of ['none', 'mild', 'moderate', 'severe']) {
@@ -709,7 +714,7 @@ describe('app.js pain screen wiring, privacy, and no network/storage', () => {
 
   it('re-renders pain labels inside applyLanguageAndTheme()', () => {
     const applyFn = extractSection(appJs, 'function applyLanguageAndTheme()', 'function renderSentenceBar()');
-    assert.match(applyFn, /renderPainModalContent\(/);
+    assert.match(applyFn, /renderPainPanelContent\(/);
   });
 });
 
@@ -852,7 +857,7 @@ describe('Pain screen behavioral contract (VM harness)', () => {
     assert.equal(h.elPainResult.dataset.band, 'empty');
   });
 
-  it('closes on Escape and restores focus to #btn-pain, and supports arrow keys and Tab trap', () => {
+  it('closes on Escape or #btn-pain toggle, hides #tile-grid inline, and supports arrow keys without modal Tab trap', () => {
     const h = createPainHarness();
     h.elBtnPain.focus();
     h.elBtnPain.click();
@@ -891,17 +896,18 @@ describe('Pain screen behavioral contract (VM harness)', () => {
     h.document.dispatchKeydown('Home', faces[5]);
     assert.equal(h.document.activeElement, faces[0]);
 
-    // Tab wrap at end and Shift+Tab wrap at start
-    const focusables = h.elPainModal.querySelectorAll('button:not([disabled]), [tabindex]:not([tabindex="-1"])');
-    h.document.activeElement = focusables[focusables.length - 1];
-    const tabEvt = h.document.dispatchKeydown('Tab', h.document.activeElement);
-    assert.equal(tabEvt.defaultPrevented, true);
-    assert.equal(h.document.activeElement, focusables[0]);
-
-    h.document.activeElement = focusables[0];
-    const shiftTabEvt = h.document.dispatchKeydown('Tab', h.document.activeElement, { shiftKey: true });
-    assert.equal(shiftTabEvt.defaultPrevented, true);
-    assert.equal(h.document.activeElement, focusables[focusables.length - 1]);
+    // Inline pain panel swaps out #tile-grid in place and allows toggling back via #btn-pain
+    assert.equal(h.elGrid.hidden, true);
+    assert.equal(h.elBtnPain.getAttribute('aria-pressed'), 'true');
+    assert.equal(h.elBtnPain.getAttribute('aria-expanded'), 'true');
+    h.elBtnPain.click();
+    assert.equal(h.elPainPanel.hidden, true);
+    assert.equal(h.elGrid.hidden, false);
+    assert.equal(h.elBtnPain.getAttribute('aria-pressed'), 'false');
+    // Re-open to verify Escape closes and returns focus
+    h.elBtnPain.click();
+    assert.equal(h.elPainPanel.hidden, false);
+    assert.equal(h.elGrid.hidden, true);
 
     // Escape closes and returns focus to #btn-pain
     const escEvt = h.document.dispatchKeydown('Escape', nums[0]);
@@ -930,9 +936,9 @@ describe('Pain screen behavioral contract (VM harness)', () => {
       }),
     });
 
-    h.sandbox.renderPainModalContent();
+    h.sandbox.renderPainPanelContent();
     assert.equal(h.els.get('lbl-pain').textContent, 'Dolor');
-    assert.equal(h.els.get('pain-modal-title').textContent, 'Nivel de dolor');
+    assert.equal(h.els.get('pain-panel-title').textContent, 'Nivel de dolor');
     assert.equal(h.elBtnPainRepeat.textContent, 'Repetir');
     assert.equal(h.elBtnPainChange.textContent, 'Cambiar');
     // Missing close falls back to English
@@ -1066,7 +1072,7 @@ describe('Pain screen behavioral contract (VM harness)', () => {
     }
   });
 
-  it('keeps tapping the urgent.pain tile from Home starters and the urgent topic board instant-speaking without opening #pain-modal', () => {
+  it('keeps tapping the urgent.pain tile from Home starters and the urgent topic board instant-speaking without opening #pain-panel', () => {
     const urgentPainHome = DEFAULT_STARTERS.find((item) => item.conceptId === 'urgent.pain');
     const urgentPainBoard = getLocalizedBoards('en').urgent.items.find((item) => item.conceptId === 'urgent.pain');
     assert.ok(urgentPainHome);
@@ -1094,7 +1100,7 @@ describe('Pain screen behavioral contract (VM harness)', () => {
         h.advanceClock(500);
         h.sandbox.handleTileTap(tile);
 
-        assert.equal(h.elPainModal.hidden, true, `${supportLevel}/${source}: urgent.pain must not open #pain-modal`);
+        assert.equal(h.elPainModal.hidden, true, `${supportLevel}/${source}: urgent.pain must not open #pain-panel`);
         assert.equal(h.spokenCalls.length, 1, `${supportLevel}/${source}: urgent.pain must trigger one speech call`);
         assert.equal(h.spokenCalls[0].full, true);
         assert.equal(h.spokenCalls[0].text, 'I am in pain');
@@ -1103,7 +1109,7 @@ describe('Pain screen behavioral contract (VM harness)', () => {
       }
     }
 
-    // Also verify every supported language's urgent topic board entry stays instant-speak without opening #pain-modal.
+    // Also verify every supported language's urgent topic board entry stays instant-speak without opening #pain-panel.
     for (const { code } of SUPPORTED_LANGUAGES) {
       const boardItem = getLocalizedBoards(code).urgent.items.find((item) => item.conceptId === 'urgent.pain');
       assert.ok(boardItem, `${code}: missing urgent.pain in urgent topic board`);
@@ -1120,7 +1126,7 @@ describe('Pain screen behavioral contract (VM harness)', () => {
       });
       h.advanceClock(500);
       h.sandbox.handleTileTap(boardItem);
-      assert.equal(h.elPainModal.hidden, true, `${code}: urgent.pain must not open #pain-modal`);
+      assert.equal(h.elPainModal.hidden, true, `${code}: urgent.pain must not open #pain-panel`);
       assert.equal(h.spokenCalls.length, 1, `${code}: urgent.pain must trigger one speech call`);
       assert.equal(h.spokenCalls[0].full, true);
       assert.equal(h.spokenCalls[0].text, boardItem.speakText || boardItem.text);
@@ -1435,7 +1441,7 @@ describe('Pain screen behavioral contract (VM harness)', () => {
     assertNoneSelected(h, 're-open after Escape');
   });
 
-  it('renders #pain-modal across all 12 SUPPORTED_LANGUAGES with RTL Arabic arrow keys and zero excluded scale names', () => {
+  it('renders inline #pain-panel across all 12 SUPPORTED_LANGUAGES with RTL Arabic arrow keys and zero excluded scale names', () => {
     assert.equal(SUPPORTED_LANGUAGES.length, 12);
 
     const assertNoExcludedScale = (value, label) => {
@@ -1452,12 +1458,12 @@ describe('Pain screen behavioral contract (VM harness)', () => {
       });
 
       h.elBtnPain.click();
-      assert.equal(h.elPainModal.hidden, false, `${code}: #pain-modal must open`);
+      assert.equal(h.elPainModal.hidden, false, `${code}: #pain-panel must open`);
       assert.equal(h.sandbox.painSelectedLevel, null, `${code}: must not preselect`);
       assert.equal(h.document.documentElement.dir, meta.dir);
 
       assert.equal(h.els.get('lbl-pain').textContent, ui.pain.buttonLabel);
-      assert.equal(h.els.get('pain-modal-title').textContent, ui.pain.title);
+      assert.equal(h.els.get('pain-panel-title').textContent, ui.pain.title);
       assert.equal(h.els.get('pain-instructions').textContent, ui.pain.instructions);
       assert.equal(h.els.get('pain-disclaimer').textContent, ui.pain.disclaimer);
       assert.equal(h.elBtnPainRepeat.textContent, ui.pain.repeat);
@@ -1467,7 +1473,7 @@ describe('Pain screen behavioral contract (VM harness)', () => {
       const renderedStrings = [
         [`${code}: #lbl-pain`, h.els.get('lbl-pain').textContent],
         [`${code}: #btn-pain aria-label`, h.elBtnPain.getAttribute('aria-label')],
-        [`${code}: #pain-modal-title`, h.els.get('pain-modal-title').textContent],
+        [`${code}: #pain-panel-title`, h.els.get('pain-panel-title').textContent],
         [`${code}: #pain-instructions`, h.els.get('pain-instructions').textContent],
         [`${code}: #pain-result-text (empty)`, h.elPainResultText.textContent],
         [`${code}: #pain-disclaimer`, h.els.get('pain-disclaimer').textContent],
@@ -1570,7 +1576,7 @@ describe('Pain screen behavioral contract (VM harness)', () => {
 
     h.elBtnPain.click();
     assert.equal(h.els.get('lbl-pain').textContent, 'Pain level');
-    assert.equal(h.els.get('pain-modal-title').textContent, 'Pain Level (0–10)');
+    assert.equal(h.els.get('pain-panel-title').textContent, 'Pain Level (0–10)');
     assert.equal(h.els.get('pain-instructions').textContent, 'Tap a face or a number from 0 to 10 to show your pain level.');
     assert.equal(h.elBtnPainRepeat.textContent, 'Repeat');
     assert.equal(h.elBtnPainChange.textContent, 'Change');
