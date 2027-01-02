@@ -6257,6 +6257,11 @@ export const EN_UI = {
   removePerson: 'Remove',
   resetPeople: 'Reset to Defaults',
   resetPeopleConfirm: 'Confirm Reset',
+  resetSettings: 'Reset to Defaults',
+  resetSettingsPrompt: 'Reset all settings to defaults? Your saved words, people, and history will be kept.',
+  resetSettingsConfirm: 'Confirm Reset',
+  resetSettingsCancel: 'Cancel',
+  resetSettingsDone: 'Settings reset to defaults',
   save: 'Save',
   cancel: 'Cancel',
   close: 'Close',
@@ -6271,14 +6276,81 @@ export const EN_UI = {
   fullscreenExit: 'Exit full screen',
   fullscreenIosFallback: 'For full screen: tap your browser\'s Share button → Add to Home Screen',
   fullscreenAndroidFallback: 'For full screen: open your browser menu → Add to Home screen',
+  pain: {
+    buttonLabel: 'Pain level',
+    buttonAria: 'Pain level (0–10)',
+    title: 'Pain Level (0–10)',
+    instructions: 'Tap a face or a number from 0 to 10 to show your pain level.',
+    noSelection: 'No pain level selected yet.',
+    facesGroupLabel: 'Pain faces',
+    numbersGroupLabel: 'Pain scale 0 to 10',
+    sentenceTemplate: 'My pain is {n} out of 10.',
+    spokenTemplate: 'My pain is {n} out of 10. {severity}',
+    ariaTemplate: 'Pain {n} of 10, {severity}',
+    faceAriaTemplate: '{caption}, pain {n} of 10, {severity}',
+    repeat: 'Repeat',
+    change: 'Change',
+    close: 'Close',
+    disclaimer: 'Self-report communication aid only. Not clinically validated and does not diagnose.',
+    severityLabels: {
+      none: 'No pain',
+      mild: 'Mild pain',
+      moderate: 'Moderate pain',
+      severe: 'Severe pain',
+    },
+    faceCaptions: {
+      face0: 'No pain',
+      face1: 'A little pain',
+      face2: 'Some pain',
+      face3: 'More pain',
+      face4: 'A lot of pain',
+      face5: 'Worst pain',
+    },
+  },
 };
+
+function mergePainUi(basePain, overridePain) {
+  const baseSeverity = basePain.severityLabels || {};
+  const baseCaptions = basePain.faceCaptions || {};
+  if (!overridePain || typeof overridePain !== 'object') {
+    return {
+      ...basePain,
+      severityLabels: { ...baseSeverity },
+      faceCaptions: { ...baseCaptions },
+    };
+  }
+  const merged = { ...basePain };
+  for (const [key, val] of Object.entries(overridePain)) {
+    if (key === 'severityLabels' || key === 'faceCaptions') continue;
+    if (typeof val === 'string' && val.trim()) {
+      merged[key] = val;
+    }
+  }
+  const mergedSeverity = { ...baseSeverity };
+  if (overridePain.severityLabels && typeof overridePain.severityLabels === 'object') {
+    for (const [k, v] of Object.entries(overridePain.severityLabels)) {
+      if (typeof v === 'string' && v.trim()) mergedSeverity[k] = v;
+    }
+  }
+  const mergedCaptions = { ...baseCaptions };
+  if (overridePain.faceCaptions && typeof overridePain.faceCaptions === 'object') {
+    for (const [k, v] of Object.entries(overridePain.faceCaptions)) {
+      if (typeof v === 'string' && v.trim()) mergedCaptions[k] = v;
+    }
+  }
+  merged.severityLabels = mergedSeverity;
+  merged.faceCaptions = mergedCaptions;
+  return merged;
+}
 
 export function getUiStrings(langCode = 'en') {
   if (!langCode || langCode === 'en' || !LANGUAGE_PACKS[langCode]) return EN_UI;
+  const packUi = LANGUAGE_PACKS[langCode].ui;
   return {
     ...EN_UI,
-    ...LANGUAGE_PACKS[langCode].ui,
-    tabs: { ...EN_UI.tabs, ...(LANGUAGE_PACKS[langCode].ui?.tabs || {}) },
+    ...packUi,
+    tabs: { ...EN_UI.tabs, ...(packUi?.tabs || {}) },
+    pain: mergePainUi(EN_UI.pain, packUi?.pain),
   };
 }
 

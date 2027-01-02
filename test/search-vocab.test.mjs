@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { performance } from 'node:perf_hooks';
 import vm from 'node:vm';
 import { searchVocabulary, COMMON_FIRST_NAMES, COMMON_WORDS, isKnownFirstName } from '../search-vocab.js';
 import { getPredictions, formatSentence, resolvePeopleList } from '../predictions.js';
@@ -152,15 +153,49 @@ describe('IRIS Brand Metadata, Iris Icon, Large Letter Scroller & Word Preview W
     assert.match(html, /class="search-word-strip"/);
     assert.match(html, /id="btn-letters-prev"/);
     assert.match(html, /id="btn-letters-next"/);
-    assert.match(html, /id="btn-search-back"/);
+    assert.doesNotMatch(html, /id="btn-search-back"/);
     assert.match(html, /id="btn-native-keyboard"/);
     assert.match(html, /id="btn-search-close"/);
+    assert.match(html, /id="btn-preview-hone"/);
     assert.match(app, /function renderSearchWordOptions\(/);
     assert.match(app, /className = 'search-word-option'/);
     assert.doesNotMatch(app, /function scrollLetterStripTo|search-letter-btn|elSearchLetterGroups/);
     assert.match(css, /\.preview-opt-btn,\s*\.search-word-option \{/);
     assert.doesNotMatch(css, /\.search-letter-groups|\.letter-group-btn|\.search-letter-btn/);
     assert.ok(css.includes('min-width: 56px;'));
+  });
+
+  it('removes the letter-pane backspace and keeps Done, keyboard toggle, and >=48px tap targets', () => {
+    assert.doesNotMatch(html, /id="btn-search-back"/);
+    assert.doesNotMatch(app, /elBtnSearchBack|btn-search-back/);
+    assert.doesNotMatch(css, /btn-search-back/);
+    assert.match(html, /id="btn-native-keyboard"/);
+    assert.match(html, /id="btn-search-close"/);
+    assert.match(app, /elBtnSearchClose\?\.addEventListener\('click',[\s\S]*?setSearchOpen\(false, false\)/);
+    assert.match(app, /elBtnNativeKeyboard\?\.addEventListener\('click',[\s\S]*?nativeKeyboardOn = !nativeKeyboardOn[\s\S]*?syncInlineInputMode\(\)/);
+
+    const withoutComments = css.replace(/\/\*[\s\S]*?\*\//g, '');
+    const rules = [...withoutComments.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .map(([, selector, body]) => ({ selector: selector.trim(), body }));
+    const relevant = rules.filter(({ selector }) =>
+      selector.includes('.search-ctrl-btn') || selector.includes('.btn-undo') || selector.includes('#btn-undo')
+    );
+    assert.ok(relevant.some(r => r.selector.includes('.search-ctrl-btn')), 'Expected .search-ctrl-btn rules');
+    assert.ok(relevant.some(r => r.selector.includes('#btn-undo')), 'Expected #btn-undo rules');
+
+    for (const { selector, body } of relevant) {
+      for (const [, property, value] of body.matchAll(/(min-height|min-width)\s*:\s*([0-9.]+)px/g)) {
+        assert.ok(Number(value) >= 48, `${selector} ${property} must be >= 48px, got ${value}px`);
+      }
+    }
+
+    const minValues = (predicate, property) => relevant
+      .filter(predicate)
+      .flatMap(r => [...r.body.matchAll(new RegExp(`${property}\\s*:\\s*([0-9.]+)px`, 'g'))].map(m => Number(m[1])));
+    const isSearch = r => r.selector.includes('.search-ctrl-btn');
+    const isUndo = r => r.selector.includes('#btn-undo') || r.selector.includes('.btn-undo');
+    assert.ok(minValues(isSearch, 'min-height').length > 0 && minValues(isSearch, 'min-width').length > 0, 'Expected min-height/min-width on .search-ctrl-btn');
+    assert.ok(minValues(isUndo, 'min-height').length > 0 && minValues(isUndo, 'min-width').length > 0, 'Expected min-height/min-width on #btn-undo/.btn-undo');
   });
 
   it('wires select/deselect word highlight preview bar with Add, Hone, Deselect, and next-choice options', () => {
@@ -327,12 +362,16 @@ describe('1-tap instant add and streamlined phone A–Z chooser', () => {
 
     const letterTap = extractSection(app, 'function createGridLetterButton(', 'function renderGridLetterAlphabet()');
     assert.match(letterTap, /onSearchQueryInput\(String\(searchQuery \|\| ''\) \+ ch\.toLowerCase\(\)\)/);
-    const backTap = extractSection(app, "elBtnSearchBack?.addEventListener('click'", "elBtnSearchClose?.addEventListener");
-    assert.match(backTap, /onSearchQueryInput\(searchQuery\.slice\(0, -1\)\)/);
+    assert.doesNotMatch(app, /elBtnSearchBack|btn-search-back/);
     const inlineInput = extractSection(app, "elInlineLetterInput?.addEventListener('input'", "elBtnInlineFilterClear?.addEventListener");
     assert.match(inlineInput, /onSearchQueryInput\(elInlineLetterInput\.value \|\| ''\)/);
     const closeTap = extractSection(app, "elBtnSearchClose?.addEventListener('click'", "document.getElementById('btn-keyboard')");
     assert.match(closeTap, /setSearchOpen\(false, false\)/);
+    const keyboardToggle = extractSection(app, "elBtnNativeKeyboard?.addEventListener('click'", "elInlineLetterInput?.addEventListener('keydown'");
+    assert.match(keyboardToggle, /nativeKeyboardOn = !nativeKeyboardOn/);
+    assert.match(keyboardToggle, /syncInlineInputMode\(\)/);
+    assert.match(keyboardToggle, /elInlineLetterInput\?\.blur\(\)/);
+    assert.match(keyboardToggle, /elInlineLetterInput\?\.focus\(\)/);
     const setOpen = extractSection(app, 'function setSearchOpen(', 'elBtnLettersPrev?.addEventListener');
     assert.match(setOpen, /clearSearchQueryAndInputs\(\)/);
     assert.match(setOpen, /syncSearchInputs\(\)/);
@@ -386,9 +425,138 @@ describe('1-tap instant add and streamlined phone A–Z chooser', () => {
     assert.doesNotMatch(html, /id="search-letter-groups"|data-group="A"|data-group="J"|data-group="S"/);
 
     const scroller = html.slice(html.indexOf('id="search-bar"'), html.indexOf('id="nav-strip"'));
-    assert.match(scroller, /id="btn-search-back"/);
+    assert.doesNotMatch(scroller, /id="btn-search-back"/);
+    assert.match(scroller, /id="btn-native-keyboard"/);
     assert.match(scroller, /id="btn-search-close"/);
     assert.match(scroller, /id="search-word-options"/);
     assert.doesNotMatch(scroller, /id="search-letters"|letter-group-btn/);
+  });
+});
+
+describe('Stroke-friendly fuzzy matching (search-vocab.js)', () => {
+  it('keeps fuzzy disabled for queries shorter than 3 characters', () => {
+    const wtHits = searchVocabulary('wt', { limit: 72 }).map(x => x.text.toLowerCase());
+    assert.ok(!wtHits.includes('water'), 'wt must not fuzzy-suggest water');
+
+    const reHits = searchVocabulary('Re', { limit: 72 }).filter(x => !x.isCustomSearchInsert).map(x => x.text);
+    assert.ok(reHits.includes('Rebecca'), 'Re should keep prefix match Rebecca');
+    for (const label of reHits) {
+      const lower = label.toLowerCase();
+      assert.ok(
+        lower.startsWith('re') || lower.includes('re'),
+        `Re must not gain fuzzy-only hit "${label}"`
+      );
+    }
+  });
+
+  it('returns raw prefix hits before any non-prefix fuzzy hit for wat and Mak', () => {
+    for (const q of ['wat', 'Mak']) {
+      for (const limit of [24, 72]) {
+        const res = searchVocabulary(q, { limit });
+        const ql = q.toLowerCase();
+        let sawNonPrefix = false;
+        for (const item of res) {
+          if (item.isCustomSearchInsert) continue;
+          const isPrefix = item.text.toLowerCase().startsWith(ql);
+          if (!isPrefix) {
+            sawNonPrefix = true;
+          } else {
+            assert.equal(sawNonPrefix, false, `Prefix hit "${item.text}" appeared after a non-prefix hit for "${q}" (limit ${limit})`);
+          }
+        }
+        assert.ok(res.some(item => !item.isCustomSearchInsert && item.text.toLowerCase().startsWith(ql)), `Expected prefix hits for "${q}"`);
+      }
+    }
+  });
+
+  it('handles double-tap collapse, insertion, deletion, substitution, and transposition while preserving Use fallback', () => {
+    const cases = [
+      ['considdered', 'considered'],
+      ['watte', 'water'],
+      ['docter', 'doctor'],
+      ['wtaer', 'water'],
+      ['rebbeca', 'Rebecca'],
+      ['medcine', 'medicine'],
+      ['hhel', 'help'],
+    ];
+
+    assert.ok(COMMON_WORDS.includes('considered'), 'COMMON_WORDS should include "considered"');
+    assert.equal(COMMON_WORDS[COMMON_WORDS.indexOf('consider') + 1], 'considered', '"considered" should immediately follow "consider"');
+
+    for (const [typed, expected] of cases) {
+      const defHits = searchVocabulary(typed);
+      const wideHits = searchVocabulary(typed, { limit: 72 });
+      assert.ok(
+        defHits.some(item => item.text === expected),
+        `Default limit 24 for "${typed}" should include "${expected}", got: ${defHits.map(x => x.text).join(', ')}`
+      );
+      assert.ok(
+        wideHits.some(item => item.text === expected),
+        `Limit 72 for "${typed}" should include "${expected}", got: ${wideHits.map(x => x.text).join(', ')}`
+      );
+      const useDef = defHits.find(item => item.isCustomSearchInsert);
+      const useWide = wideHits.find(item => item.isCustomSearchInsert);
+      assert.ok(useDef && useDef.insertText === typed, `Default limit 24 for "${typed}" must include Use tile with insertText "${typed}"`);
+      assert.ok(useWide && useWide.insertText === typed, `Limit 72 for "${typed}" must include Use tile with insertText "${typed}"`);
+    }
+  });
+
+  it('applies prefix > preferredTexts > urgent/core > personal People > default order inside the fuzzy bucket', () => {
+    const res = searchVocabulary('qqxb', {
+      extraWords: ['qqxbapple', 'Qqxz', 'Qqxc'],
+      preferredTexts: ['Qqxz'],
+      customBoardWords: { home: [{ text: 'Qqxa', role: 'urgent' }] },
+      peopleList: ['Qqxm'],
+      limit: 24,
+    }).map(x => x.text);
+
+    const expectedOrder = ['qqxbapple', 'Qqxz', 'Qqxa', 'Qqxm', 'Qqxc'];
+    let prevIdx = -1;
+    for (const word of expectedOrder) {
+      const idx = res.indexOf(word);
+      assert.notEqual(idx, -1, `Expected "${word}" in results: ${res.join(', ')}`);
+      assert.ok(idx > prevIdx, `Expected "${word}" after previous item in ${expectedOrder.join(' < ')}; got: ${res.join(', ')}`);
+      prevIdx = idx;
+    }
+  });
+
+  it('skips English tier >= 3 fuzzy guesses for non-English lang while still fuzzy-matching people, custom words, and board items', () => {
+    const esHits = searchVocabulary('watte', { lang: 'es', limit: 72 });
+    assert.ok(!esHits.some(x => x.text.toLowerCase() === 'water'), 'lang "es" must not fuzzy-suggest English "water"');
+    assert.ok(esHits.some(x => x.isCustomSearchInsert && x.insertText === 'watte'));
+
+    const esDynamic = searchVocabulary('rebbeca', {
+      lang: 'es',
+      peopleList: ['Rebecca'],
+      customBoardWords: { home: [{ text: 'rebbekah', role: 'need' }] },
+      boards: { home: { items: [{ text: 'rebeca', role: 'next' }] } },
+      limit: 24,
+    }).map(x => x.text);
+    assert.ok(esDynamic.includes('Rebecca'), 'Non-English lang should still fuzzy-match People');
+    assert.ok(esDynamic.includes('rebbekah'), 'Non-English lang should still fuzzy-match custom words');
+    assert.ok(esDynamic.includes('rebeca'), 'Non-English lang should still fuzzy-match board items');
+  });
+
+  it('safely falls back for non-Latin scripts without throwing or returning English guesses', () => {
+    for (const query of ['医生', 'طبيب', 'բարև']) {
+      const res = searchVocabulary(query, { limit: 24 });
+      assert.ok(res.some(x => x.text === `Use "${query}"` && x.insertText === query), `Expected Use "${query}" fallback`);
+      assert.ok(!res.some(x => !x.isCustomSearchInsert), `Non-Latin query "${query}" must not return English fuzzy guesses`);
+    }
+  });
+
+  it('stays under 5ms mean per call across 5000+ words and names', () => {
+    const total = COMMON_WORDS.length + COMMON_FIRST_NAMES.length;
+    assert.ok(total >= 5000, `Expected >= 5000 words+names, got ${total}`);
+
+    for (const query of ['watte', 'considdered']) {
+      searchVocabulary(query, { limit: 72 }); // warmup
+      const start = performance.now();
+      for (let i = 0; i < 20; i++) {
+        searchVocabulary(query, { limit: 72 });
+      }
+      const meanMs = (performance.now() - start) / 20;
+      assert.ok(meanMs < 5, `Expected mean < 5ms for "${query}", got ${meanMs.toFixed(3)}ms`);
+    }
   });
 });

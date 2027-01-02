@@ -136,7 +136,6 @@ function loadInlineFilterHarness({
   const elSearchBar = createFakeEl('section', 'search-bar');
   elSearchBar.hidden = true;
   const elSearchWordOptions = createFakeEl('div', 'search-word-options');
-  const elBtnSearchBack = createFakeEl('button', 'btn-search-back');
   const elBtnSearchClose = createFakeEl('button', 'btn-search-close');
   const elBtnNativeKeyboard = createFakeEl('button', 'btn-native-keyboard');
   const elInlineLetterInput = createFakeEl('input', 'inline-letter-input');
@@ -238,7 +237,6 @@ function loadInlineFilterHarness({
     elModeBadge,
     elSearchBar,
     elSearchWordOptions,
-    elBtnSearchBack,
     elBtnSearchClose,
     elBtnNativeKeyboard,
     usesOnScreenKeyboard: () => onScreenKeyboard,
@@ -298,7 +296,6 @@ function loadInlineFilterHarness({
     elModeBadge,
     elSearchBar,
     elSearchWordOptions,
-    elBtnSearchBack,
     elBtnSearchClose,
     elBtnNativeKeyboard,
     elInlineLetterInput,
@@ -665,15 +662,19 @@ describe('app.js inline letter filter behavioral tests', () => {
     assert.ok(h.elGrid.children.every(btn => btn.classList.contains('word-tile')));
     assert.equal(h.getActiveTab(), 'urgent');
 
-    // Undo resets filter
+    // Undo deletes one typed letter first (preserving sentence tokens), then pops the sentence token once empty
     h.type('ma');
     h.keydown('Enter');
+    const addedTokens = h.getTokenTexts();
+    assert.equal(addedTokens.length, 1);
     h.type('e');
     h.sandbox.handleUndo();
     assert.equal(h.getSearchQuery(), '');
     assert.equal(h.elInlineLetterInput.value, '');
     assert.equal(h.elBtnInlineFilterClear.hidden, true);
-    assert.deepEqual(h.getTokenTexts(), []);
+    assert.deepEqual(h.getTokenTexts(), addedTokens, 'First Undo removes only the typed letter, not the sentence word');
+    h.sandbox.handleUndo();
+    assert.deepEqual(h.getTokenTexts(), [], 'Next Undo pops the sentence word once the spelled word is empty');
 
     // Clear resets filter
     h.type('re');
@@ -870,15 +871,12 @@ describe('Tapping "Type letter…" opens the big A–Z picker', () => {
     });
   }
 
-  it('⌫ removes one letter and ✕ Done closes the picker', () => {
+  it('✕ Done closes the picker and clears the letter filter', () => {
     const h = loadInlineFilterHarness();
     h.tapInlineInput();
     h.tapLetter('M');
     h.tapLetter('A');
     assert.equal(h.elInlineLetterInput.value, 'ma');
-    h.elBtnSearchBack.click();
-    assert.equal(h.elInlineLetterInput.value, 'm');
-    assert.equal(h.getSearchOpen(), true);
     h.elBtnSearchClose.click();
     assert.equal(h.getSearchOpen(), false);
     assert.equal(h.elInlineLetterInput.value, '');
@@ -936,7 +934,8 @@ describe('Tapping "Type letter…" opens the big A–Z picker', () => {
     assert.doesNotMatch(appJs, /word-search-input|elSearchInput/);
     const picker = extractSection(indexHtml, '<section class="search-bar"', '</section>');
     assert.doesNotMatch(picker, /<input/);
-    for (const id of ['search-word-options', 'btn-letters-prev', 'btn-letters-next', 'btn-search-back', 'btn-native-keyboard', 'btn-search-close']) {
+    assert.doesNotMatch(picker, /id="btn-search-back"/);
+    for (const id of ['search-word-options', 'btn-letters-prev', 'btn-letters-next', 'btn-native-keyboard', 'btn-search-close']) {
       assert.ok(picker.includes(`id="${id}"`), `Missing #${id}`);
     }
     assert.doesNotMatch(picker, /id="search-letter-groups"|id="search-letters"|letter-group-btn|search-letter-btn|A–I|J–R|S–Z/);
@@ -1343,6 +1342,102 @@ describe('type-a-letter word options in the side strip', () => {
     assert.equal(h.getActiveTab(), 'next');
     assert.ok(h.elGrid.children.every(btn => btn.classList.contains('word-tile')));
   });
+
+  it('suggests stroke-friendly fuzzy matches in #search-word-options while preserving Use "<typed>" and prefix priority', () => {
+    const h = loadInlineFilterHarness();
+    h.tapInlineInput();
+
+    const cases = [
+      ['watte', 'water'],
+      ['docter', 'doctor'],
+      ['wtaer', 'water'],
+      ['rebbeca', 'Rebecca'],
+      ['medcine', 'medicine'],
+      ['considdered', 'considered'],
+    ];
+
+    for (const [typed, expected] of cases) {
+      h.type(typed);
+      const labels = h.getWordOptionLabels();
+      assert.ok(
+        labels.some(l => l.toLowerCase() === expected.toLowerCase()),
+        `Expected "${expected}" in #search-word-options for "${typed}", got: ${labels.slice(0, 12).join(', ')}`
+      );
+      if (expected === 'Rebecca') {
+        assert.ok(
+          labels.includes('Rebecca'),
+          `Expected capitalized "Rebecca" in #search-word-options for "${typed}", got: ${labels.slice(0, 12).join(', ')}`
+        );
+      }
+      const useLabel = `Use "${typed}"`;
+      assert.ok(
+        labels.includes(useLabel),
+        `Expected ${useLabel} in #search-word-options for "${typed}", got: ${labels.slice(0, 12).join(', ')}`
+      );
+      const useBtn = h.elSearchWordOptions.children.find(btn => btn.textContent === useLabel);
+      assert.ok(useBtn, `Missing button for ${useLabel}`);
+      assert.equal(useBtn.dataset.customInsert, 'true');
+      assert.equal(useBtn.dataset.insertText, typed);
+    }
+
+    // Short prefix query "ma" must include "make" with no fuzzy-only word ahead of prefix hits.
+    h.type('ma');
+    const maLabels = h.getWordOptionLabels();
+    assert.ok(
+      maLabels.some(l => l.toLowerCase() === 'make'),
+      `Expected "make" in #search-word-options for "ma", got: ${maLabels.slice(0, 12).join(', ')}`
+    );
+    const nonCustomButtons = h.elSearchWordOptions.children.filter(btn => btn.dataset.customInsert !== 'true');
+    const firstNonPrefixIdx = nonCustomButtons.findIndex(btn => !btn.textContent.toLowerCase().startsWith('ma'));
+    const lastPrefixIdx = nonCustomButtons.reduce(
+      (acc, btn, idx) => (btn.textContent.toLowerCase().startsWith('ma') ? idx : acc),
+      -1
+    );
+    assert.ok(lastPrefixIdx >= 0, 'Expected prefix matches starting with "ma"');
+    if (firstNonPrefixIdx !== -1) {
+      assert.ok(
+        firstNonPrefixIdx > lastPrefixIdx,
+        `Non-prefix option "${nonCustomButtons[firstNonPrefixIdx].textContent}" appeared before prefix hit "${nonCustomButtons[lastPrefixIdx].textContent}"`
+      );
+    }
+    const nonCustomMaTexts = nonCustomButtons.map(btn => btn.textContent.toLowerCase());
+    assert.ok(
+      nonCustomMaTexts.every(t => t.includes('ma')),
+      `Short query "ma" must not include fuzzy-only matches, got: ${nonCustomMaTexts.filter(t => !t.includes('ma')).join(', ')}`
+    );
+  });
+
+  it('forwards prefs.lang to searchVocabulary and only calls getLocalizedPredictions for queries >= 3 chars', () => {
+    const h = loadInlineFilterHarness();
+    let predictionCalls = 0;
+    const realPredict = h.sandbox.getLocalizedPredictions;
+    h.sandbox.getLocalizedPredictions = (...args) => {
+      predictionCalls += 1;
+      return realPredict(...args);
+    };
+
+    h.tapInlineInput();
+    assert.equal(predictionCalls, 0, 'empty query must not call getLocalizedPredictions');
+
+    h.type('m');
+    assert.equal(predictionCalls, 0, '1-char query must not call getLocalizedPredictions');
+
+    h.type('ma');
+    assert.equal(predictionCalls, 0, '2-char query must not call getLocalizedPredictions');
+
+    h.type('watte');
+    assert.ok(predictionCalls > 0, '3+ char query should call getLocalizedPredictions for preferredTexts');
+    assert.ok(h.getWordOptionLabels().some(l => l.toLowerCase() === 'water'));
+
+    // Non-English lang forwarded to searchVocabulary suppresses English static fuzzy hits
+    h.sandbox.prefs.lang = 'es';
+    h.type('watte');
+    assert.equal(
+      h.getWordOptionLabels().some(l => l.toLowerCase() === 'water'),
+      false,
+      'prefs.lang="es" must not fuzzy-suggest English "water"'
+    );
+  });
 });
 
 describe('visual inline-filter audit', () => {
@@ -1379,7 +1474,7 @@ describe('visual inline-filter audit', () => {
       wordStripChildCount: 12,
       wordOptionCount: 12,
       wordStripLabel: 'Matching words',
-      backVisible: true,
+      backVisible: false,
       doneVisible: true,
       lettersPrevVisible: true,
       lettersNextVisible: true,

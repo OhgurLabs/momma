@@ -29,6 +29,17 @@ const preds = fs.readFileSync(path.join(root, 'predictions.js'), 'utf8')
 const searchVocab = stripExports(
   fs.readFileSync(path.join(root, 'search-vocab.js'), 'utf8')
 );
+const painScalePath = path.join(root, 'pain-scale.js');
+const painScale = fs.existsSync(painScalePath)
+  ? stripExports(fs.readFileSync(painScalePath, 'utf8'))
+  : '';
+const painFacesPath = path.join(root, 'pain-faces.js');
+const painFaces = fs.existsSync(painFacesPath)
+  ? stripExports(
+      fs.readFileSync(painFacesPath, 'utf8')
+        .replace(stripLocalImport('\\.\\/pain-scale\\.js'), '')
+    )
+  : '';
 const ttsNeuralPath = path.join(root, 'tts-neural.js');
 const ttsNeural = fs.existsSync(ttsNeuralPath)
   ? stripExports(
@@ -38,6 +49,8 @@ const ttsNeural = fs.existsSync(ttsNeuralPath)
   : '';
 const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8')
   .replace(stripLocalImport('\\.\\/predictions\\.js'), '')
+  .replace(stripLocalImport('\\.\\/pain-scale\\.js'), '')
+  .replace(stripLocalImport('\\.\\/pain-faces\\.js'), '')
   .replace(stripLocalImport('\\.\\/search-vocab\\.js'), '')
   .replace(stripLocalImport('\\.\\/tts-neural\\.js'), '')
   .replace(/if\s*\('serviceWorker' in navigator\)\s*\{[\s\S]*?\n\}/m, '// offline single-file mode');
@@ -47,7 +60,7 @@ const bundled = html
   .replace('<link rel="stylesheet" href="./styles.css" />', () => `<style>\n${css}\n</style>`)
   .replace(
     '<script type="module" src="./app.js"></script>',
-    () => `<script>\n(function(){\n${langs}\n${matrix}\n${preds}\n${searchVocab}\n${ttsNeural}\n${app}\n})();\n</script>`
+    () => `<script>\n(function(){\n${langs}\n${matrix}\n${preds}\n${painScale}\n${painFaces}\n${searchVocab}\n${ttsNeural}\n${app}\n})();\n</script>`
   );
 
 fs.mkdirSync(path.join(root, 'dist'), { recursive: true });

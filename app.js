@@ -28,6 +28,18 @@ import {
   getDefaultNeuralVoice,
 } from './tts-neural.js';
 import { searchVocabulary } from './search-vocab.js';
+import {
+  PAIN_LEVELS,
+  PAIN_FACE_MAP,
+  getPainSeverity,
+  resolveFaceToLevel,
+  formatPainSentence,
+} from './pain-scale.js';
+import {
+  PAIN_FACES,
+  PAIN_FACE_CAPTIONS,
+  PAIN_FACE_CAPTION_KEYS,
+} from './pain-faces.js';
 
 const STORAGE_KEY = 'momma-voice-state-v2';
 const PREDICTION_SEARCH_WORDS = (() => {
@@ -294,6 +306,7 @@ let isDownloadingVoice = false;
 let lastDownloadError = '';
 let editingPersonIndex = -1;
 let confirmingResetPeople = false;
+let confirmingResetSettings = false;
 
 function savePrefs() {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs)); } catch {}
@@ -377,7 +390,6 @@ const elSearchBar = document.getElementById('search-bar');
 const elInlineLetterInput = document.getElementById('inline-letter-input');
 const elBtnInlineFilterClear = document.getElementById('btn-inline-filter-clear');
 const elBtnNativeKeyboard = document.getElementById('btn-native-keyboard');
-const elBtnSearchBack = document.getElementById('btn-search-back');
 const elBtnSearchClose = document.getElementById('btn-search-close');
 const elSearchWordOptions = document.getElementById('search-word-options');
 const elBtnLettersPrev = document.getElementById('btn-letters-prev');
@@ -394,6 +406,25 @@ const elBtnPreviewNext = document.getElementById('btn-preview-next');
 const elBtnQuickEditPeople = document.getElementById('btn-quick-edit-people');
 const elBtnBackTopics = document.getElementById('btn-back-topics');
 const elToast = document.getElementById('toast');
+const elBtnPain = document.getElementById('btn-pain');
+const elPainModal = document.getElementById('pain-modal');
+const elPainTitle = document.getElementById('pain-modal-title');
+const elPainInstructions = document.getElementById('pain-instructions');
+const elPainResult = document.getElementById('pain-result');
+const elPainResultText = document.getElementById('pain-result-text');
+const elPainResultSeverity = document.getElementById('pain-result-severity');
+const elPainFaceRow = document.getElementById('pain-face-row');
+const elPainNumberGrid = document.getElementById('pain-number-grid');
+const elBtnPainRepeat = document.getElementById('btn-pain-repeat');
+const elBtnPainChange = document.getElementById('btn-pain-change');
+const elBtnPainClose = document.getElementById('btn-pain-close');
+const elBtnPainBack = document.getElementById('btn-pain-back');
+const elPainDisclaimer = document.getElementById('pain-disclaimer');
+
+// Pain response state lives strictly in memory; never persisted or added to composed sentence.
+let painSelectedLevel = null;
+let painReturnFocusEl = null;
+let painGridFocusIndex = 0;
 
 const phoneMediaQuery = typeof window.matchMedia === 'function'
   ? window.matchMedia('(max-width: 720px)')
@@ -1390,6 +1421,7 @@ function applySupportLevel() {
   }
 
   renderSupportLevelSettings(level);
+  if (typeof updateUndoState === 'function') updateUndoState();
   return level;
 }
 
@@ -1489,8 +1521,11 @@ function applyLanguageAndTheme() {
   if (elBtnBackTopics) {
     elBtnBackTopics.setAttribute('aria-label', ui.tabs.topics);
   }
+  if (typeof updateUndoState === 'function') updateUndoState();
   updateFullscreenUI();
   renderPinnedTopicsSettings();
+  if (typeof renderSettingsResetRow === 'function') renderSettingsResetRow();
+  if (typeof renderPainModalContent === 'function') renderPainModalContent();
 
   const isNight = prefs.theme === 'night';
   document.body.classList.toggle('theme-night', isNight);
@@ -1577,9 +1612,61 @@ function renderSentenceBar() {
     }
   }
 
-  elBtnSpeak.disabled = !hasText;
-  elBtnUndo.disabled = !hasText;
-  elBtnClear.disabled = !hasText;
+  if (typeof updateSentenceActionButtons === 'function') {
+    updateSentenceActionButtons(hasText);
+  } else {
+    const hasTypedQuery = Boolean(
+      typeof searchOpen !== 'undefined'
+      && searchOpen
+      && typeof searchQuery === 'string'
+      && searchQuery.trim().length > 0
+    );
+    const canSpeakOrClear = hasText || hasTypedQuery;
+    elBtnSpeak.disabled = !canSpeakOrClear;
+    updateUndoState();
+    elBtnClear.disabled = !canSpeakOrClear;
+  }
+}
+
+function updateUndoState() {
+  updateSentenceActionButtons();
+}
+
+function updateSentenceActionButtons(hasFormattedText) {
+  const isLetterPanelOpen = Boolean(typeof searchOpen !== 'undefined' && searchOpen);
+  const query = typeof searchQuery === 'string' ? searchQuery : '';
+  const hasTypedQuery = isLetterPanelOpen && query.trim().length > 0;
+  const letterDeletable = isLetterPanelOpen && query.length > 0;
+  const hasTokens = Array.isArray(tokenObjects) && tokenObjects.length > 0;
+  const hasSentenceText = typeof hasFormattedText === 'boolean'
+    ? hasFormattedText
+    : (hasTokens && typeof getTokenTexts === 'function' && typeof formatLocalizedSentence === 'function' && typeof prefs !== 'undefined'
+      ? formatLocalizedSentence(getTokenTexts(), prefs.lang, { peopleList: prefs.peopleList }).length > 0
+      : hasTokens);
+  const canSpeakOrClear = hasSentenceText || hasTypedQuery;
+  const getEl = (cached, id) => cached || (
+    typeof document !== 'undefined' && typeof document.getElementById === 'function'
+      ? document.getElementById(id)
+      : null
+  );
+
+  const speakBtn = getEl(typeof elBtnSpeak !== 'undefined' ? elBtnSpeak : null, 'btn-speak');
+  const clearBtn = getEl(typeof elBtnClear !== 'undefined' ? elBtnClear : null, 'btn-clear');
+  const undoBtn = getEl(typeof elBtnUndo !== 'undefined' ? elBtnUndo : null, 'btn-undo');
+
+  if (speakBtn) speakBtn.disabled = !canSpeakOrClear;
+  if (clearBtn) clearBtn.disabled = !canSpeakOrClear;
+  if (undoBtn) {
+    undoBtn.disabled = !(letterDeletable || hasTokens);
+    const lang = typeof prefs !== 'undefined' && prefs?.lang ? prefs.lang : 'en';
+    const ui = typeof getUiStrings === 'function' ? getUiStrings(lang) : null;
+    const label = letterDeletable
+      ? (ui?.deleteLastLetter || 'Delete last letter')
+      : (ui?.undoLastWord || 'Undo last word');
+    if (typeof undoBtn.setAttribute === 'function') {
+      undoBtn.setAttribute('aria-label', label);
+    }
+  }
 }
 
 const TOPIC_CARD_ICONS = {
@@ -1759,13 +1846,29 @@ function getCurrentTiles() {
     : ((typeof searchOpen !== 'undefined' && Boolean(searchOpen))
       || (typeof searchQuery !== 'undefined' && String(searchQuery).trim().length > 0));
   if (isFiltering && typeof searchVocabulary === 'function') {
-    return searchVocabulary(searchQuery, {
+    const trimmedQuery = String(searchQuery || '').trim();
+    const searchOpts = {
+      lang: prefs.lang,
       peopleList: prefs.peopleList,
       customBoardWords: prefs.customBoardWords,
       boards,
       extraWords: typeof PREDICTION_SEARCH_WORDS !== 'undefined' ? PREDICTION_SEARCH_WORDS : [],
       limit: 72,
-    });
+    };
+    if (trimmedQuery.length >= 3 && typeof getLocalizedPredictions === 'function') {
+      const predicted = getLocalizedPredictions(getTokenTexts(), {
+        lang: prefs.lang,
+        limit: 24,
+        peopleList: prefs.peopleList,
+        customBoardWords: prefs.customBoardWords,
+        customRules: prefs.customRules,
+        learnedTransitions: prefs.learnedTransitions,
+      });
+      if (Array.isArray(predicted)) {
+        searchOpts.preferredTexts = predicted.map(item => item?.text).filter(Boolean);
+      }
+    }
+    return searchVocabulary(searchQuery, searchOpts);
   }
   if (activeTab === 'topics') {
     const pinnedSet = new Set(getPinnedTopics());
@@ -2074,6 +2177,8 @@ function clearSearchQueryAndInputs() {
     document.body.classList.remove('is-filtering');
   }
   syncSearchInputs();
+  if (typeof updateSentenceActionButtons === 'function') updateSentenceActionButtons();
+  else if (typeof updateUndoState === 'function') updateUndoState();
 }
 
 function closeSearchDrawerAndClearFilter() {
@@ -2095,6 +2200,8 @@ function onSearchQueryInput(nextValue) {
   resetToFirstPage();
   if (typeof renderTabs === 'function') renderTabs();
   renderTiles();
+  if (typeof updateSentenceActionButtons === 'function') updateSentenceActionButtons();
+  else if (typeof updateUndoState === 'function') updateUndoState();
 }
 
 // ── Core Interactions ──────────────────────────────────
@@ -2158,20 +2265,31 @@ function handleTileTap(item, opts = {}) {
 }
 
 function handleSpeakSentence() {
+  const typedQuery = (typeof searchOpen !== 'undefined' && searchOpen && typeof searchQuery === 'string')
+    ? searchQuery.trim()
+    : '';
   const tokens = getTokenTexts();
   const formatted = formatLocalizedSentence(tokens, prefs.lang, { peopleList: prefs.peopleList });
-  if (!formatted) return;
+  const combinedFormatted = formatted && typedQuery
+    ? `${formatted} ${typedQuery}`
+    : (formatted || typedQuery);
+  if (!combinedFormatted) return;
 
   if (isTranslationActive()) {
     const speakLang = getEffectiveSpeakLang();
     const { translatedSentence } = translateTokens(tokenObjects, speakLang, {
       peopleList: prefs.peopleList,
     });
-    const spoken = translatedSentence || formatted;
+    const baseSpoken = translatedSentence || formatted;
+    const spoken = baseSpoken && typedQuery
+      ? `${baseSpoken} ${typedQuery}`
+      : (baseSpoken || typedQuery);
     speakText(spoken, { isFullSentence: true, lang: speakLang });
   } else {
-    speakText(formatted, { isFullSentence: true, lang: prefs.lang });
+    speakText(combinedFormatted, { isFullSentence: true, lang: prefs.lang });
   }
+
+  if (!formatted) return;
 
   prefs.learnedTransitions = recordLearnedSentence(prefs.learnedTransitions, tokens);
   const historyEntry = buildHistoryEntry(formatted, prefs.lang, tokenObjects);
@@ -2183,14 +2301,29 @@ function handleSpeakSentence() {
 }
 
 function handleUndo() {
+  if (typeof searchOpen !== 'undefined' && searchOpen && typeof searchQuery === 'string' && searchQuery.length > 0) {
+    const nextQuery = searchQuery.slice(0, -1);
+    if (typeof onSearchQueryInput === 'function') {
+      onSearchQueryInput(nextQuery);
+    } else {
+      searchQuery = nextQuery;
+      if (typeof syncSearchInputs === 'function') syncSearchInputs();
+      if (typeof updateUndoState === 'function') updateUndoState();
+    }
+    return;
+  }
   if (tokenObjects.length === 0) return;
   tokenObjects.pop();
-  if (typeof clearInlineFilter === 'function') {
-    clearInlineFilter();
-  } else {
-    if (typeof searchQuery !== 'undefined') searchQuery = '';
-    if (typeof elInlineLetterInput !== 'undefined' && elInlineLetterInput) elInlineLetterInput.value = '';
-    if (typeof elBtnInlineFilterClear !== 'undefined' && elBtnInlineFilterClear) elBtnInlineFilterClear.hidden = true;
+  if (typeof searchOpen !== 'undefined' && searchOpen) {
+    if (typeof clearInlineFilter === 'function') {
+      clearInlineFilter();
+    } else {
+      if (typeof searchQuery !== 'undefined') searchQuery = '';
+      if (typeof elInlineLetterInput !== 'undefined' && elInlineLetterInput) elInlineLetterInput.value = '';
+      if (typeof elBtnInlineFilterClear !== 'undefined' && elBtnInlineFilterClear) elBtnInlineFilterClear.hidden = true;
+    }
+  } else if (typeof selectedPreviewItem !== 'undefined') {
+    selectedPreviewItem = null;
   }
   const nextTabAllowed = typeof isSupportFeatureEnabled === 'function'
     ? isSupportFeatureEnabled('nextWordsTab')
@@ -2199,6 +2332,8 @@ function handleUndo() {
     ? 'starters'
     : (nextTabAllowed ? 'next' : (activeTab === 'next' ? 'starters' : activeTab));
   resetToFirstPage();
+  if (typeof updateSentenceActionButtons === 'function') updateSentenceActionButtons();
+  else if (typeof updateUndoState === 'function') updateUndoState();
   renderAll();
 }
 
@@ -2219,16 +2354,30 @@ function handleClear() {
   }
   clearTimeout(speakPulseTimeout);
   pulseSpeakButton(false);
+  if (typeof updateUndoState === 'function') updateUndoState();
   renderAll();
 }
 
 // ── Modals & Caregiver Controls ────────────────────────
 function openModal(id) { document.getElementById(id).hidden = false; }
 function closeModal(id) {
-  document.getElementById(id).hidden = true;
+  const modal = document.getElementById(id);
+  if (modal) modal.hidden = true;
   if (id === 'modal-quick-people') {
     editingPersonIndex = -1;
     confirmingResetPeople = false;
+  }
+  if (id === 'modal-settings') {
+    confirmingResetSettings = false;
+    if (typeof renderSettingsResetRow === 'function') renderSettingsResetRow();
+  }
+  if (id === 'pain-modal') {
+    painSelectedLevel = null;
+    const returnEl = painReturnFocusEl || document.getElementById('btn-pain');
+    painReturnFocusEl = null;
+    if (returnEl && typeof returnEl.focus === 'function') {
+      returnEl.focus();
+    }
   }
 }
 
@@ -2826,20 +2975,105 @@ function renderCaregiverLists() {
 }
 
 function openSettingsModal() {
-  renderSupportLevelSettings();
-  renderLanguageSelect();
-  renderSpeakLanguageSelect();
-  document.getElementById('rate-slider').value = String(prefs.rate);
-  document.getElementById('rate-value').textContent = `${Number(prefs.rate).toFixed(2)}×`;
-  updateVolumeUI(prefs.volume);
-  document.getElementById('toggle-speak-tap').checked = Boolean(prefs.speakOnTap);
-  document.getElementById('nav-mode-select').value = prefs.navigationMode === 'paging' ? 'paging' : 'scrolling';
-  document.getElementById('grid-cols-select').value = String(normalizeColsPref(prefs.cols));
-  updateGridColsNote();
-  renderVoiceSelect();
-  renderNeuralVoiceUI();
-  renderCaregiverLists();
+  confirmingResetSettings = false;
+  syncSettingsControls();
   openModal('modal-settings');
+}
+
+function renderSettingsResetRow() {
+  const ui = typeof getUiStrings === 'function' ? (getUiStrings(prefs.lang) || {}) : {};
+  const resetBtn = document.getElementById('settings-reset-btn');
+  const confirmRow = document.getElementById('settings-reset-confirm-row');
+  const promptEl = document.getElementById('settings-reset-prompt');
+  const confirmBtn = document.getElementById('settings-reset-confirm');
+  const cancelBtn = document.getElementById('settings-reset-cancel');
+
+  if (resetBtn) {
+    resetBtn.textContent = ui.resetSettings || 'Reset to Defaults';
+    resetBtn.hidden = confirmingResetSettings;
+  }
+  if (confirmRow) {
+    confirmRow.hidden = !confirmingResetSettings;
+  }
+  if (promptEl) {
+    promptEl.textContent = ui.resetSettingsPrompt || 'Reset all settings to defaults? Your saved words, people, and history will be kept.';
+  }
+  if (confirmBtn) {
+    confirmBtn.textContent = ui.resetSettingsConfirm || 'Confirm Reset';
+  }
+  if (cancelBtn) {
+    cancelBtn.textContent = ui.resetSettingsCancel || ui.cancel || 'Cancel';
+  }
+}
+
+function syncSettingsControls() {
+  if (typeof renderSupportLevelSettings === 'function') renderSupportLevelSettings();
+  if (typeof renderLanguageSelect === 'function') renderLanguageSelect();
+  if (typeof renderSpeakLanguageSelect === 'function') renderSpeakLanguageSelect();
+  const rateSlider = document.getElementById('rate-slider');
+  if (rateSlider) rateSlider.value = String(prefs.rate);
+  const rateValue = document.getElementById('rate-value');
+  if (rateValue) rateValue.textContent = `${Number(prefs.rate).toFixed(2)}×`;
+  if (typeof updateVolumeUI === 'function') updateVolumeUI(prefs.volume);
+  const speakTap = document.getElementById('toggle-speak-tap');
+  if (speakTap) speakTap.checked = Boolean(prefs.speakOnTap);
+  const navModeSelect = document.getElementById('nav-mode-select');
+  if (navModeSelect) navModeSelect.value = prefs.navigationMode === 'paging' ? 'paging' : 'scrolling';
+  const colsSelect = document.getElementById('grid-cols-select');
+  if (colsSelect) colsSelect.value = String(normalizeColsPref(prefs.cols));
+  if (typeof updateGridColsNote === 'function') updateGridColsNote();
+  if (typeof renderVoiceSelect === 'function') renderVoiceSelect();
+  if (typeof renderNeuralVoiceUI === 'function') renderNeuralVoiceUI();
+  if (typeof renderCaregiverLists === 'function') renderCaregiverLists();
+  if (typeof renderPinnedTopicsSettings === 'function') renderPinnedTopicsSettings();
+  renderSettingsResetRow();
+}
+
+function resetSettingsToDefaults() {
+  const prev = prefs && typeof prefs === 'object' ? prefs : {};
+  prefs = normalizePrefs({
+    lang: defaultPrefs.lang,
+    speakLang: defaultPrefs.speakLang,
+    supportLevel: defaultPrefs.supportLevel,
+    speakOnTap: defaultPrefs.speakOnTap,
+    rate: defaultPrefs.rate,
+    volume: defaultPrefs.volume,
+    theme: defaultPrefs.theme,
+    cols: defaultPrefs.cols,
+    navigationMode: defaultPrefs.navigationMode,
+    navModeExplicit: false,
+    pinnedTopics: [],
+    voiceName: prev.voiceName,
+    voiceEngine: prev.voiceEngine,
+    kokoroVoiceId: prev.kokoroVoiceId,
+    piperVoiceId: prev.piperVoiceId,
+    cachedNeuralVoices: prev.cachedNeuralVoices,
+    peopleList: prev.peopleList,
+    customPeople: prev.customPeople,
+    customBoardWords: prev.customBoardWords,
+    customRules: prev.customRules,
+    learnedTransitions: prev.learnedTransitions,
+    history: prev.history,
+  });
+
+  confirmingResetSettings = false;
+  if (typeof resetToFirstPage === 'function') resetToFirstPage();
+  if (typeof neuralTTS !== 'undefined' && neuralTTS && typeof neuralTTS.setVolume === 'function') {
+    neuralTTS.setVolume(defaultPrefs.volume);
+  }
+  const instantCheck = document.getElementById('custom-word-instant');
+  if (instantCheck) instantCheck.checked = true;
+
+  savePrefs();
+  if (typeof document !== 'undefined' && document.body?.classList) {
+    document.body.classList.toggle('theme-night', prefs.theme === 'night');
+  }
+  renderAll();
+  if (typeof renderSupportLevelSettings === 'function') renderSupportLevelSettings();
+  if (typeof renderPinnedTopicsSettings === 'function') renderPinnedTopicsSettings();
+  syncSettingsControls();
+  const ui = typeof getUiStrings === 'function' ? (getUiStrings(prefs.lang) || {}) : {};
+  showToast(ui.resetSettingsDone || 'Settings reset to defaults');
 }
 
 // ── Event Wiring ───────────────────────────────────────
@@ -3036,6 +3270,8 @@ function clearInlineFilter() {
   if (typeof document !== 'undefined' && document.body?.classList) {
     document.body.classList.toggle('is-filtering', Boolean(typeof searchOpen !== 'undefined' && searchOpen));
   }
+  if (typeof updateSentenceActionButtons === 'function') updateSentenceActionButtons();
+  else if (typeof updateUndoState === 'function') updateUndoState();
 }
 
 function shouldHighlightBeforeAdd(item) {
@@ -3167,6 +3403,8 @@ function setSearchOpen(open, focusInput = true) {
   if (searchOpen && elGrid) elGrid.classList.remove('is-topics-hub');
   if (searchOpen && elBtnBackTopics) elBtnBackTopics.hidden = true;
   resetToFirstPage();
+  if (typeof updateSentenceActionButtons === 'function') updateSentenceActionButtons();
+  else if (typeof updateUndoState === 'function') updateUndoState();
   renderAll();
   if (searchOpen && focusInput && elInlineLetterInput && !usesOnScreenKeyboard()) {
     setTimeout(() => { try { elInlineLetterInput.focus(); } catch {} }, 40);
@@ -3277,11 +3515,6 @@ elBtnInlineFilterClear?.addEventListener('click', () => {
   resetToFirstPage();
   renderAll();
   try { elInlineLetterInput?.focus(); } catch {}
-});
-
-elBtnSearchBack?.addEventListener('click', () => {
-  if (!searchQuery) return;
-  onSearchQueryInput(searchQuery.slice(0, -1));
 });
 
 elBtnSearchClose?.addEventListener('click', () => {
@@ -3405,7 +3638,7 @@ document.getElementById('btn-add-board-word').addEventListener('click', () => {
   renderAll();
   textInput.value = '';
   speakInput.value = '';
-  instantCheck.checked = false;
+  instantCheck.checked = true;
   showToast(`Added "${text}" to this device`);
 });
 
@@ -3594,6 +3827,29 @@ document.getElementById('qp-reset-confirm').addEventListener('click', () => {
   commitPeopleList(resetPeopleList(), 'People reset to defaults');
 });
 
+const elSettingsResetBtn = document.getElementById('settings-reset-btn');
+if (elSettingsResetBtn) {
+  elSettingsResetBtn.addEventListener('click', () => {
+    confirmingResetSettings = true;
+    renderSettingsResetRow();
+  });
+}
+
+const elSettingsResetCancel = document.getElementById('settings-reset-cancel');
+if (elSettingsResetCancel) {
+  elSettingsResetCancel.addEventListener('click', () => {
+    confirmingResetSettings = false;
+    renderSettingsResetRow();
+  });
+}
+
+const elSettingsResetConfirm = document.getElementById('settings-reset-confirm');
+if (elSettingsResetConfirm) {
+  elSettingsResetConfirm.addEventListener('click', () => {
+    resetSettingsToDefaults();
+  });
+}
+
 document.getElementById('btn-add-rule').addEventListener('click', () => {
   const trig = normalizeKey(document.getElementById('rule-trigger-input').value);
   const nextRaw = document.getElementById('rule-next-input').value;
@@ -3682,6 +3938,398 @@ document.querySelectorAll('.modal-backdrop').forEach(backdrop => {
     if (e.target === backdrop) closeModal(backdrop.id);
   });
 });
+
+// ── Pain-Response Screen (0–10 Scale & Original SVG Faces) ──────────
+const PAIN_SCREEN_EN_DEFAULTS = Object.freeze({
+  buttonLabel: 'Pain level',
+  buttonAria: 'Pain level (0–10)',
+  title: 'Pain Level (0–10)',
+  instructions: 'Tap a face or a number from 0 to 10 to show your pain level.',
+  noSelection: 'No pain level selected yet.',
+  facesGroupLabel: 'Pain faces',
+  numbersGroupLabel: 'Pain scale 0 to 10',
+  sentenceTemplate: 'My pain is {n} out of 10.',
+  spokenTemplate: '',
+  ariaTemplate: 'Pain {n} of 10, {severity}',
+  faceAriaTemplate: '{caption}, pain {n} of 10, {severity}',
+  repeat: 'Repeat',
+  change: 'Change',
+  close: 'Close',
+  disclaimer: 'Self-report communication aid only. Not clinically validated and does not diagnose.',
+  severityLabels: Object.freeze({
+    none: 'No pain',
+    mild: 'Mild pain',
+    moderate: 'Moderate pain',
+    severe: 'Severe pain',
+  }),
+  faceCaptions: PAIN_FACE_CAPTIONS,
+});
+
+function getPainUiStrings(langCode = prefs.lang) {
+  const ui = typeof getUiStrings === 'function' ? getUiStrings(langCode) : null;
+  const raw = ui && typeof ui === 'object' && ui.pain && typeof ui.pain === 'object' ? ui.pain : {};
+  const rawSeverity = raw.severityLabels && typeof raw.severityLabels === 'object'
+    ? raw.severityLabels
+    : (raw.severity && typeof raw.severity === 'object' ? raw.severity : {});
+  const rawCaptions = raw.faceCaptions && typeof raw.faceCaptions === 'object'
+    ? raw.faceCaptions
+    : (raw.captions && typeof raw.captions === 'object' ? raw.captions : {});
+  const str = (key, fallback) => (typeof raw[key] === 'string' && raw[key].trim() ? raw[key] : fallback);
+  return {
+    buttonLabel: str('buttonLabel', PAIN_SCREEN_EN_DEFAULTS.buttonLabel),
+    buttonAria: str('buttonAria', str('title', PAIN_SCREEN_EN_DEFAULTS.buttonAria)),
+    title: str('title', PAIN_SCREEN_EN_DEFAULTS.title),
+    instructions: str('instructions', PAIN_SCREEN_EN_DEFAULTS.instructions),
+    noSelection: str('noSelection', PAIN_SCREEN_EN_DEFAULTS.noSelection),
+    facesGroupLabel: str('facesGroupLabel', PAIN_SCREEN_EN_DEFAULTS.facesGroupLabel),
+    numbersGroupLabel: str('numbersGroupLabel', PAIN_SCREEN_EN_DEFAULTS.numbersGroupLabel),
+    sentenceTemplate: str('sentenceTemplate', PAIN_SCREEN_EN_DEFAULTS.sentenceTemplate),
+    spokenTemplate: typeof raw.spokenTemplate === 'string' ? raw.spokenTemplate.trim() : '',
+    ariaTemplate: str('ariaTemplate', PAIN_SCREEN_EN_DEFAULTS.ariaTemplate),
+    faceAriaTemplate: str('faceAriaTemplate', PAIN_SCREEN_EN_DEFAULTS.faceAriaTemplate),
+    repeat: str('repeat', PAIN_SCREEN_EN_DEFAULTS.repeat),
+    change: str('change', PAIN_SCREEN_EN_DEFAULTS.change),
+    close: str('close', PAIN_SCREEN_EN_DEFAULTS.close),
+    disclaimer: str('disclaimer', PAIN_SCREEN_EN_DEFAULTS.disclaimer),
+    severityLabels: {
+      none: typeof rawSeverity.none === 'string' && rawSeverity.none.trim()
+        ? rawSeverity.none
+        : PAIN_SCREEN_EN_DEFAULTS.severityLabels.none,
+      mild: typeof rawSeverity.mild === 'string' && rawSeverity.mild.trim()
+        ? rawSeverity.mild
+        : PAIN_SCREEN_EN_DEFAULTS.severityLabels.mild,
+      moderate: typeof rawSeverity.moderate === 'string' && rawSeverity.moderate.trim()
+        ? rawSeverity.moderate
+        : PAIN_SCREEN_EN_DEFAULTS.severityLabels.moderate,
+      severe: typeof rawSeverity.severe === 'string' && rawSeverity.severe.trim()
+        ? rawSeverity.severe
+        : PAIN_SCREEN_EN_DEFAULTS.severityLabels.severe,
+    },
+    faceCaptions: Object.keys(PAIN_FACE_MAP).reduce((acc, faceId) => {
+      const captionKey = PAIN_FACE_CAPTION_KEYS[faceId] || faceId;
+      const candidate = rawCaptions[captionKey] ?? rawCaptions[faceId];
+      acc[faceId] = typeof candidate === 'string' && candidate.trim()
+        ? candidate
+        : (PAIN_FACE_CAPTIONS[faceId] || '');
+      return acc;
+    }, {}),
+  };
+}
+
+function getPainSpokenText(level, painUi) {
+  const band = getPainSeverity(level);
+  if (band === null) return '';
+  const severity = painUi.severityLabels[band] || PAIN_SCREEN_EN_DEFAULTS.severityLabels[band];
+  if (painUi.spokenTemplate) {
+    const base = painUi.spokenTemplate
+      .replace(/\{n\}/g, String(level))
+      .replace(/\{severity\}/g, severity)
+      .trim();
+    return painUi.spokenTemplate.includes('{severity}') ? base : `${base} ${severity}`.trim();
+  }
+  return formatPainSentence(level, { pain: painUi });
+}
+
+function getPainModalFocusable() {
+  const modal = elPainModal || document.getElementById('pain-modal');
+  if (!modal || typeof modal.querySelectorAll !== 'function') return [];
+  return [...modal.querySelectorAll('button:not([disabled]), [tabindex]:not([tabindex="-1"])')];
+}
+
+function updatePainResultUI() {
+  const painUi = getPainUiStrings(prefs.lang);
+  const resultEl = elPainResult || document.getElementById('pain-result');
+  const resultTextEl = elPainResultText || document.getElementById('pain-result-text');
+  const resultSeverityEl = elPainResultSeverity || document.getElementById('pain-result-severity');
+  const repeatBtn = elBtnPainRepeat || document.getElementById('btn-pain-repeat');
+  const changeBtn = elBtnPainChange || document.getElementById('btn-pain-change');
+  const faceRow = elPainFaceRow || document.getElementById('pain-face-row');
+  const numberGrid = elPainNumberGrid || document.getElementById('pain-number-grid');
+
+  const hasSelection = painSelectedLevel !== null && getPainSeverity(painSelectedLevel) !== null;
+  const band = hasSelection ? getPainSeverity(painSelectedLevel) : null;
+  const severityLabel = hasSelection ? painUi.severityLabels[band] : '';
+
+  if (resultEl) {
+    resultEl.dataset.band = hasSelection ? band : 'empty';
+  }
+  if (resultTextEl) {
+    resultTextEl.textContent = hasSelection
+      ? formatPainSentence(painSelectedLevel, { pain: painUi })
+      : painUi.noSelection;
+  }
+  if (resultSeverityEl) {
+    resultSeverityEl.hidden = !hasSelection;
+    resultSeverityEl.textContent = severityLabel;
+  }
+  if (repeatBtn) repeatBtn.disabled = !hasSelection;
+  if (changeBtn) changeBtn.disabled = !hasSelection;
+
+  if (numberGrid) {
+    for (const btn of Array.from(numberGrid.children || [])) {
+      const btnLevel = Number(btn.dataset?.level);
+      const selected = hasSelection && btnLevel === painSelectedLevel;
+      btn.classList.toggle('is-selected', selected);
+      btn.setAttribute('aria-pressed', String(selected));
+    }
+  }
+  if (faceRow) {
+    for (const btn of Array.from(faceRow.children || [])) {
+      const btnLevel = resolveFaceToLevel(btn.dataset?.faceId);
+      const selected = hasSelection && btnLevel === painSelectedLevel;
+      btn.classList.toggle('is-selected', selected);
+      btn.setAttribute('aria-pressed', String(selected));
+    }
+  }
+}
+
+function renderPainModalContent() {
+  const painUi = getPainUiStrings(prefs.lang);
+  const painBtn = elBtnPain || document.getElementById('btn-pain');
+  const lblPain = document.getElementById('lbl-pain');
+  if (lblPain) lblPain.textContent = painUi.buttonLabel;
+  if (painBtn) painBtn.setAttribute('aria-label', painUi.buttonAria);
+
+  const titleEl = elPainTitle || document.getElementById('pain-modal-title');
+  const instrEl = elPainInstructions || document.getElementById('pain-instructions');
+  const closeTopBtn = elBtnPainClose || document.getElementById('btn-pain-close');
+  const closeBottomBtn = elBtnPainBack || document.getElementById('btn-pain-back');
+  const repeatBtn = elBtnPainRepeat || document.getElementById('btn-pain-repeat');
+  const changeBtn = elBtnPainChange || document.getElementById('btn-pain-change');
+  const disclaimerEl = elPainDisclaimer || document.getElementById('pain-disclaimer');
+  const faceRow = elPainFaceRow || document.getElementById('pain-face-row');
+  const numberGrid = elPainNumberGrid || document.getElementById('pain-number-grid');
+
+  if (titleEl) titleEl.textContent = painUi.title;
+  if (instrEl) instrEl.textContent = painUi.instructions;
+  if (closeTopBtn) {
+    closeTopBtn.textContent = `✕ ${painUi.close}`;
+    closeTopBtn.setAttribute('aria-label', painUi.close);
+  }
+  if (closeBottomBtn) {
+    closeBottomBtn.textContent = painUi.close;
+    closeBottomBtn.setAttribute('aria-label', painUi.close);
+  }
+  if (repeatBtn) repeatBtn.textContent = painUi.repeat;
+  if (changeBtn) changeBtn.textContent = painUi.change;
+  if (disclaimerEl) disclaimerEl.textContent = painUi.disclaimer;
+
+  if (faceRow) {
+    faceRow.setAttribute('aria-label', painUi.facesGroupLabel);
+    faceRow.innerHTML = '';
+    for (const faceId of Object.keys(PAIN_FACE_MAP)) {
+      const level = resolveFaceToLevel(faceId);
+      const band = getPainSeverity(level);
+      const severity = painUi.severityLabels[band];
+      const caption = painUi.faceCaptions[faceId] || PAIN_FACE_CAPTIONS[faceId] || '';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `pain-face-btn pain-band-${band}`;
+      btn.dataset.faceId = faceId;
+      btn.dataset.level = String(level);
+      btn.dataset.band = band;
+      btn.setAttribute('aria-pressed', 'false');
+      btn.setAttribute(
+        'aria-label',
+        painUi.faceAriaTemplate
+          .replace(/\{caption\}/g, caption)
+          .replace(/\{n\}/g, String(level))
+          .replace(/\{severity\}/g, severity)
+      );
+
+      const artSpan = document.createElement('span');
+      artSpan.className = 'pain-face-art';
+      artSpan.setAttribute('aria-hidden', 'true');
+      artSpan.innerHTML = PAIN_FACES[faceId] || '';
+
+      const numSpan = document.createElement('span');
+      numSpan.className = 'pain-face-level';
+      numSpan.textContent = String(level);
+
+      const capSpan = document.createElement('span');
+      capSpan.className = 'pain-face-caption';
+      capSpan.textContent = caption;
+
+      btn.appendChild(artSpan);
+      btn.appendChild(numSpan);
+      btn.appendChild(capSpan);
+      btn.addEventListener('click', () => {
+        const mapped = resolveFaceToLevel(faceId);
+        if (mapped !== null) selectPainLevel(mapped);
+      });
+      faceRow.appendChild(btn);
+    }
+  }
+
+  if (numberGrid) {
+    numberGrid.setAttribute('aria-label', painUi.numbersGroupLabel);
+    numberGrid.innerHTML = '';
+    for (const level of PAIN_LEVELS) {
+      const band = getPainSeverity(level);
+      const severity = painUi.severityLabels[band];
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `pain-num-btn pain-band-${band}`;
+      btn.dataset.level = String(level);
+      btn.dataset.band = band;
+      btn.setAttribute('aria-pressed', 'false');
+      btn.setAttribute(
+        'aria-label',
+        painUi.ariaTemplate
+          .replace(/\{n\}/g, String(level))
+          .replace(/\{severity\}/g, severity)
+      );
+
+      const bandBar = document.createElement('span');
+      bandBar.className = 'pain-color-band';
+      bandBar.setAttribute('aria-hidden', 'true');
+
+      const numSpan = document.createElement('span');
+      numSpan.className = 'pain-num-value';
+      numSpan.textContent = String(level);
+
+      const sevSpan = document.createElement('span');
+      sevSpan.className = 'pain-num-severity';
+      sevSpan.textContent = severity;
+
+      btn.appendChild(bandBar);
+      btn.appendChild(numSpan);
+      btn.appendChild(sevSpan);
+      btn.addEventListener('click', () => selectPainLevel(level));
+      numberGrid.appendChild(btn);
+    }
+  }
+
+  updatePainResultUI();
+}
+
+function selectPainLevel(level, { speak = true } = {}) {
+  const band = getPainSeverity(level);
+  if (band === null) return false;
+  const painUi = getPainUiStrings(prefs.lang);
+  painSelectedLevel = level;
+  painGridFocusIndex = level;
+  updatePainResultUI();
+  if (speak) {
+    const spoken = getPainSpokenText(level, painUi);
+    speakText(spoken, { lang: prefs.lang });
+  }
+  return true;
+}
+
+function openPainModal(triggerEl = null) {
+  painReturnFocusEl = triggerEl || elBtnPain || document.getElementById('btn-pain') || null;
+  painSelectedLevel = null;
+  painGridFocusIndex = 0;
+  renderPainModalContent();
+  openModal('pain-modal');
+  const numberGrid = elPainNumberGrid || document.getElementById('pain-number-grid');
+  const firstBtn = numberGrid?.children?.[0] || elBtnPainClose || document.getElementById('btn-pain-close');
+  if (firstBtn && typeof firstBtn.focus === 'function') {
+    firstBtn.focus();
+  }
+}
+
+function closePainModal() {
+  closeModal('pain-modal');
+}
+
+function handlePainRepeat() {
+  if (painSelectedLevel === null || getPainSeverity(painSelectedLevel) === null) return;
+  const painUi = getPainUiStrings(prefs.lang);
+  const spoken = getPainSpokenText(painSelectedLevel, painUi);
+  speakText(spoken, { lang: prefs.lang });
+}
+
+function handlePainChange() {
+  painSelectedLevel = null;
+  painGridFocusIndex = 0;
+  updatePainResultUI();
+  const numberGrid = elPainNumberGrid || document.getElementById('pain-number-grid');
+  const firstBtn = numberGrid?.children?.[0];
+  if (firstBtn && typeof firstBtn.focus === 'function') {
+    firstBtn.focus();
+  }
+}
+
+function handlePainGroupArrowKey(event, container) {
+  if (!container) return;
+  const items = Array.from(container.children || []);
+  if (items.length === 0) return;
+  const idx = items.indexOf(event.target);
+  if (idx === -1) return;
+  const isRtl = document.documentElement?.dir === 'rtl';
+  let nextIdx = idx;
+  if (event.key === 'ArrowRight') {
+    nextIdx = (idx + (isRtl ? -1 : 1) + items.length) % items.length;
+  } else if (event.key === 'ArrowLeft') {
+    nextIdx = (idx + (isRtl ? 1 : -1) + items.length) % items.length;
+  } else if (event.key === 'ArrowDown') {
+    nextIdx = (idx + 1) % items.length;
+  } else if (event.key === 'ArrowUp') {
+    nextIdx = (idx - 1 + items.length) % items.length;
+  } else if (event.key === 'Home') {
+    nextIdx = 0;
+  } else if (event.key === 'End') {
+    nextIdx = items.length - 1;
+  } else {
+    return;
+  }
+  event.preventDefault();
+  if (container === (elPainNumberGrid || document.getElementById('pain-number-grid'))) {
+    painGridFocusIndex = nextIdx;
+  }
+  const target = items[nextIdx];
+  if (target && typeof target.focus === 'function') {
+    target.focus();
+  }
+}
+
+function handlePainModalKeydown(event) {
+  const modal = elPainModal || document.getElementById('pain-modal');
+  if (!modal || modal.hidden) return;
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    closePainModal();
+    return;
+  }
+  if (event.key === 'Tab') {
+    const focusables = getPainModalFocusable();
+    if (focusables.length === 0) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      if (typeof last.focus === 'function') last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      if (typeof first.focus === 'function') first.focus();
+    }
+    return;
+  }
+  const numberGrid = elPainNumberGrid || document.getElementById('pain-number-grid');
+  const faceRow = elPainFaceRow || document.getElementById('pain-face-row');
+  const numberItems = numberGrid ? Array.from(numberGrid.children || []) : [];
+  const faceItems = faceRow ? Array.from(faceRow.children || []) : [];
+  if (numberItems.includes(event.target)) {
+    handlePainGroupArrowKey(event, numberGrid);
+  } else if (faceItems.includes(event.target)) {
+    handlePainGroupArrowKey(event, faceRow);
+  }
+}
+
+if (elBtnPain) {
+  elBtnPain.addEventListener('click', () => openPainModal(elBtnPain));
+}
+if (elBtnPainRepeat) {
+  elBtnPainRepeat.addEventListener('click', handlePainRepeat);
+}
+if (elBtnPainChange) {
+  elBtnPainChange.addEventListener('click', handlePainChange);
+}
+if (document && typeof document.addEventListener === 'function') {
+  document.addEventListener('keydown', handlePainModalKeydown);
+}
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {

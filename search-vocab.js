@@ -184,7 +184,7 @@ export const COMMON_WORDS = [
   'clue', 'coach', 'coal', 'coast', 'coat', 'coffee', 'coin', 'cold', 'collar', 'collect', 'college', 'color',
   'colors', 'comb', 'combine', 'come', 'comedy', 'comes', 'comfort', 'comfortable', 'coming', 'command', 'comment', 'common',
   'communicate', 'communication', 'community', 'company', 'compare', 'complain', 'complaint', 'complete', 'completely', 'computer', 'concern', 'concert',
-  'conclude', 'condition', 'confirm', 'confused', 'confusion', 'connect', 'connection', 'consider', 'contact', 'contain', 'continue', 'control',
+  'conclude', 'condition', 'confirm', 'confused', 'confusion', 'connect', 'connection', 'consider', 'considered', 'contact', 'contain', 'continue', 'control',
   'convenient', 'conversation', 'cook', 'cooked', 'cookie', 'cookies', 'cooking', 'cool', 'copy', 'cord', 'core', 'corn',
   'corner', 'correct', 'cost', 'cottage', 'cotton', 'couch', 'cough', 'coughing', 'could', 'count', 'counter', 'country',
   'couple', 'courage', 'course', 'court', 'cousin', 'cover', 'covered', 'cow', 'coworker', 'cozy', 'crab', 'crack',
@@ -513,9 +513,147 @@ export const SEARCH_DEFAULT_QUICK_ITEMS = [
 ];
 
 const PROPER_NAME_SET = new Set(COMMON_FIRST_NAMES.map(n => n.toLowerCase()));
+const FUZZY_QUERY_RE = /^[a-z0-9' -]+$/;
 
 function norm(s) {
   return String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function collapseRuns(s) {
+  let out = '';
+  let prev = '';
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (ch !== prev) {
+      out += ch;
+      prev = ch;
+    }
+  }
+  return out;
+}
+
+const DEFAULT_QUICK_KEY_SET = new Set(SEARCH_DEFAULT_QUICK_ITEMS.map(item => norm(item.text)));
+
+function buildStaticEntries(words, role, tier, skipMap) {
+  const list = [];
+  const map = new Map();
+  for (const raw of words) {
+    const cleaned = String(raw || '').trim();
+    if (!cleaned) continue;
+    const key = norm(cleaned);
+    if (!key || map.has(key) || (skipMap && skipMap.has(key))) continue;
+    const entry = {
+      text: cleaned,
+      role,
+      tier,
+      key,
+      collapsed: collapseRuns(key),
+      hasSpace: key.indexOf(' ') !== -1,
+    };
+    map.set(key, entry);
+    list.push(entry);
+  }
+  return { list, map };
+}
+
+const STATIC_COMMON_WORDS = buildStaticEntries(COMMON_WORDS, 'next', 3, null);
+const STATIC_FIRST_NAMES = buildStaticEntries(COMMON_FIRST_NAMES, 'person', 5, STATIC_COMMON_WORDS.map);
+
+// Single reused flat Int32Array buffer holding the 3 rolling OSA rows (rPrev2, rPrev, rCurr).
+let osaBuf = new Int32Array(3 * 128);
+
+function ensureOsaBuf(stride) {
+  if (osaBuf.length < 3 * stride) {
+    let next = 128;
+    while (next < stride) next *= 2;
+    osaBuf = new Int32Array(3 * next);
+  }
+}
+
+/**
+ * Banded optimal-string-alignment Damerau-Levenshtein (adjacent transposition = 1)
+ * with early abort. Returns packed (subrank << 4) | dist, or -1 when outside maxDist.
+ * subrank 2 = whole-word, subrank 3 = candidate prefix within maxDist of query length.
+ */
+function osaFuzzyScore(a, b, maxDist) {
+  const m = a.length;
+  const n = b.length;
+  if (n < m - maxDist) return -1;
+
+  const colLimit = n < m + maxDist ? n : m + maxDist;
+  const stride = colLimit + 1;
+  ensureOsaBuf(stride);
+
+  const INF = maxDist + 1;
+  let rPrev2 = 0;
+  let rPrev = stride;
+  let rCurr = stride * 2;
+
+  for (let j = 0; j <= colLimit; j++) {
+    osaBuf[rPrev + j] = j;
+  }
+
+  let prevJEnd = colLimit;
+
+  for (let i = 1; i <= m; i++) {
+    const jStart = i - maxDist > 1 ? i - maxDist : 1;
+    const jEnd = i + maxDist < colLimit ? i + maxDist : colLimit;
+    const ca = a.charCodeAt(i - 1);
+    const caPrev = i > 1 ? a.charCodeAt(i - 2) : 0;
+
+    osaBuf[rCurr] = i;
+    if (jStart > 1) {
+      osaBuf[rCurr + jStart - 1] = INF;
+    }
+
+    let rowMin = jStart === 1 ? i : INF;
+
+    for (let j = jStart; j <= jEnd; j++) {
+      const cb = b.charCodeAt(j - 1);
+      const cost = ca === cb ? 0 : 1;
+
+      let best = osaBuf[rPrev + j - 1] + cost;
+      const del = (j <= prevJEnd ? osaBuf[rPrev + j] : INF) + 1;
+      if (del < best) best = del;
+      const ins = osaBuf[rCurr + j - 1] + 1;
+      if (ins < best) best = ins;
+
+      if (i > 1 && j > 1 && ca === b.charCodeAt(j - 2) && caPrev === cb) {
+        const trans = osaBuf[rPrev2 + j - 2] + 1;
+        if (trans < best) best = trans;
+      }
+
+      osaBuf[rCurr + j] = best;
+      if (best < rowMin) rowMin = best;
+    }
+
+    if (rowMin > maxDist) return -1;
+
+    const tmp = rPrev2;
+    rPrev2 = rPrev;
+    rPrev = rCurr;
+    rCurr = tmp;
+    prevJEnd = jEnd;
+  }
+
+  if (Math.abs(n - m) <= maxDist && n <= colLimit) {
+    const whole = osaBuf[rPrev + n];
+    if (whole <= maxDist) {
+      return (2 << 4) | whole;
+    }
+  }
+
+  const pStart = m - maxDist > 1 ? m - maxDist : 1;
+  const pEnd = n - 1 < m + maxDist ? n - 1 : m + maxDist;
+  let bestPrefix = INF;
+  for (let j = pStart; j <= pEnd; j++) {
+    const d = osaBuf[rPrev + j];
+    if (d < bestPrefix) bestPrefix = d;
+  }
+  if (bestPrefix <= maxDist) {
+    return (3 << 4) | bestPrefix;
+  }
+  return -1;
 }
 
 export function isKnownFirstName(word) {
@@ -525,6 +663,9 @@ export function isKnownFirstName(word) {
 /**
  * Pure prefix-first search across editable People, custom board words,
  * active boards, 400+ common first names, and 600+ everyday words.
+ * Queries >= 3 ASCII word characters append stroke-friendly fuzzy matches
+ * (duplicate-run collapse + bounded OSA Damerau-Levenshtein) only after
+ * the existing exact > prefix > wordPrefix > contains buckets.
  */
 export function searchVocabulary(query, options = {}) {
   const rawQuery = String(query || '').trim();
@@ -533,54 +674,6 @@ export function searchVocabulary(query, options = {}) {
   const peopleList = Array.isArray(options.peopleList) ? options.peopleList : [];
   const customBoardWords = options.customBoardWords || {};
   const boards = options.boards || {};
-
-  // Build deduplicated pool with priority tiers (lower tier = shown higher)
-  const pool = new Map();
-  const addEntry = (text, role, tier) => {
-    const cleaned = String(text || '').trim();
-    if (!cleaned) return;
-    const key = norm(cleaned);
-    if (!key) return;
-    const existing = pool.get(key);
-    if (!existing || tier < existing.tier) {
-      pool.set(key, { text: cleaned, role: role || 'next', tier, key });
-    }
-  };
-
-  // Tier 0: Editable People (highest priority!)
-  for (const person of peopleList) {
-    addEntry(person, 'person', 0);
-  }
-  // Tier 1: Caregiver custom words across all boards
-  for (const list of Object.values(customBoardWords)) {
-    if (!Array.isArray(list)) continue;
-    for (const item of list) {
-      const text = typeof item === 'string' ? item : item?.text;
-      const role = typeof item === 'string' ? 'next' : (item?.role || 'next');
-      addEntry(text, role, 1);
-    }
-  }
-  // Tier 2: Active language board items (localized!)
-  for (const board of Object.values(boards)) {
-    if (!board || !Array.isArray(board.items)) continue;
-    for (const item of board.items) {
-      addEntry(item.text, item.role || 'next', 2);
-    }
-  }
-  // Tier 3: Common everyday / email / hospital / home / sports words
-  for (const word of COMMON_WORDS) {
-    addEntry(word, 'next', 3);
-  }
-  // Tier 4: Any additional prediction-engine words/phrases passed in
-  if (Array.isArray(options.extraWords)) {
-    for (const word of options.extraWords) {
-      addEntry(word, 'next', 4);
-    }
-  }
-  // Tier 5: Common first names (A-Z) — reachable after everyday words
-  for (const name of COMMON_FIRST_NAMES) {
-    addEntry(name, 'person', 5);
-  }
 
   // Empty query -> show helpful search starters + editable People
   if (!q) {
@@ -603,31 +696,161 @@ export function searchVocabulary(query, options = {}) {
     return out.slice(0, limit);
   }
 
+  // Dynamic pool: Tier 0 (People), Tier 1 (customBoardWords), Tier 2 (active boards)
+  const dynamicPool = new Map();
+  const addDynamic = (text, role, tier) => {
+    const cleaned = String(text || '').trim();
+    if (!cleaned) return;
+    const key = norm(cleaned);
+    if (!key) return;
+    const existing = dynamicPool.get(key);
+    if (!existing || tier < existing.tier) {
+      dynamicPool.set(key, {
+        text: cleaned,
+        role: role || 'next',
+        tier,
+        key,
+        collapsed: null,
+        hasSpace: key.indexOf(' ') !== -1,
+      });
+    }
+  };
+
+  for (const person of peopleList) {
+    addDynamic(person, 'person', 0);
+  }
+  for (const list of Object.values(customBoardWords)) {
+    if (!Array.isArray(list)) continue;
+    for (const item of list) {
+      const text = typeof item === 'string' ? item : item?.text;
+      const role = typeof item === 'string' ? 'next' : (item?.role || 'next');
+      addDynamic(text, role, 1);
+    }
+  }
+  for (const board of Object.values(boards)) {
+    if (!board || !Array.isArray(board.items)) continue;
+    for (const item of board.items) {
+      addDynamic(item.text, item.role || 'next', 2);
+    }
+  }
+
+  // Tier 4: Any additional prediction-engine words/phrases passed in
+  let extraPool = null;
+  if (Array.isArray(options.extraWords) && options.extraWords.length > 0) {
+    extraPool = new Map();
+    for (const word of options.extraWords) {
+      const cleaned = String(word || '').trim();
+      if (!cleaned) continue;
+      const key = norm(cleaned);
+      if (!key || dynamicPool.has(key) || STATIC_COMMON_WORDS.map.has(key) || extraPool.has(key)) continue;
+      extraPool.set(key, {
+        text: cleaned,
+        role: 'next',
+        tier: 4,
+        key,
+        collapsed: null,
+        hasSpace: key.indexOf(' ') !== -1,
+      });
+    }
+  }
+
+  const fuzzyEnabled = q.length >= 3 && FUZZY_QUERY_RE.test(q);
+  const maxDist = q.length >= 6 ? 2 : 1;
+  const collapsedQ = fuzzyEnabled ? collapseRuns(q) : '';
+  const langNorm = options.lang == null ? '' : norm(options.lang);
+  const nonEnglishLang = langNorm !== '' && langNorm !== 'en';
+  const skipStaticFuzzy = nonEnglishLang;
+
+  let preferredSet = null;
+  if (fuzzyEnabled && Array.isArray(options.preferredTexts) && options.preferredTexts.length > 0) {
+    preferredSet = new Set();
+    for (const text of options.preferredTexts) {
+      const k = norm(text);
+      if (k) preferredSet.add(k);
+    }
+  }
+
   const exact = [];
   const prefix = [];
   const wordPrefix = [];
   const contains = [];
+  const fuzzy = [];
 
-  for (const entry of pool.values()) {
-    if (entry.key === q) {
+  const classifyEntry = (entry, allowFuzzy) => {
+    const key = entry.key;
+    if (key === q) {
       exact.push(entry);
-    } else if (entry.key.startsWith(q)) {
+      return;
+    }
+    if (key.startsWith(q)) {
       prefix.push(entry);
-    } else if (entry.key.split(' ').some(w => w.startsWith(q))) {
+      return;
+    }
+    if (entry.hasSpace && key.split(' ').some(w => w.startsWith(q))) {
       wordPrefix.push(entry);
-    } else if (q.length >= 2 && entry.key.includes(q)) {
+      return;
+    }
+    if (q.length >= 2 && key.includes(q)) {
       contains.push(entry);
+      return;
+    }
+    if (!allowFuzzy) return;
+
+    const ck = entry.collapsed !== null ? entry.collapsed : (entry.collapsed = collapseRuns(key));
+    let subrank = -1;
+    let dist = 0;
+
+    if (ck === collapsedQ) {
+      subrank = 0;
+      dist = 0;
+    } else if (ck.startsWith(collapsedQ)) {
+      const cDelta = ck.length - collapsedQ.length;
+      if (cDelta <= maxDist) {
+        subrank = 1;
+        dist = cDelta;
+      } else {
+        return;
+      }
+    } else {
+      const packed = osaFuzzyScore(collapsedQ, ck, maxDist);
+      if (packed === -1) return;
+      subrank = packed >> 4;
+      dist = packed & 0x0f;
+    }
+
+    fuzzy.push({
+      text: entry.text,
+      role: entry.role,
+      tier: entry.tier,
+      key,
+      subrank,
+      dist,
+      isPreferred: preferredSet !== null && preferredSet.has(key),
+      isUrgentOrCore: entry.role === 'urgent' || entry.role === 'need' || DEFAULT_QUICK_KEY_SET.has(key),
+      isPerson: entry.tier === 0,
+      lenDelta: Math.abs(key.length - q.length),
+    });
+  };
+
+  for (const entry of dynamicPool.values()) {
+    classifyEntry(entry, fuzzyEnabled);
+  }
+  const allowCommonFuzzy = fuzzyEnabled && !skipStaticFuzzy;
+  for (let i = 0; i < STATIC_COMMON_WORDS.list.length; i++) {
+    const entry = STATIC_COMMON_WORDS.list[i];
+    if (dynamicPool.has(entry.key)) continue;
+    classifyEntry(entry, allowCommonFuzzy);
+  }
+  if (extraPool !== null) {
+    for (const entry of extraPool.values()) {
+      classifyEntry(entry, fuzzyEnabled && !nonEnglishLang);
     }
   }
-
-  const sortBucket = (arr) => arr.sort((a, b) => {
-    if (a.tier !== b.tier) return a.tier - b.tier;
-    if (a.text.length !== b.text.length && a.tier >= 3) {
-      // Alphabetical within names & words so R -> Rachel, Randy, Rebecca feels predictable!
-      return a.key.localeCompare(b.key);
-    }
-    return a.key.localeCompare(b.key);
-  });
+  for (let i = 0; i < STATIC_FIRST_NAMES.list.length; i++) {
+    const entry = STATIC_FIRST_NAMES.list[i];
+    if (dynamicPool.has(entry.key) || (extraPool !== null && extraPool.has(entry.key))) continue;
+    classifyEntry(entry, allowCommonFuzzy);
+  }
 
   // Sort names/words cleanly: people/custom first, then alphabetical prefix matches
   const sortAlphaByTier = (arr) => arr.sort((a, b) => {
@@ -672,6 +895,24 @@ export function searchVocabulary(query, options = {}) {
     }
     remaining -= wordTake + nameTake;
     nameSlotsLeft = Math.max(0, nameSlotsLeft - nameTake);
+  }
+
+  // Fuzzy bucket ONLY fills leftover slots after exact > prefix > wordPrefix > contains.
+  if (remaining > 0 && fuzzy.length > 0) {
+    fuzzy.sort((a, b) => {
+      if (a.subrank !== b.subrank) return a.subrank - b.subrank;
+      if (a.dist !== b.dist) return a.dist - b.dist;
+      if (a.isPreferred !== b.isPreferred) return a.isPreferred ? -1 : 1;
+      if (a.isUrgentOrCore !== b.isUrgentOrCore) return a.isUrgentOrCore ? -1 : 1;
+      if (a.isPerson !== b.isPerson) return a.isPerson ? -1 : 1;
+      if (a.lenDelta !== b.lenDelta) return a.lenDelta - b.lenDelta;
+      if (a.tier !== b.tier) return a.tier - b.tier;
+      return a.key.localeCompare(b.key);
+    });
+    const take = Math.min(remaining, fuzzy.length);
+    for (let i = 0; i < take; i++) {
+      combined.push({ text: fuzzy[i].text, role: fuzzy[i].role });
+    }
   }
 
   // If user typed 2+ chars and there is NO exact match, offer a 1-tap "Use <typed>" tile

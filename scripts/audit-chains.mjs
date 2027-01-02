@@ -3537,8 +3537,11 @@ export function letterAlphabetErrors(dom, label, { requireVerticalScroll = false
   if (!/word/i.test(dom.wordStripLabel || '')) {
     errors.push(`${label}: word strip aria-label should name words, got ${JSON.stringify(dom.wordStripLabel)}`);
   }
-  if (!dom.backVisible || !dom.doneVisible || !dom.lettersPrevVisible || !dom.lettersNextVisible) {
-    errors.push(`${label}: side-strip controls missing (back=${dom.backVisible}, done=${dom.doneVisible}, prev=${dom.lettersPrevVisible}, next=${dom.lettersNextVisible})`);
+  if (dom.backVisible) {
+    errors.push(`${label}: legacy #btn-search-back must not be present (Universal Top Undo owns backspace)`);
+  }
+  if (!dom.doneVisible || !dom.lettersPrevVisible || !dom.lettersNextVisible) {
+    errors.push(`${label}: side-strip controls missing (done=${dom.doneVisible}, prev=${dom.lettersPrevVisible}, next=${dom.lettersNextVisible})`);
   }
   if (!dom.keyboardPresent) errors.push(`${label}: #btn-native-keyboard missing`);
   if ((dom.innerWidth || 0) <= 720 && !dom.keyboardVisible) {
@@ -3859,7 +3862,7 @@ export async function runInlineLetterFilterAudit({
     errors.push(...letterAlphabetErrors(typedEa, 'Typed ea', { requireVerticalScroll: phoneScroll }));
     errors.push(...matchOptionErrors(typedEa, 'ea', 'Typed ea'));
 
-    await evalJson(cdp, `(() => { document.getElementById('btn-search-back')?.click(); return true; })()`);
+    await evalJson(cdp, `(() => { document.getElementById('btn-undo')?.click(); return true; })()`);
     await settleLayout(cdp);
     const backed = await inspectInlineFilterDom(cdp);
     if (backed?.inlineValue !== 'e') {

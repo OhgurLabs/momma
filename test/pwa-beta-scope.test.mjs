@@ -247,6 +247,216 @@ describe('beta offline launch', () => {
     const script = await beta.request(`${BETA}app.js`);
     assert.equal(script.url, `${BETA}app.js`);
   });
+
+  it('evicts momma-voice-v42-beta, preserves main cache, and runs pain screen offline with 6 faces, 0-10 selection, and zero fetch() calls', async () => {
+    const store = new Map([
+      ['momma-voice-v42', new Map([['https://example.test/momma-voice/index.html', { status: 200, body: 'main' }]])],
+      ['momma-voice-v42-beta', new Map([['https://example.test/momma-voice/beta/index.html', { status: 200, body: 'old-beta' }]])],
+      ['transformers-cache', new Map()],
+    ]);
+    const beta = loadWorker('beta/sw.js', BETA, store);
+    await beta.install();
+    await beta.activate();
+
+    assert.equal(store.has('momma-voice-v42-beta'), false, 'old beta cache momma-voice-v42-beta must be evicted');
+    assert.equal(store.has('momma-voice-v42'), true, 'main cache momma-voice-v42 must be preserved');
+    assert.equal(store.has('transformers-cache'), true, 'transformers-cache must be preserved');
+    assert.equal(store.has('momma-voice-v43-beta'), true, 'new beta cache momma-voice-v43-beta must exist');
+
+    // Disable network and serve app shell + all pain-screen assets from cache.
+    beta.net.online = false;
+    const cachedAssets = {};
+    for (const rel of [
+      'index.html',
+      'styles.css',
+      'app.js',
+      'langs.js',
+      'predictions.js',
+      'pain-scale.js',
+      'pain-faces.js',
+    ]) {
+      const resp = await beta.request(`${BETA}${rel}`, rel === 'index.html' ? 'navigate' : 'no-cors');
+      assert.ok(resp && resp.status === 200, `missing offline cached response for ${rel}`);
+      assert.equal(resp.url, `${BETA}${rel}`, `offline response left beta scope for ${rel}`);
+      assert.ok(resp.body.length > 0, `empty offline cached body for ${rel}`);
+      cachedAssets[rel] = resp.body;
+    }
+
+    assert.match(cachedAssets['index.html'], /id="btn-pain"/);
+    assert.match(cachedAssets['index.html'], /id="pain-modal"/);
+
+    // Strip ES module import/export syntax so we execute the exact cached module bodies.
+    const stripExports = (src) =>
+      src
+        .replace(/^export\s*\{[^}]*\}(?:\s*from\s*['"][^'"]+['"])?;?\s*/gm, '')
+        .replace(/^export\s+/gm, '');
+    const painScaleSrc = stripExports(cachedAssets['pain-scale.js']);
+    const painFacesSrc = stripExports(
+      cachedAssets['pain-faces.js'].replace(/^import\s+[\s\S]*?from\s+['"]\.\/pain-scale\.js['"];?\s*/gm, '')
+    );
+    const cachedApp = cachedAssets['app.js'];
+    const openCloseStart = cachedApp.indexOf('function openModal(id)');
+    const openCloseEnd = cachedApp.indexOf('function updateVolumeUI(');
+    const painStart = cachedApp.indexOf('// ── Pain-Response Screen (0–10 Scale & Original SVG Faces) ──────────');
+    const painEnd = cachedApp.indexOf("if ('serviceWorker' in navigator)");
+    assert.ok(openCloseStart !== -1 && openCloseEnd > openCloseStart, 'missing openModal/closeModal in cached app.js');
+    assert.ok(painStart !== -1 && painEnd > painStart, 'missing pain section in cached app.js');
+    const openCloseSrc = cachedApp.slice(openCloseStart, openCloseEnd);
+    const painSectionSrc = cachedApp.slice(painStart, painEnd);
+
+    const makeHTMLCollection = (items) => new Proxy({
+      get length() { return items.length; },
+      item: (i) => items[i] ?? null,
+      [Symbol.iterator]: () => items[Symbol.iterator](),
+    }, {
+      get(target, prop, receiver) {
+        if (typeof prop === 'string' && /^(?:0|[1-9]\d*)$/.test(prop)) return items[Number(prop)];
+        return Reflect.get(target, prop, receiver);
+      },
+    });
+
+    const els = new Map();
+    const makeEl = (tag = 'div', id = '') => {
+      const attrs = new Map();
+      const classes = new Set();
+      const listeners = new Map();
+      const childNodes = [];
+      const children = makeHTMLCollection(childNodes);
+      const el = {
+        tagName: String(tag).toUpperCase(),
+        id,
+        type: '',
+        hidden: false,
+        disabled: false,
+        textContent: '',
+        dataset: {},
+        get children() { return children; },
+        _innerHTML: '',
+        set innerHTML(val) {
+          this._innerHTML = String(val);
+          if (val === '') childNodes.length = 0;
+        },
+        get innerHTML() { return this._innerHTML; },
+        classList: {
+          add(...names) { for (const n of names) if (n) classes.add(n); },
+          remove(...names) { for (const n of names) classes.delete(n); },
+          toggle(name, force) {
+            const on = force === undefined ? !classes.has(name) : Boolean(force);
+            if (on) classes.add(name);
+            else classes.delete(name);
+          },
+          contains(name) { return classes.has(name); },
+        },
+        set className(val) {
+          classes.clear();
+          for (const n of String(val || '').split(/\s+/).filter(Boolean)) classes.add(n);
+        },
+        get className() { return [...classes].join(' '); },
+        setAttribute(k, v) { attrs.set(k, String(v)); },
+        getAttribute(k) { return attrs.get(k) ?? null; },
+        removeAttribute(k) { attrs.delete(k); },
+        appendChild(child) { childNodes.push(child); return child; },
+        addEventListener(type, fn) {
+          const list = listeners.get(type) || [];
+          list.push(fn);
+          listeners.set(type, list);
+        },
+        click() {
+          if (this.disabled) return;
+          for (const fn of (listeners.get('click') || [])) fn({ target: el });
+        },
+        focus() { doc.activeElement = el; },
+        querySelectorAll() { return []; },
+      };
+      if (id) els.set(id, el);
+      return el;
+    };
+
+    const doc = {
+      documentElement: { dir: 'ltr', lang: 'en' },
+      activeElement: null,
+      createElement: (tag) => makeEl(tag),
+      getElementById: (id) => els.get(id) || null,
+      addEventListener() {},
+    };
+
+    const elBtnPain = makeEl('button', 'btn-pain');
+    makeEl('span', 'lbl-pain');
+    const elPainModal = makeEl('div', 'pain-modal');
+    elPainModal.hidden = true;
+    const elPainResult = makeEl('div', 'pain-result');
+    const elPainResultText = makeEl('div', 'pain-result-text');
+    const elPainResultSeverity = makeEl('div', 'pain-result-severity');
+    const elPainFaceRow = makeEl('div', 'pain-face-row');
+    const elPainNumberGrid = makeEl('div', 'pain-number-grid');
+    const elBtnPainRepeat = makeEl('button', 'btn-pain-repeat');
+    const elBtnPainChange = makeEl('button', 'btn-pain-change');
+    const elBtnPainClose = makeEl('button', 'btn-pain-close');
+    const elBtnPainBack = makeEl('button', 'btn-pain-back');
+
+    let fetchCalls = 0;
+    const spokenCalls = [];
+    const sandbox = {
+      document: doc,
+      prefs: { lang: 'en', history: [] },
+      tokenObjects: [{ text: 'I need' }, { text: 'water' }],
+      editingPersonIndex: -1,
+      confirmingResetPeople: false,
+      painSelectedLevel: null,
+      painReturnFocusEl: null,
+      painGridFocusIndex: 0,
+      elBtnPain,
+      elPainModal,
+      elPainTitle: makeEl('h2', 'pain-modal-title'),
+      elPainInstructions: makeEl('p', 'pain-instructions'),
+      elPainResult,
+      elPainResultText,
+      elPainResultSeverity,
+      elPainFaceRow,
+      elPainNumberGrid,
+      elBtnPainRepeat,
+      elBtnPainChange,
+      elBtnPainClose,
+      elBtnPainBack,
+      elPainDisclaimer: makeEl('p', 'pain-disclaimer'),
+      getUiStrings: () => ({}),
+      speakText: (text, opts) => { spokenCalls.push({ text, opts }); },
+      fetch: () => {
+        fetchCalls += 1;
+        throw new Error('offline pain screen must not call fetch()');
+      },
+    };
+
+    vm.createContext(sandbox);
+    vm.runInContext(`${painScaleSrc}\n${painFacesSrc}\n${openCloseSrc}\n${painSectionSrc}`, sandbox);
+
+    // Open pain modal while offline.
+    elBtnPain.click();
+    assert.equal(elPainModal.hidden, false, '#pain-modal must open offline');
+    assert.equal(sandbox.painSelectedLevel, null, 'opening #pain-modal must not preselect a value');
+
+    const faces = [...elPainFaceRow.children];
+    assert.equal(faces.length, 6, 'all 6 inline SVG faces must render offline');
+    for (const faceBtn of faces) {
+      const art = [...faceBtn.children].find((c) => c.className === 'pain-face-art');
+      assert.ok(art && art.innerHTML.includes('<svg') && art.innerHTML.includes('role="img"'), 'face must contain inline SVG');
+    }
+
+    const nums = [...elPainNumberGrid.children];
+    assert.equal(nums.length, 11, 'all numbers 0-10 must render offline');
+    for (let level = 0; level <= 10; level += 1) {
+      spokenCalls.length = 0;
+      nums[level].click();
+      assert.equal(sandbox.painSelectedLevel, level);
+      assert.equal(elPainResult.dataset.band, sandbox.getPainSeverity(level));
+      assert.equal(elPainResultText.textContent, sandbox.formatPainSentence(level));
+      assert.equal(elPainResultSeverity.hidden, false);
+      assert.equal(spokenCalls.length, 1);
+      assert.equal(spokenCalls[0].text, sandbox.formatPainSentence(level));
+    }
+
+    assert.equal(fetchCalls, 0, 'opening #pain-modal and selecting 0-10 must make zero fetch() calls');
+  });
 });
 
 describe('beta cache isolation', () => {

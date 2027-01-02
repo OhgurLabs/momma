@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#2F2A2C" />
+  <meta name="theme-color" content="#121212" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="IRIS" />
@@ -56,6 +56,12 @@
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>
           <span class="btn-label" id="lbl-preview-mode">Preview</span>
         </button>
+        <span class="persistent-header-slot" data-persistent-slot="header">
+          <button type="button" class="icon-btn btn-pain" id="btn-pain" aria-label="Pain level (0–10)" aria-haspopup="dialog" aria-controls="pain-modal">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 14.5a8.5 8.5 0 0 1 17 0"/><line x1="12" y1="6" x2="12" y2="8"/><line x1="12" y1="14.5" x2="16" y2="10"/><circle cx="12" cy="14.5" r="1.5" fill="currentColor" stroke="none"/><line x1="4" y1="19" x2="20" y2="19"/><line x1="5" y1="17" x2="5" y2="21"/><line x1="12" y1="17.5" x2="12" y2="20.5"/><line x1="19" y1="17" x2="19" y2="21"/></svg>
+            <span class="btn-label" id="lbl-pain">Pain level</span>
+          </button>
+        </span>
         <button type="button" class="icon-btn" id="btn-history" aria-label="Recent sentences">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
           <span class="btn-label" id="lbl-recent">Recent</span>
@@ -99,7 +105,7 @@
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
           <span id="lbl-speak">Speak</span>
         </button>
-        <button type="button" class="action-btn btn-undo" id="btn-undo" disabled>
+        <button type="button" class="action-btn btn-undo" id="btn-undo" aria-label="Undo last word" disabled>
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z"/><line x1="18" y1="9" x2="12" y2="15"/><line x1="12" y1="9" x2="18" y2="15"/></svg>
           <span id="lbl-undo">Undo</span>
         </button>
@@ -112,7 +118,6 @@
 
     <section class="search-bar" id="search-bar" aria-label="Find a word or name" hidden>
       <div class="search-picker-head">
-        <button type="button" class="search-ctrl-btn" id="btn-search-back" aria-label="Delete one letter">⌫</button>
         <button type="button" class="search-ctrl-btn" id="btn-native-keyboard" aria-label="Use the device keyboard" aria-pressed="false" hidden>⌨</button>
         <button type="button" class="search-ctrl-btn search-done-btn" id="btn-search-close" aria-label="Close letter picker">✕ Done</button>
       </div>
@@ -267,7 +272,7 @@
           </div>
           <div class="inline-row" style="justify-content:space-between;">
             <label style="display:inline-flex;align-items:center;gap:8px;font-size:15px;color:var(--text);cursor:pointer;">
-              <input type="checkbox" id="custom-word-instant" style="width:22px;height:22px;accent-color:var(--select-bg);" />
+              <input type="checkbox" id="custom-word-instant" checked style="width:22px;height:22px;accent-color:var(--select-bg);" />
               Speak immediately on tap
             </label>
             <button type="button" class="icon-btn is-active" id="btn-add-board-word">+ Add Word</button>
@@ -435,6 +440,17 @@
           </label>
         </div>
 
+        <div class="settings-reset-section" id="settings-reset-section">
+          <button type="button" class="qp-btn qp-reset-btn" id="settings-reset-btn">Reset to Defaults</button>
+          <div class="qp-reset-confirm-row" id="settings-reset-confirm-row" hidden>
+            <span class="qp-reset-prompt" id="settings-reset-prompt">Reset all settings to defaults? Your saved words, people, and history will be kept.</span>
+            <div class="qp-reset-actions">
+              <button type="button" class="qp-btn qp-btn-danger-solid" id="settings-reset-confirm">Confirm Reset</button>
+              <button type="button" class="qp-btn qp-btn-cancel" id="settings-reset-cancel">Cancel</button>
+            </div>
+          </div>
+        </div>
+
         <footer class="settings-about">IRIS — Intuitive Recovery Interface for Speech. Built in the Neuro ICU for Iris (originally Momma’s Voice). Source-available, currently free during beta.</footer>
       </div>
     </div>
@@ -461,6 +477,31 @@
             <button type="button" class="qp-btn qp-btn-cancel" id="qp-reset-cancel">Cancel</button>
           </div>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pain-Response Modal (0–10 Scale & Original SVG Faces) -->
+  <div class="modal-backdrop" id="pain-modal" hidden>
+    <div class="modal-card pain-modal-card" role="dialog" aria-modal="true" aria-labelledby="pain-modal-title" aria-describedby="pain-instructions">
+      <div class="modal-header">
+        <h2 id="pain-modal-title">Pain Level (0–10)</h2>
+        <button type="button" class="icon-btn" id="btn-pain-close" data-close-modal="pain-modal" aria-label="Close pain scale">✕ Close</button>
+      </div>
+      <div class="modal-body pain-modal-body">
+        <p class="pain-instructions" id="pain-instructions">Tap a face or a number from 0 to 10 to show your pain level.</p>
+        <div class="pain-result" id="pain-result" role="status" aria-live="polite" aria-atomic="true" data-band="empty">
+          <div class="pain-result-main" id="pain-result-text">No pain level selected yet.</div>
+          <div class="pain-result-severity" id="pain-result-severity" hidden></div>
+        </div>
+        <div class="pain-face-row" id="pain-face-row" role="group" aria-label="Pain faces"></div>
+        <div class="pain-number-grid" id="pain-number-grid" role="group" aria-label="Pain scale 0 to 10"></div>
+        <div class="pain-controls" role="group" aria-label="Pain response controls">
+          <button type="button" class="action-btn btn-speak pain-ctrl-btn" id="btn-pain-repeat" disabled>Repeat</button>
+          <button type="button" class="action-btn btn-undo pain-ctrl-btn" id="btn-pain-change" disabled>Change</button>
+          <button type="button" class="action-btn btn-clear pain-ctrl-btn" id="btn-pain-back" data-close-modal="pain-modal">Close</button>
+        </div>
+        <p class="pain-disclaimer" id="pain-disclaimer">Self-report communication aid only. Not clinically validated and does not diagnose.</p>
       </div>
     </div>
   </div>

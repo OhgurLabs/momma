@@ -5,6 +5,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import {
+  DEFAULT_STARTERS,
   DEFAULT_TAB_IDS,
   TOPIC_BOARD_IDS,
   SUPPORTED_LANGUAGES,
@@ -146,6 +147,9 @@ function loadSupportLevelHarness({
   const elBtnHistory = register('btn-history');
   const elBtnKeyboard = register('btn-keyboard');
   const elBtnPreviewMode = register('btn-preview-mode');
+  const elBtnPain = register('btn-pain');
+  const elPainModal = register('pain-modal', 'div');
+  elPainModal.hidden = true;
   const elWordPreviewBar = register('word-preview-bar', 'section');
   const elBtnFullscreen = register('btn-fullscreen');
   const elFullscreenIcon = register('fullscreen-icon', 'span');
@@ -512,6 +516,7 @@ describe('Progressive disclosure DOM visibility, tabs & column clamping', () => 
     assert.equal(h.els.get('btn-keyboard').hidden, true);
     assert.equal(h.els.get('btn-preview-mode').hidden, true);
     assert.equal(h.els.get('word-preview-bar').hidden, true);
+    assert.equal(h.els.get('btn-pain').hidden, false);
     assert.equal(h.els.get('btn-fullscreen').hidden, false);
     assert.equal(h.els.get('btn-flip-langs').hidden, true);
     assert.equal(h.body.classList.contains('is-translating'), false);
@@ -585,6 +590,7 @@ describe('Progressive disclosure DOM visibility, tabs & column clamping', () => 
     assert.equal(h.els.get('btn-history').hidden, true);
     assert.equal(h.els.get('btn-keyboard').hidden, true);
     assert.equal(h.els.get('btn-preview-mode').hidden, true);
+    assert.equal(h.els.get('btn-pain').hidden, false);
     assert.equal(h.els.get('btn-fullscreen').hidden, false);
     assert.equal(h.els.get('btn-flip-langs').hidden, true);
     assert.equal(h.sandbox.isSupportFeatureEnabled('inlineFilter'), true);
@@ -627,6 +633,7 @@ describe('Progressive disclosure DOM visibility, tabs & column clamping', () => 
     assert.equal(h.els.get('btn-history').hidden, false);
     assert.equal(h.els.get('btn-keyboard').hidden, false);
     assert.equal(h.els.get('btn-preview-mode').hidden, false);
+    assert.equal(h.els.get('btn-pain').hidden, false);
     assert.equal(h.els.get('btn-fullscreen').hidden, false);
     assert.equal(h.els.get('btn-flip-langs').hidden, false);
     assert.equal(h.body.classList.contains('is-translating'), true);
@@ -709,6 +716,67 @@ describe('Progressive disclosure DOM visibility, tabs & column clamping', () => 
       standalonePwa.sandbox.prefs.supportLevel = level;
       standalonePwa.sandbox.applySupportLevel();
       assert.equal(standalonePwa.els.get('btn-fullscreen').hidden, false, `${level}: visible in the installed Android app`);
+    }
+  });
+
+  it('keeps #btn-pain visible across essential, standard, full, and level switches while preserving Home layout and urgent.pain instant speak', () => {
+    const h = loadSupportLevelHarness({
+      initialPrefs: { supportLevel: 'full', cols: 7, pinnedTopics: ['sports'] },
+      width: 390,
+      height: 690,
+      translating: true,
+      fullscreenSupported: false,
+      standalone: false,
+      userAgent: 'Mozilla/5.0 (X11; Linux x86_64) CustomBrowser/1.0',
+    });
+
+    // DEFAULT_STARTERS Home layout stays intact (24 tiles, urgent 4 leading, urgent.pain instant-speak).
+    assert.equal(DEFAULT_STARTERS.length, 24);
+    assert.deepEqual(
+      DEFAULT_STARTERS.slice(0, 4).map(t => t.conceptId),
+      ['urgent.restroom', 'urgent.nurse', 'urgent.pain', 'urgent.water']
+    );
+    const homeUrgentPain = DEFAULT_STARTERS.find(t => t.conceptId === 'urgent.pain');
+    assert.equal(homeUrgentPain.text, 'Pain');
+    assert.equal(homeUrgentPain.speakText, 'I am in pain');
+    assert.equal(homeUrgentPain.instantSpeak, true);
+    assert.equal(homeUrgentPain.role, 'urgent');
+
+    // #btn-pain remains visible across all three levels and switches (even when fullscreen is unsupported).
+    for (const level of ['essential', 'standard', 'full', 'standard', 'essential', 'full']) {
+      h.sandbox.prefs.supportLevel = level;
+      h.sandbox.applySupportLevel();
+      h.sandbox.renderAll();
+
+      assert.equal(h.body.dataset.supportLevel, level);
+      assert.equal(h.els.get('btn-pain').hidden, false, `${level}: #btn-pain must stay visible`);
+      assert.equal(h.els.get('pain-modal').hidden, true, `${level}: #pain-modal must stay closed`);
+
+      // Tapping urgent.pain still 1-tap instant-speaks 'I am in pain' without opening #pain-modal.
+      h.sandbox.tokenObjects = [];
+      h.spokenCalls.length = 0;
+      const urgentPainTile = getLocalizedBoards('en').urgent.items.find(i => i.conceptId === 'urgent.pain');
+      assert.equal(h.sandbox.shouldHighlightBeforeAdd(urgentPainTile), false);
+      h.advanceClock(500);
+      h.sandbox.handleTileTap(urgentPainTile);
+      assert.equal(h.spokenCalls.length, 1, `${level}: urgent.pain must speak once`);
+      assert.equal(h.spokenCalls[0].full, true);
+      assert.equal(h.spokenCalls[0].text, 'I am in pain');
+      assert.equal(h.els.get('pain-modal').hidden, true, `${level}: urgent.pain must not open #pain-modal`);
+
+      // Essential Home composition keeps urgent.pain at index 2 with 1-tap instantSpeak.
+      if (level === 'essential') {
+        h.sandbox.tokenObjects = [];
+        h.sandbox.activeTab = 'starters';
+        h.sandbox.renderAll();
+        const essentialTiles = h.getCurrentTiles();
+        assert.deepEqual(
+          essentialTiles.slice(0, 6).map(t => t.conceptId),
+          ['urgent.restroom', 'urgent.nurse', 'urgent.pain', 'urgent.water', 'reply.yes', 'reply.no']
+        );
+        assert.equal(essentialTiles[2].instantSpeak, true);
+        assert.equal(essentialTiles[2].speakText || essentialTiles[2].text, 'I am in pain');
+      }
     }
   });
 });
