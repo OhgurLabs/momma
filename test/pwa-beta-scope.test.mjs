@@ -261,7 +261,7 @@ describe('beta offline launch', () => {
     assert.equal(store.has('momma-voice-v42-beta'), false, 'old beta cache momma-voice-v42-beta must be evicted');
     assert.equal(store.has('momma-voice-v42'), true, 'main cache momma-voice-v42 must be preserved');
     assert.equal(store.has('transformers-cache'), true, 'transformers-cache must be preserved');
-    assert.equal(store.has('momma-voice-v45-beta'), true, 'new beta cache momma-voice-v45-beta must exist');
+    assert.equal(store.has('momma-voice-v46-beta'), true, 'new beta cache momma-voice-v46-beta must exist');
 
     // Disable network and serve app shell + all pain-screen assets from cache.
     beta.net.online = false;
@@ -444,6 +444,10 @@ describe('beta offline launch', () => {
     assert.equal(elGrid.hidden, true, '#tile-grid must hide while #pain-panel is open');
     assert.equal(sandbox.painSelectedLevel, null, 'opening #pain-panel must not preselect a value');
 
+    // Default ('faces'): only 6 faces visible, never both
+    assert.equal(elPainFaceRow.hidden, false);
+    assert.equal(elPainNumberGrid.hidden, true);
+    assert.equal(elPainNumberGrid.children.length, 0);
     const faces = [...elPainFaceRow.children];
     assert.equal(faces.length, 6, 'all 6 inline SVG faces must render offline');
     for (const faceBtn of faces) {
@@ -451,6 +455,12 @@ describe('beta offline launch', () => {
       assert.ok(art && art.innerHTML.includes('<svg') && art.innerHTML.includes('role="img"'), 'face must contain inline SVG');
     }
 
+    // Switch to 'numbers': only 0-10 numbers visible, never both
+    sandbox.prefs.painScaleStyle = 'numbers';
+    sandbox.renderPainPanelContent();
+    assert.equal(elPainFaceRow.hidden, true);
+    assert.equal(elPainFaceRow.children.length, 0);
+    assert.equal(elPainNumberGrid.hidden, false);
     const nums = [...elPainNumberGrid.children];
     assert.equal(nums.length, 11, 'all numbers 0-10 must render offline');
     for (let level = 0; level <= 10; level += 1) {

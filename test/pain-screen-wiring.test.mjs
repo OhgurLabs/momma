@@ -187,6 +187,7 @@ function createPainHarness({
   initialSearchOpen = false,
   initialSearchQuery = '',
   initialPreviewMode = false,
+  painScaleStyle = 'faces',
   withReachability = false,
   withRealSpeech = false,
   voiceEngine = 'os',
@@ -383,6 +384,7 @@ function createPainHarness({
       speakLang: 'same',
       speakOnTap: true,
       supportLevel: initialSupportLevel,
+      painScaleStyle,
       pinnedTopics: [],
       history: [...initialHistory],
       voiceEngine,
@@ -719,11 +721,12 @@ describe('app.js pain screen wiring, privacy, and no network/storage', () => {
 });
 
 describe('Pain screen behavioral contract (VM harness)', () => {
-  it('opens with no answer preselected and renders 6 faces and 11 number buttons with labels & aria', () => {
+  it('opens with no answer preselected and shows ONE style at a time (faces by default, or 0-10 numbers when selected — never both)', () => {
     const h = createPainHarness();
     h.elBtnPain.click();
 
-    assert.equal(h.elPainModal.hidden, false);
+    assert.equal(h.elPainPanel.hidden, false);
+    assert.equal(h.elGrid.hidden, true);
     assert.equal(h.sandbox.painSelectedLevel, null);
     assert.equal(h.elPainResult.dataset.band, 'empty');
     assert.equal(h.elBtnPainRepeat.disabled, true);
@@ -731,12 +734,36 @@ describe('Pain screen behavioral contract (VM harness)', () => {
     assert.equal(h.elPainResultSeverity.hidden, true);
     assert.equal(h.spokenCalls.length, 0);
 
-    const nums = h.getNumberButtons();
-    const faces = h.getFaceButtons();
-    assert.equal(Array.isArray(h.elPainNumberGrid.children), false);
+    // Default style is 'faces': ONLY faces rendered, numbers hidden & empty
+    assert.equal(h.elPainPanel.dataset.painStyle, 'faces');
+    assert.equal(h.elPainFaceRow.hidden, false);
+    assert.equal(h.elPainNumberGrid.hidden, true);
     assert.equal(Array.isArray(h.elPainFaceRow.children), false);
+    assert.equal(Array.isArray(h.elPainNumberGrid.children), false);
+    assert.equal(h.getFaceButtons().length, 6);
+    assert.equal(h.getNumberButtons().length, 0);
+
+    for (const btn of h.getFaceButtons()) {
+      const faceId = btn.dataset.faceId;
+      const mapped = resolveFaceToLevel(faceId);
+      const btnChildren = Array.from(btn.children);
+      assert.equal(btn.dataset.level, String(mapped));
+      assert.equal(btn.dataset.band, getPainSeverity(mapped));
+      assert.equal(btn.getAttribute('aria-pressed'), 'false');
+      assert.equal(btn.classList.contains('is-selected'), false);
+      assert.ok(btnChildren.find((c) => c.className === 'pain-face-art')?.innerHTML.includes('<svg'));
+      assert.ok(btnChildren.find((c) => c.className === 'pain-face-caption')?.textContent.length > 0);
+    }
+
+    // Switching to 'numbers': ONLY 0-10 numbers rendered, faces hidden & empty
+    h.sandbox.prefs.painScaleStyle = 'numbers';
+    h.sandbox.renderPainPanelContent();
+    assert.equal(h.elPainPanel.dataset.painStyle, 'numbers');
+    assert.equal(h.elPainFaceRow.hidden, true);
+    assert.equal(h.elPainNumberGrid.hidden, false);
+    assert.equal(h.getFaceButtons().length, 0);
+    const nums = h.getNumberButtons();
     assert.equal(nums.length, 11);
-    assert.equal(faces.length, 6);
 
     for (const [idx, btn] of nums.entries()) {
       const band = getPainSeverity(idx);
@@ -750,22 +777,10 @@ describe('Pain screen behavioral contract (VM harness)', () => {
       assert.equal(btnChildren.find((c) => c.className === 'pain-num-value')?.textContent, String(idx));
       assert.ok(btnChildren.find((c) => c.className === 'pain-num-severity')?.textContent.length > 0);
     }
-
-    for (const btn of faces) {
-      const faceId = btn.dataset.faceId;
-      const mapped = resolveFaceToLevel(faceId);
-      const btnChildren = Array.from(btn.children);
-      assert.equal(btn.dataset.level, String(mapped));
-      assert.equal(btn.dataset.band, getPainSeverity(mapped));
-      assert.equal(btn.getAttribute('aria-pressed'), 'false');
-      assert.equal(btn.classList.contains('is-selected'), false);
-      assert.ok(btnChildren.find((c) => c.className === 'pain-face-art')?.innerHTML.includes('<svg'));
-      assert.ok(btnChildren.find((c) => c.className === 'pain-face-caption')?.textContent.length > 0);
-    }
   });
 
   it('selects and speaks every integer 0–10 with the expected localized sentence and severity label', () => {
-    const h = createPainHarness();
+    const h = createPainHarness({ painScaleStyle: 'numbers' });
     h.elBtnPain.click();
 
     const nums = h.getNumberButtons();
@@ -806,15 +821,14 @@ describe('Pain screen behavioral contract (VM harness)', () => {
       assert.equal(h.elPainResultText.textContent, formatPainSentence(expectedLevel));
       assert.equal(h.spokenCalls.length, 1);
       assert.equal(h.spokenCalls[0].text, formatPainSentence(expectedLevel));
-      assert.equal(h.getNumberButtons()[expectedLevel].getAttribute('aria-pressed'), 'true');
-      assert.equal(h.getNumberButtons()[expectedLevel].classList.contains('is-selected'), true);
+      assert.equal(h.getNumberButtons().length, 0);
       assert.equal(btn.getAttribute('aria-pressed'), 'true');
       assert.equal(btn.classList.contains('is-selected'), true);
     }
   });
 
   it('Repeat re-speaks, Change clears selection and focuses the grid', () => {
-    const h = createPainHarness();
+    const h = createPainHarness({ painScaleStyle: 'numbers' });
     h.elBtnPain.click();
 
     h.getNumberButtons()[6].click();
@@ -834,6 +848,7 @@ describe('Pain screen behavioral contract (VM harness)', () => {
 
   it('preserves composed sentence tokens, #sentence-content, history, and localStorage across open/select/close', () => {
     const h = createPainHarness({
+      painScaleStyle: 'numbers',
       initialTokens: [{ text: 'Please' }, { text: 'call' }, { text: 'nurse' }],
       initialSentenceText: 'Please call nurse',
       initialHistory: ['I am cold'],
@@ -858,10 +873,10 @@ describe('Pain screen behavioral contract (VM harness)', () => {
   });
 
   it('closes on Escape or #btn-pain toggle, hides #tile-grid inline, and supports arrow keys without modal Tab trap', () => {
-    const h = createPainHarness();
+    const h = createPainHarness({ painScaleStyle: 'numbers' });
     h.elBtnPain.focus();
     h.elBtnPain.click();
-    assert.equal(h.elPainModal.hidden, false);
+    assert.equal(h.elPainPanel.hidden, false);
 
     const nums = h.getNumberButtons();
     assert.equal(h.document.activeElement, nums[0]);
@@ -880,7 +895,9 @@ describe('Pain screen behavioral contract (VM harness)', () => {
     h.document.dispatchKeydown('Home', nums[10]);
     assert.equal(h.document.activeElement, nums[0]);
 
-    // Arrow navigation in the face row (with HTMLCollection-like children)
+    // Switch to faces style and test arrow navigation in the face row
+    h.sandbox.prefs.painScaleStyle = 'faces';
+    h.sandbox.renderPainPanelContent();
     const faces = h.getFaceButtons();
     faces[0].focus();
     h.document.dispatchKeydown('ArrowRight', faces[0]);
@@ -919,6 +936,7 @@ describe('Pain screen behavioral contract (VM harness)', () => {
   it('uses localized ui.pain strings when available and falls back to English for missing keys', () => {
     const h = createPainHarness({
       initialLang: 'es',
+      painScaleStyle: 'numbers',
       customUiStrings: () => ({
         pain: {
           buttonLabel: 'Dolor',
@@ -955,6 +973,7 @@ describe('Pain screen behavioral contract (VM harness)', () => {
     for (const level of ['essential', 'standard', 'full']) {
       const h = createPainHarness({
         withReachability: true,
+        painScaleStyle: 'numbers',
         initialSupportLevel: level,
         initialActiveTab: 'starters',
         initialTokens: [{ text: 'I need' }, { text: 'help' }],
@@ -972,6 +991,7 @@ describe('Pain screen behavioral contract (VM harness)', () => {
       assert.equal(h.fetchCalls.length, 0);
       assert.equal(h.xhrCalls.length, 0);
 
+      assert.equal(h.getFaceButtons().length, 0, `${level}: faces must stay empty in numbers style`);
       const nums = h.getNumberButtons();
       assert.equal(nums.length, 11);
       for (const painLevel of PAIN_LEVELS) {
@@ -1000,6 +1020,7 @@ describe('Pain screen behavioral contract (VM harness)', () => {
     for (const supportLevel of ['standard', 'full']) {
       const h = createPainHarness({
         withReachability: true,
+        painScaleStyle: 'numbers',
         initialSupportLevel: supportLevel,
         initialActiveTab: 'starters',
         initialTokens: [{ text: 'Call' }, { text: 'nurse' }],
@@ -1157,6 +1178,7 @@ describe('Pain screen behavioral contract (VM harness)', () => {
     // app.js selects OS voices by prefs.voiceName (not prefs.voiceURI).
     const h = createPainHarness({
       withRealSpeech: true,
+      painScaleStyle: 'numbers',
       voiceEngine: 'os',
       voiceName: 'Moira',
       rate: 0.85,
@@ -1170,6 +1192,7 @@ describe('Pain screen behavioral contract (VM harness)', () => {
     assert.equal(h.sandbox.clampVolume(-0.2), 0);
 
     h.elBtnPain.click();
+    assert.equal(h.getFaceButtons().length, 0);
     const nums = h.getNumberButtons();
     assert.equal(nums.length, 11);
 
@@ -1235,6 +1258,7 @@ describe('Pain screen behavioral contract (VM harness)', () => {
     // Pick a real non-default Kokoro English voice to prove selection is honored.
     const h = createPainHarness({
       withRealSpeech: true,
+      painScaleStyle: 'numbers',
       voiceEngine: 'kokoro',
       kokoroVoiceId: 'af_bella',
       rate: 0.82,
@@ -1291,6 +1315,7 @@ describe('Pain screen behavioral contract (VM harness)', () => {
     ];
     const h = createPainHarness({
       withRealSpeech: true,
+      painScaleStyle: 'faces',
       voiceEngine: 'os',
       voiceName: 'Samantha',
       rate: 0.9,
@@ -1299,14 +1324,10 @@ describe('Pain screen behavioral contract (VM harness)', () => {
     });
 
     h.elBtnPain.click();
-    const nums = h.getNumberButtons();
-    const faces = h.getFaceButtons();
-    const captureState = () => ({
+    const captureSpokenAndResult = () => ({
       text: h.elPainResultText.textContent,
       severity: h.elPainResultSeverity.textContent,
       band: h.elPainResult.dataset.band,
-      selectedNumbers: nums.map((b) => [b.getAttribute('aria-pressed'), b.classList.contains('is-selected')]),
-      selectedFaces: faces.map((b) => [b.getAttribute('aria-pressed'), b.classList.contains('is-selected')]),
       spoken: h.synthSpoken.map((u) => ({
         text: u.text,
         lang: u.lang,
@@ -1318,33 +1339,41 @@ describe('Pain screen behavioral contract (VM harness)', () => {
     });
 
     for (const [faceIdx, [faceId, expectedLevel, expectedBand, expectedSeverity]] of EXPECTED_FACES.entries()) {
+      h.sandbox.prefs.painScaleStyle = 'faces';
+      h.sandbox.renderPainPanelContent();
+      assert.equal(h.getNumberButtons().length, 0);
+      const faces = h.getFaceButtons();
       const faceBtn = faces[faceIdx];
       assert.equal(faceBtn.dataset.faceId, faceId);
 
       h.synthSpoken.length = 0;
       faceBtn.click();
-      const viaFace = captureState();
+      const viaFace = captureSpokenAndResult();
 
       assert.equal(viaFace.text, `My pain is ${expectedLevel} out of 10. ${expectedSeverity}`);
       assert.equal(viaFace.severity, expectedSeverity);
       assert.equal(viaFace.band, expectedBand);
       assert.equal(viaFace.spoken.length, 1);
-
-      for (const [i, [pressed, selected]] of viaFace.selectedNumbers.entries()) {
-        assert.equal(pressed, String(i === expectedLevel));
-        assert.equal(selected, i === expectedLevel);
-      }
-      for (const [i, [pressed, selected]] of viaFace.selectedFaces.entries()) {
-        assert.equal(pressed, String(i === faceIdx));
-        assert.equal(selected, i === faceIdx);
+      for (const [i, btn] of faces.entries()) {
+        assert.equal(btn.getAttribute('aria-pressed'), String(i === faceIdx));
+        assert.equal(btn.classList.contains('is-selected'), i === faceIdx);
       }
 
-      // Click matching number button and assert exact parity across all fields.
+      h.sandbox.prefs.painScaleStyle = 'numbers';
+      h.sandbox.renderPainPanelContent();
+      assert.equal(h.getFaceButtons().length, 0);
+      const nums = h.getNumberButtons();
       h.synthSpoken.length = 0;
       nums[expectedLevel].click();
-      const viaNumber = captureState();
+      const viaNumber = captureSpokenAndResult();
       assert.deepEqual(viaFace, viaNumber, `${faceId} must agree completely with number button ${expectedLevel}`);
+      for (const [i, btn] of nums.entries()) {
+        assert.equal(btn.getAttribute('aria-pressed'), String(i === expectedLevel));
+        assert.equal(btn.classList.contains('is-selected'), i === expectedLevel);
+      }
     }
+    const nums = h.getNumberButtons();
+    const faces = h.getFaceButtons();
 
     // Odd numbers 1, 3, 5, 7, 9 must leave ALL faces unselected while selecting only the odd number.
     for (const odd of [1, 3, 5, 7, 9]) {
@@ -1379,8 +1408,13 @@ describe('Pain screen behavioral contract (VM harness)', () => {
       assert.equal(h.sandbox.painSelectedLevel, null, `${label}: painSelectedLevel must be null`);
       assert.equal(h.elPainResult.dataset.band, 'empty', `${label}: result band must be empty`);
       assert.equal(h.elPainResultSeverity.hidden, true, `${label}: severity label must be hidden`);
-      assert.equal(h.getNumberButtons().length, 11);
-      assert.equal(h.getFaceButtons().length, 6);
+      if (h.sandbox.prefs.painScaleStyle === 'numbers') {
+        assert.equal(h.getNumberButtons().length, 11, `${label}: expected 11 numbers`);
+        assert.equal(h.getFaceButtons().length, 0, `${label}: expected 0 faces in numbers style`);
+      } else {
+        assert.equal(h.getFaceButtons().length, 6, `${label}: expected 6 faces`);
+        assert.equal(h.getNumberButtons().length, 0, `${label}: expected 0 numbers in faces style`);
+      }
       for (const btn of h.getNumberButtons()) {
         assert.equal(btn.getAttribute('aria-pressed'), 'false', `${label}: number ${btn.dataset.level} must not be pressed`);
         assert.equal(btn.classList.contains('is-selected'), false, `${label}: number ${btn.dataset.level} must not be selected`);
@@ -1398,11 +1432,11 @@ describe('Pain screen behavioral contract (VM harness)', () => {
     });
 
     const closePaths = [
-      { name: '#btn-pain-close', select: () => h.getNumberButtons()[7].click(), close: () => h.elBtnPainClose.click() },
-      { name: '#btn-pain-back', select: () => h.getFaceButtons()[4].click(), close: () => h.elBtnPainBack.click() },
+      { name: '#btn-pain-close', select: () => { h.sandbox.prefs.painScaleStyle = 'numbers'; h.sandbox.renderPainPanelContent(); h.getNumberButtons()[7].click(); }, close: () => h.elBtnPainClose.click() },
+      { name: '#btn-pain-back', select: () => { h.sandbox.prefs.painScaleStyle = 'faces'; h.sandbox.renderPainPanelContent(); h.getFaceButtons()[4].click(); }, close: () => h.elBtnPainBack.click() },
       {
         name: 'Escape',
-        select: () => h.getNumberButtons()[3].click(),
+        select: () => { h.sandbox.prefs.painScaleStyle = 'numbers'; h.sandbox.renderPainPanelContent(); h.getNumberButtons()[3].click(); },
         close: () => {
           const evt = h.document.dispatchKeydown('Escape', h.getNumberButtons()[3]);
           assert.equal(evt.defaultPrevented, true);
@@ -1511,6 +1545,10 @@ describe('Pain screen behavioral contract (VM harness)', () => {
         );
       }
 
+      assert.equal(h.getNumberButtons().length, 0, `${code}: numbers must stay empty in faces style`);
+      h.sandbox.prefs.painScaleStyle = 'numbers';
+      h.sandbox.renderPainPanelContent();
+      assert.equal(h.getFaceButtons().length, 0, `${code}: faces must stay empty in numbers style`);
       const nums = h.getNumberButtons();
       assert.equal(nums.length, 11, `${code}: expected 11 number buttons`);
       for (const [idx, btn] of nums.entries()) {
@@ -1552,6 +1590,11 @@ describe('Pain screen behavioral contract (VM harness)', () => {
         h.document.dispatchKeydown('ArrowLeft', nums[10]);
         assert.equal(h.document.activeElement, nums[0], 'RTL ArrowLeft from 10 must wrap to 0');
 
+        h.sandbox.prefs.painScaleStyle = 'faces';
+        h.sandbox.renderPainPanelContent();
+        assert.equal(h.getNumberButtons().length, 0, 'ar: numbers must stay empty in faces style');
+        const faces = h.getFaceButtons();
+        assert.equal(faces.length, 6, 'ar: expected 6 face buttons');
         faces[0].focus();
         h.document.dispatchKeydown('ArrowRight', faces[0]);
         assert.equal(h.document.activeElement, faces[5], 'RTL ArrowRight on faces from 0 must wrap to 5');
@@ -1597,6 +1640,10 @@ describe('Pain screen behavioral contract (VM harness)', () => {
       assert.doesNotMatch(titleMatch[1], EXCLUDED_SCALE_PATTERN);
     }
 
+    assert.equal(h.getNumberButtons().length, 0);
+    h.sandbox.prefs.painScaleStyle = 'numbers';
+    h.sandbox.renderPainPanelContent();
+    assert.equal(h.getFaceButtons().length, 0);
     h.getNumberButtons()[4].click();
     assert.equal(h.elPainResultText.textContent, 'My pain is 4 out of 10. Moderate pain');
     assert.equal(h.elPainResultSeverity.textContent, 'Moderate pain');
@@ -1606,5 +1653,54 @@ describe('Pain screen behavioral contract (VM harness)', () => {
     assert.doesNotMatch(h.els.get('pain-disclaimer').textContent, EXCLUDED_SCALE_PATTERN);
     assert.equal(h.fetchCalls.length, 0);
     assert.equal(h.xhrCalls.length, 0);
+  });
+
+  it('wires #pain-scale-style-select change handler to persist style and live-re-render strictly one style at a time', () => {
+    const h = createPainHarness({ painScaleStyle: 'faces' });
+    const sel = h.document.createElement('select');
+    sel.id = 'pain-scale-style-select';
+    sel.value = 'faces';
+    const prevGet = h.document.getElementById.bind(h.document);
+    h.document.getElementById = (id) => (id === 'pain-scale-style-select' ? sel : prevGet(id));
+
+    let saveCount = 0;
+    h.sandbox.savePrefs = () => { saveCount += 1; };
+    const normHelperSrc = extractSection(appJs, 'function normalizePainScaleStyle(', 'function normalizePrefs(');
+    const selectWireSrc = extractSection(
+      appJs,
+      "const elPainScaleStyleSelect = document.getElementById('pain-scale-style-select');",
+      'for (const levelId of SUPPORT_LEVEL_IDS)'
+    );
+    vm.runInContext(`${normHelperSrc}\n${selectWireSrc}`, h.sandbox);
+
+    // Open inline panel: default is 'faces'
+    h.elBtnPain.click();
+    assert.equal(h.elPainPanel.dataset.painStyle, 'faces');
+    assert.equal(h.elPainFaceRow.hidden, false);
+    assert.equal(h.elPainNumberGrid.hidden, true);
+    assert.equal(h.getFaceButtons().length, 6);
+    assert.equal(h.getNumberButtons().length, 0);
+
+    // Change select -> 'numbers' persists and live-re-renders only 0-10 numbers
+    sel.value = 'numbers';
+    sel.dispatchEvent('change', { target: sel });
+    assert.equal(h.sandbox.prefs.painScaleStyle, 'numbers');
+    assert.equal(saveCount, 1);
+    assert.equal(h.elPainPanel.dataset.painStyle, 'numbers');
+    assert.equal(h.elPainFaceRow.hidden, true);
+    assert.equal(h.elPainNumberGrid.hidden, false);
+    assert.equal(h.getFaceButtons().length, 0);
+    assert.equal(h.getNumberButtons().length, 11);
+
+    // Invalid value normalizes back to 'faces' and live-re-renders only 6 faces
+    sel.value = 'invalid-style';
+    sel.dispatchEvent('change', { target: sel });
+    assert.equal(h.sandbox.prefs.painScaleStyle, 'faces');
+    assert.equal(saveCount, 2);
+    assert.equal(h.elPainPanel.dataset.painStyle, 'faces');
+    assert.equal(h.elPainFaceRow.hidden, false);
+    assert.equal(h.elPainNumberGrid.hidden, true);
+    assert.equal(h.getFaceButtons().length, 6);
+    assert.equal(h.getNumberButtons().length, 0);
   });
 });

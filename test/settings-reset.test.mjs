@@ -122,6 +122,7 @@ function loadResetHarness(initialRawPrefs, { uiStringsOverride = null } = {}) {
   reg('volume-value', 'strong');
   reg('toggle-speak-tap', 'input');
   reg('nav-mode-select', 'select');
+  reg('pain-scale-style-select', 'select');
   reg('grid-cols-select', 'select');
   reg('language-select', 'select');
   reg('speak-language-select', 'select');
@@ -285,6 +286,7 @@ const CUSTOMIZED_PREFS = {
   theme: 'night',
   cols: 6,
   navigationMode: 'paging',
+  painScaleStyle: 'numbers',
   navModeExplicit: true,
   peopleList: ['Rosa', 'Devon', 'Nurse Kim'],
   customPeople: [],
@@ -391,6 +393,7 @@ describe('Settings Reset to Defaults behavior (two-step confirmation & persisten
     assert.equal(after.rate, 0.92);
     assert.equal(after.volume, 1.0);
     assert.equal(after.navigationMode, 'scrolling');
+    assert.equal(after.painScaleStyle, 'faces');
     assert.equal(after.navModeExplicit, false);
     assert.equal(after.cols, 'auto');
     assert.equal(after.lang, 'en');
@@ -425,6 +428,7 @@ describe('Settings Reset to Defaults behavior (two-step confirmation & persisten
     assert.equal(h.els.get('volume-value').textContent, '100%');
     assert.equal(h.els.get('toggle-speak-tap').checked, true);
     assert.equal(h.els.get('nav-mode-select').value, 'scrolling');
+    assert.equal(h.els.get('pain-scale-style-select').value, 'faces');
     assert.equal(h.els.get('grid-cols-select').value, 'auto');
     assert.equal(h.els.get('support-level-standard').checked, true);
     assert.equal(h.els.get('support-level-full').checked, false);
@@ -504,5 +508,97 @@ describe('Settings Reset to Defaults behavior (two-step confirmation & persisten
     h.els.get('settings-reset-btn').click();
     h.els.get('settings-reset-confirm').click();
     assert.equal(h.calls.toasts.at(-1), 'Ajustes restablecidos');
+  });
+
+  it('includes painScaleStyle in JSON backup export, restores numbers, defaults missing/invalid to faces, and syncs #pain-scale-style-select', async () => {
+    const h = loadResetHarness({ ...CUSTOMIZED_PREFS, painScaleStyle: 'numbers' });
+    const exportBtn = createFakeEl('btn-export-json', 'button');
+    const importInput = createFakeEl('import-json-input', 'input');
+    const painStyleSelect = h.els.get('pain-scale-style-select');
+    painStyleSelect.value = 'faces';
+    h.els.set('btn-export-json', exportBtn);
+    h.els.set('import-json-input', importInput);
+
+    let lastDownloadedText = '';
+    const anchorEl = {
+      href: '',
+      download: '',
+      click() {},
+    };
+    const origCreateElement = h.sandbox.document.createElement.bind(h.sandbox.document);
+    h.sandbox.document.createElement = (tag) => (tag === 'a' ? anchorEl : origCreateElement(tag));
+
+    const importListeners = [];
+    const origAdd = importInput.addEventListener.bind(importInput);
+    importInput.addEventListener = (type, fn) => {
+      if (type === 'change') importListeners.push(fn);
+      origAdd(type, fn);
+    };
+
+    let renderPainCalls = 0;
+    let lastRenderedPainStyle = null;
+    h.sandbox.Blob = class FakeBlob {
+      constructor(parts) {
+        lastDownloadedText = parts.join('');
+      }
+    };
+    h.sandbox.URL = {
+      createObjectURL: () => 'blob:mock-backup',
+      revokeObjectURL: () => {},
+    };
+    h.sandbox.lastDownloadError = '';
+    h.sandbox.renderQuickPeopleModal = () => {};
+    h.sandbox.maybePrecacheUrgentPhrases = () => {};
+    h.sandbox.renderAll = () => {
+      h.calls.renderAll += 1;
+      renderPainCalls += 1;
+      lastRenderedPainStyle = h.sandbox.getPrefs().painScaleStyle;
+    };
+
+    const exportImportSrc = extractSection(
+      appJs,
+      "document.getElementById('btn-export-json').addEventListener('click',",
+      "document.querySelectorAll('[data-close-modal]').forEach"
+    );
+    vm.runInContext(exportImportSrc, h.sandbox);
+
+    // 1. Export includes painScaleStyle
+    exportBtn.click();
+    assert.ok(lastDownloadedText.length > 0, 'Expected exported JSON payload');
+    const exported = JSON.parse(lastDownloadedText);
+    assert.equal(exported.painScaleStyle, 'numbers');
+
+    const runImport = async (payload) => {
+      assert.equal(importListeners.length, 1);
+      await importListeners[0]({
+        target: {
+          files: [{ text: async () => JSON.stringify(payload) }],
+        },
+      });
+    };
+
+    // 2. Import restores 'numbers', persists, updates #pain-scale-style-select, and re-renders
+    await runImport({ ...exported, painScaleStyle: 'numbers' });
+    assert.equal(h.sandbox.getPrefs().painScaleStyle, 'numbers');
+    assert.equal(painStyleSelect.value, 'numbers');
+    assert.equal(lastRenderedPainStyle, 'numbers');
+    assert.ok(renderPainCalls >= 1);
+    assert.equal(JSON.parse(h.localStorage.getItem(h.STORAGE_KEY)).painScaleStyle, 'numbers');
+
+    // 3. Import with missing painScaleStyle defaults to 'faces' and syncs select
+    const withoutStyle = { ...exported };
+    delete withoutStyle.painScaleStyle;
+    await runImport(withoutStyle);
+    assert.equal(h.sandbox.getPrefs().painScaleStyle, 'faces');
+    assert.equal(painStyleSelect.value, 'faces');
+    assert.equal(lastRenderedPainStyle, 'faces');
+    assert.equal(JSON.parse(h.localStorage.getItem(h.STORAGE_KEY)).painScaleStyle, 'faces');
+
+    // 4. Import with invalid painScaleStyle defaults to 'faces' and syncs select
+    await runImport({ ...exported, painScaleStyle: 'both' });
+    assert.equal(h.sandbox.getPrefs().painScaleStyle, 'faces');
+    assert.equal(painStyleSelect.value, 'faces');
+    assert.equal(lastRenderedPainStyle, 'faces');
+    assert.equal(JSON.parse(h.localStorage.getItem(h.STORAGE_KEY)).painScaleStyle, 'faces');
   });
 });

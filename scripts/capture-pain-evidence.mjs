@@ -35,12 +35,12 @@ export const VIEWPORTS = [
 export const THEMES = ['classic', 'night'];
 
 export const STATES = [
-  { id: 'main', label: 'Main screen showing #btn-pain', modalOpen: false, selectLevel: null, expectedBand: null },
-  { id: 'unselected', label: 'Pain modal unselected', modalOpen: true, selectLevel: null, expectedBand: 'empty' },
-  { id: 'band-none', label: 'Pain modal selected level 0 (none)', modalOpen: true, selectLevel: 0, expectedBand: 'none' },
-  { id: 'band-mild', label: 'Pain modal selected level 2 (mild)', modalOpen: true, selectLevel: 2, expectedBand: 'mild' },
-  { id: 'band-moderate', label: 'Pain modal selected level 5 (moderate)', modalOpen: true, selectLevel: 5, expectedBand: 'moderate' },
-  { id: 'band-severe', label: 'Pain modal selected level 8 (severe)', modalOpen: true, selectLevel: 8, expectedBand: 'severe' },
+  { id: 'main', label: 'Main screen showing #btn-pain', modalOpen: false, painStyle: 'faces', selectLevel: null, expectedBand: null },
+  { id: 'unselected', label: 'Inline pain panel unselected (faces style)', modalOpen: true, painStyle: 'faces', selectLevel: null, expectedBand: 'empty' },
+  { id: 'band-none', label: 'Inline pain panel level 0 (none, faces style)', modalOpen: true, painStyle: 'faces', selectLevel: 0, expectedBand: 'none' },
+  { id: 'band-mild', label: 'Inline pain panel level 2 (mild, faces style)', modalOpen: true, painStyle: 'faces', selectLevel: 2, expectedBand: 'mild' },
+  { id: 'band-moderate', label: 'Inline pain panel level 5 (moderate, numbers style)', modalOpen: true, painStyle: 'numbers', selectLevel: 5, expectedBand: 'moderate' },
+  { id: 'band-severe', label: 'Inline pain panel level 8 (severe, numbers style)', modalOpen: true, painStyle: 'numbers', selectLevel: 8, expectedBand: 'severe' },
 ];
 
 const MIME_TYPES = {
@@ -939,43 +939,49 @@ async function run() {
               overflowIssues.push({ viewport: vp.name, theme, state: state.id, ...m.overflow });
             }
           } else {
+            await evalJson(cdp, `(() => {
+              const sel = document.getElementById('pain-scale-style-select');
+              if (sel && sel.value !== ${JSON.stringify(state.painStyle)}) {
+                sel.value = ${JSON.stringify(state.painStyle)};
+                sel.dispatchEvent(new Event('change', { bubbles: true }));
+              }
+              return true;
+            })()`);
+
             if (state.selectLevel === null) {
-              // Open fresh pain modal via #btn-pain.
               await evalJson(cdp, `(() => {
                 const modal = document.getElementById('pain-panel');
                 if (modal && !modal.hidden) document.getElementById('btn-pain-close').click();
                 document.getElementById('btn-pain').click();
                 const toast = document.getElementById('toast');
                 if (toast) toast.hidden = true;
-                const card = modal;
-                if (card) card.scrollTop = 0;
-                const body = modal;
-                if (body) body.scrollTop = 0;
+                if (modal) modal.scrollTop = 0;
                 return true;
               })()`);
             } else {
-              // Select exact level button so real app click handler runs.
               await evalJson(cdp, `(() => {
                 const modal = document.getElementById('pain-panel');
                 if (!modal || modal.hidden) document.getElementById('btn-pain').click();
-                const btn = document.querySelector('#pain-number-grid .pain-num-btn[data-level="${state.selectLevel}"]');
-                if (!btn) throw new Error('Missing pain num button ${state.selectLevel}');
+                const selector = ${JSON.stringify(state.painStyle)} === 'faces'
+                  ? '#pain-face-row .pain-face-btn[data-level="${state.selectLevel}"]'
+                  : '#pain-number-grid .pain-num-btn[data-level="${state.selectLevel}"]';
+                const btn = document.querySelector(selector);
+                if (!btn) throw new Error('Missing pain button ' + selector);
                 btn.click();
                 const toast = document.getElementById('toast');
                 if (toast) toast.hidden = true;
-                const card = modal;
-                if (card) card.scrollTop = 0;
-                const body = modal;
-                if (body) body.scrollTop = 0;
+                if (modal) modal.scrollTop = 0;
                 return true;
               })()`);
             }
             await settleLayout(cdp);
 
             const m = await measureModalState(cdp, state);
-            if (m.modalHidden) throw new Error(`Modal stayed hidden in ${state.id} (${vp.name}/${theme})`);
-            if (m.faceCount !== 6) throw new Error(`Expected 6 faces, got ${m.faceCount}`);
-            if (m.numCount !== 11) throw new Error(`Expected 11 numbers, got ${m.numCount}`);
+            if (m.modalHidden) throw new Error(`Panel stayed hidden in ${state.id} (${vp.name}/${theme})`);
+            const expectedFaces = state.painStyle === 'faces' ? 6 : 0;
+            const expectedNums = state.painStyle === 'numbers' ? 11 : 0;
+            if (m.faceCount !== expectedFaces) throw new Error(`Expected ${expectedFaces} faces in ${state.painStyle} style, got ${m.faceCount}`);
+            if (m.numCount !== expectedNums) throw new Error(`Expected ${expectedNums} numbers in ${state.painStyle} style, got ${m.numCount}`);
             if (m.resultBand !== state.expectedBand) {
               throw new Error(`Expected band "${state.expectedBand}" for ${state.id} (${vp.name}/${theme}), got "${m.resultBand}"`);
             }
@@ -984,11 +990,9 @@ async function run() {
                 throw new Error(`Unselected state preselected a value (${vp.name}/${theme}): nums=${m.selectedNums} faces=${m.selectedFaces}`);
               }
               vpThemeKey.modalUnselected = m;
-              // Record tap targets once per viewport/theme (all 21 modal controls).
               for (const t of m.targets) {
                 recordTarget(vp.name, theme, state.id, t);
               }
-              // Record contrast for enabled controls on unselected state (skip disabled repeat/change here; checked on selected states).
               for (const c of m.contrast) {
                 if (c.disabled) continue;
                 totalContrastChecked++;
@@ -999,13 +1003,27 @@ async function run() {
                 if (!c.pass) contrastFailures.push({ viewport: vp.name, theme, state: state.id, ...c });
               }
             } else {
-              if (!m.selectedNums.includes(state.selectLevel)) {
-                throw new Error(`Expected level ${state.selectLevel} selected (${vp.name}/${theme}), got ${m.selectedNums}`);
+              if (state.painStyle === 'numbers') {
+                if (!m.selectedNums.includes(state.selectLevel)) {
+                  throw new Error(`Expected level ${state.selectLevel} selected (${vp.name}/${theme}), got ${m.selectedNums}`);
+                }
+              } else {
+                if (m.selectedFaces.length !== 1) {
+                  throw new Error(`Expected 1 face selected for level ${state.selectLevel} (${vp.name}/${theme}), got ${m.selectedFaces}`);
+                }
               }
               if (!m.resultSeverityVisible || !m.resultSeverityText) {
                 throw new Error(`Severity text label missing for ${state.id} (${vp.name}/${theme})`);
               }
+              if (state.id === 'band-moderate') {
+                for (const t of m.targets.filter((x) => x.id.startsWith('num:'))) {
+                  recordTarget(vp.name, theme, state.id, t);
+                }
+              }
               vpThemeKey.bands[state.id] = {
+                painStyle: state.painStyle,
+                faceCount: m.faceCount,
+                numCount: m.numCount,
                 selectedLevel: state.selectLevel,
                 resultBand: m.resultBand,
                 resultText: m.resultText,
@@ -1014,7 +1032,8 @@ async function run() {
                 selectedFaces: m.selectedFaces,
                 repeatDisabled: m.repeatDisabled,
                 changeDisabled: m.changeDisabled,
-                contrast: m.contrast.filter((c) => c.id.startsWith('pain-result:') || c.id.startsWith('pain-ctrl:')),
+                targets: state.id === 'band-moderate' ? m.targets.filter((x) => x.id.startsWith('num:')) : [],
+                contrast: m.contrast.filter((c) => c.id.startsWith('pain-result:') || c.id.startsWith('pain-ctrl:') || (state.id === 'band-moderate' && c.id.startsWith('num:'))),
                 overflow: m.overflow,
               };
               for (const c of vpThemeKey.bands[state.id].contrast) {

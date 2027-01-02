@@ -78,6 +78,7 @@ const defaultPrefs = {
   cols: 'auto',
   navigationMode: 'scrolling',
   navModeExplicit: false,
+  painScaleStyle: 'faces',
   peopleList: resolvePeopleList({}),
   customPeople: [],
   customBoardWords: {}, // { [boardId]: [{ text, speakText?, instantSpeak?, role? }] } — strictly local to this device
@@ -234,6 +235,10 @@ function normalizeSupportLevel(value) {
   return 'standard';
 }
 
+function normalizePainScaleStyle(value) {
+  return value === 'numbers' ? 'numbers' : 'faces';
+}
+
 function normalizePrefs(parsed) {
   if (!parsed || typeof parsed !== 'object') {
     return {
@@ -263,6 +268,7 @@ function normalizePrefs(parsed) {
     cachedNeuralVoices: normalizeCachedNeuralVoices(parsed.cachedNeuralVoices),
     navigationMode: (parsed.navigationMode === 'paging' && parsed.navModeExplicit === true) ? 'paging' : 'scrolling',
     navModeExplicit: Boolean(parsed.navModeExplicit),
+    painScaleStyle: normalizePainScaleStyle(parsed.painScaleStyle),
     peopleList,
     customPeople: Array.isArray(parsed.peopleList) ? [] : legacyCustomPeople,
     customBoardWords: parsed.customBoardWords && typeof parsed.customBoardWords === 'object' ? parsed.customBoardWords : {},
@@ -3025,6 +3031,8 @@ function syncSettingsControls() {
   if (speakTap) speakTap.checked = Boolean(prefs.speakOnTap);
   const navModeSelect = document.getElementById('nav-mode-select');
   if (navModeSelect) navModeSelect.value = prefs.navigationMode === 'paging' ? 'paging' : 'scrolling';
+  const painStyleSelect = document.getElementById('pain-scale-style-select');
+  if (painStyleSelect) painStyleSelect.value = normalizePainScaleStyle(prefs.painScaleStyle);
   const colsSelect = document.getElementById('grid-cols-select');
   if (colsSelect) colsSelect.value = String(normalizeColsPref(prefs.cols));
   if (typeof updateGridColsNote === 'function') updateGridColsNote();
@@ -3048,6 +3056,7 @@ function resetSettingsToDefaults() {
     cols: defaultPrefs.cols,
     navigationMode: defaultPrefs.navigationMode,
     navModeExplicit: false,
+    painScaleStyle: defaultPrefs.painScaleStyle,
     pinnedTopics: [],
     voiceName: prev.voiceName,
     voiceEngine: prev.voiceEngine,
@@ -3766,6 +3775,14 @@ document.getElementById('nav-mode-select').addEventListener('change', (e) => {
   savePrefs();
   renderAll();
 });
+const elPainScaleStyleSelect = document.getElementById('pain-scale-style-select');
+if (elPainScaleStyleSelect) {
+  elPainScaleStyleSelect.addEventListener('change', (e) => {
+    prefs.painScaleStyle = normalizePainScaleStyle(e.target.value);
+    savePrefs();
+    if (typeof renderPainPanelContent === 'function') renderPainPanelContent();
+  });
+}
 for (const levelId of SUPPORT_LEVEL_IDS) {
   const levelRadio = document.getElementById(`support-level-${levelId}`);
   if (levelRadio) {
@@ -3941,6 +3958,8 @@ document.getElementById('import-json-input').addEventListener('change', async (e
     }
     const colsSelect = document.getElementById('grid-cols-select');
     if (colsSelect) colsSelect.value = String(normalizeColsPref(prefs.cols));
+    const painStyleSelect = document.getElementById('pain-scale-style-select');
+    if (painStyleSelect) painStyleSelect.value = normalizePainScaleStyle(prefs.painScaleStyle);
     maybePrecacheUrgentPhrases();
     showToast('Backup restored');
   } catch {
@@ -4159,10 +4178,17 @@ function renderPainPanelContent() {
   if (changeBtn) changeBtn.textContent = painUi.change;
   if (disclaimerEl) disclaimerEl.textContent = painUi.disclaimer;
 
+  const painStyle = (prefs && prefs.painScaleStyle === 'numbers') ? 'numbers' : 'faces';
+  const showFaces = painStyle === 'faces';
+  const showNumbers = painStyle === 'numbers';
+  const panelEl = elPainPanel || document.getElementById('pain-panel');
+  if (panelEl) panelEl.dataset.painStyle = painStyle;
+
   if (faceRow) {
     faceRow.setAttribute('aria-label', painUi.facesGroupLabel);
+    faceRow.hidden = !showFaces;
     faceRow.innerHTML = '';
-    for (const faceId of Object.keys(PAIN_FACE_MAP)) {
+    if (showFaces) for (const faceId of Object.keys(PAIN_FACE_MAP)) {
       const level = resolveFaceToLevel(faceId);
       const band = getPainSeverity(level);
       const severity = painUi.severityLabels[band];
@@ -4208,8 +4234,9 @@ function renderPainPanelContent() {
 
   if (numberGrid) {
     numberGrid.setAttribute('aria-label', painUi.numbersGroupLabel);
+    numberGrid.hidden = !showNumbers;
     numberGrid.innerHTML = '';
-    for (const level of PAIN_LEVELS) {
+    if (showNumbers) for (const level of PAIN_LEVELS) {
       const band = getPainSeverity(level);
       const severity = painUi.severityLabels[band];
       const btn = document.createElement('button');
@@ -4270,8 +4297,11 @@ function openPainScale(triggerEl = null) {
   renderPainPanelContent();
   syncPainPanelVisibility();
   if (typeof renderTabs === 'function') renderTabs();
-  const numberGrid = elPainNumberGrid || document.getElementById('pain-number-grid');
-  const firstBtn = numberGrid?.children?.[0] || elBtnPainClose || document.getElementById('btn-pain-close');
+  const activeStyle = (prefs && prefs.painScaleStyle === 'numbers') ? 'numbers' : 'faces';
+  const activeGroup = activeStyle === 'numbers'
+    ? (elPainNumberGrid || document.getElementById('pain-number-grid'))
+    : (elPainFaceRow || document.getElementById('pain-face-row'));
+  const firstBtn = activeGroup?.children?.[0] || elBtnPainClose || document.getElementById('btn-pain-close');
   if (firstBtn && typeof firstBtn.focus === 'function') {
     firstBtn.focus();
   }
@@ -4301,8 +4331,11 @@ function handlePainChange() {
   painSelectedLevel = null;
   painGridFocusIndex = 0;
   updatePainResultUI();
-  const numberGrid = elPainNumberGrid || document.getElementById('pain-number-grid');
-  const firstBtn = numberGrid?.children?.[0];
+  const activeStyle = (prefs && prefs.painScaleStyle === 'numbers') ? 'numbers' : 'faces';
+  const activeGroup = activeStyle === 'numbers'
+    ? (elPainNumberGrid || document.getElementById('pain-number-grid'))
+    : (elPainFaceRow || document.getElementById('pain-face-row'));
+  const firstBtn = activeGroup?.children?.[0];
   if (firstBtn && typeof firstBtn.focus === 'function') {
     firstBtn.focus();
   }

@@ -172,7 +172,7 @@
         <div class="pain-result-severity" id="pain-result-severity" hidden></div>
       </div>
       <div class="pain-face-row" id="pain-face-row" role="group" aria-label="Pain faces"></div>
-      <div class="pain-number-grid" id="pain-number-grid" role="group" aria-label="Pain scale 0 to 10"></div>
+      <div class="pain-number-grid" id="pain-number-grid" role="group" aria-label="Pain scale 0 to 10" hidden></div>
       <div class="pain-controls" role="group" aria-label="Pain response controls">
         <button type="button" class="action-btn btn-speak pain-ctrl-btn" id="btn-pain-repeat" disabled>Repeat</button>
         <button type="button" class="action-btn btn-undo pain-ctrl-btn" id="btn-pain-change" disabled>Change</button>
@@ -391,6 +391,17 @@
           <select id="nav-mode-select" class="select-input" style="width:auto;min-width:165px;">
             <option value="scrolling">Scrolling (Default)</option>
             <option value="paging">Paging (Next / Previous)</option>
+          </select>
+        </div>
+
+        <div class="toggle-row" id="pain-scale-style-row">
+          <div>
+            <strong id="lbl-pain-scale-style">Pain scale style</strong>
+            <div id="lbl-pain-scale-style-desc" style="font-size:14px;color:var(--text-muted)">Show color-coded faces or 0–10 numbers with words (never both)</div>
+          </div>
+          <select id="pain-scale-style-select" class="select-input" style="width:auto;min-width:165px;" aria-label="Pain scale style">
+            <option value="faces">Faces (Default)</option>
+            <option value="numbers">Numbers (0–10)</option>
           </select>
         </div>
 

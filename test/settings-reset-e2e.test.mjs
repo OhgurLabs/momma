@@ -319,6 +319,7 @@ async function readControls(cdp) {
       rate: document.getElementById('rate-slider') ? document.getElementById('rate-slider').value : '',
       speakOnTap: Boolean(document.getElementById('toggle-speak-tap') && document.getElementById('toggle-speak-tap').checked),
       nav: document.getElementById('nav-mode-select') ? document.getElementById('nav-mode-select').value : '',
+      painScaleStyle: document.getElementById('pain-scale-style-select') ? document.getElementById('pain-scale-style-select').value : '',
       cols: document.getElementById('grid-cols-select') ? document.getElementById('grid-cols-select').value : '',
       lang: document.getElementById('language-select') ? document.getElementById('language-select').value : '',
       speakLang: document.getElementById('speak-language-select') ? document.getElementById('speak-language-select').value : '',
@@ -342,6 +343,7 @@ function assertDefaults(stored, controls, label) {
   assert.ok(Math.abs(Number(stored.volume) - 1) < 0.001, `${label}: volume ${stored.volume}`);
   assert.equal(stored.navigationMode, 'scrolling', `${label}: navigationMode`);
   assert.equal(stored.navModeExplicit, false, `${label}: navModeExplicit`);
+  assert.equal(stored.painScaleStyle, 'faces', `${label}: painScaleStyle`);
   assert.equal(stored.cols, 'auto', `${label}: cols`);
   assert.equal(stored.lang, 'en', `${label}: lang`);
   assert.equal(stored.speakLang, 'same', `${label}: speakLang`);
@@ -352,6 +354,7 @@ function assertDefaults(stored, controls, label) {
   assert.equal(controls.rateLabel, '0.92×', `${label}: rate label`);
   assert.ok(Math.abs(Number(controls.rate) - 0.92) <= 0.04, `${label}: rate control ${controls.rate}`);
   assert.equal(controls.nav, 'scrolling', `${label}: nav control`);
+  assert.equal(controls.painScaleStyle, 'faces', `${label}: pain scale style control`);
   assert.equal(controls.cols, 'auto', `${label}: cols control`);
   assert.equal(controls.lang, 'en', `${label}: language control`);
   assert.equal(controls.speakLang, 'same', `${label}: speak language control`);
@@ -480,15 +483,20 @@ describe('Settings reset mobile layout (live headless Chromium)', () => {
         pin.checked = true;
         pin.dispatchEvent(new Event('change', { bubbles: true }));
       }
+      const painStyle = document.getElementById('pain-scale-style-select');
+      painStyle.value = 'numbers';
+      painStyle.dispatchEvent(new Event('change', { bubbles: true }));
       return {
         rate: document.getElementById('rate-slider').value,
         support: document.querySelector('input[name="support-level"]:checked')?.value || '',
         pin: document.getElementById('pin-topic-sports').checked,
+        painScaleStyle: painStyle.value,
       };
     })()`);
     assert.ok(Math.abs(Number(changed.rate) - 1.10) < 0.001, `${label}: rate did not change`);
     assert.equal(changed.support, 'full', `${label}: support level did not change`);
     assert.equal(changed.pin, true, `${label}: pinned topic did not change`);
+    assert.equal(changed.painScaleStyle, 'numbers', `${label}: painScaleStyle did not change`);
     await clickSelector(cdp, '#modal-settings [data-close-modal="modal-settings"]');
     await waitFor(
       cdp,
@@ -543,6 +551,29 @@ describe('Settings reset mobile layout (live headless Chromium)', () => {
     })()`);
     await clickSelector(cdp, '#btn-add-person');
     await mutateSettings(vp, 'preserve-user-content');
+    const panelBeforeReset = await evalJson(cdp, `(() => {
+      document.querySelector('#modal-settings [data-close-modal="modal-settings"]').click();
+      document.getElementById('btn-pain').click();
+      const faceRow = document.getElementById('pain-face-row');
+      const numGrid = document.getElementById('pain-number-grid');
+      const state = {
+        style: document.getElementById('pain-panel').dataset.painStyle,
+        facesHidden: faceRow.hidden,
+        numsHidden: numGrid.hidden,
+        faceCount: faceRow.querySelectorAll('.pain-face-btn').length,
+        numCount: numGrid.querySelectorAll('.pain-num-btn').length,
+      };
+      document.getElementById('btn-pain-close').click();
+      return state;
+    })()`);
+    assert.deepEqual(panelBeforeReset, {
+      style: 'numbers',
+      facesHidden: true,
+      numsHidden: false,
+      faceCount: 0,
+      numCount: 11,
+    });
+    await openSettings();
     await tapSelector(cdp, '#settings-reset-btn', vp, 'preserve: Reset to Defaults');
     const mid = await readControls(cdp);
     assert.equal(mid.confirmHidden, false, 'preserve: confirm row should open');
@@ -553,11 +584,37 @@ describe('Settings reset mobile layout (live headless Chromium)', () => {
     await tapSelector(cdp, '#settings-reset-confirm', vp, 'preserve: Confirm Reset');
     const after = await readStoredPrefs(cdp);
     assert.ok(Math.abs(Number(after.rate) - 0.92) < 0.001, 'reset must restore rate');
+    assert.equal(after.painScaleStyle, 'faces', 'reset must restore painScaleStyle to faces');
     assert.ok((after.peopleList || []).includes('Aunt June'), 'reset must keep peopleList');
     const kept = (after.customBoardWords?.starters || []).find((word) => word.text === 'Ginger ale');
     assert.ok(kept, 'reset must keep customBoardWords');
     assert.equal(kept.instantSpeak, true);
     assert.equal(await evalJson(cdp, `document.getElementById('custom-word-instant').checked`), true);
+    assert.equal(await evalJson(cdp, `document.getElementById('pain-scale-style-select').value`), 'faces');
+
+    // Verify inline #pain-panel renders strictly one style in real Chromium after reset ('faces')
+    const panelAfterReset = await evalJson(cdp, `(() => {
+      document.querySelector('#modal-settings [data-close-modal="modal-settings"]').click();
+      document.getElementById('btn-pain').click();
+      const faceRow = document.getElementById('pain-face-row');
+      const numGrid = document.getElementById('pain-number-grid');
+      const state = {
+        style: document.getElementById('pain-panel').dataset.painStyle,
+        facesHidden: faceRow.hidden,
+        numsHidden: numGrid.hidden,
+        faceCount: faceRow.querySelectorAll('.pain-face-btn').length,
+        numCount: numGrid.querySelectorAll('.pain-num-btn').length,
+      };
+      document.getElementById('btn-pain-close').click();
+      return state;
+    })()`);
+    assert.deepEqual(panelAfterReset, {
+      style: 'faces',
+      facesHidden: false,
+      numsHidden: true,
+      faceCount: 6,
+      numCount: 0,
+    });
   });
 
   for (const vp of VIEWPORTS) {

@@ -4187,23 +4187,29 @@ body.theme-night .pain-panel {
   display: none;
 }
 
+.pain-face-row[hidden],
+.pain-number-grid[hidden] {
+  display: none !important;
+}
+
 .pain-face-row {
+  flex: 1 1 auto;
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
 }
 
 .pain-face-btn {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: flex-start;
-  gap: 4px;
+  justify-content: center;
+  gap: 6px;
   min-width: 48px;
-  min-height: 88px;
-  padding: 8px 4px;
-  border-radius: 14px;
-  border: 2px solid var(--border);
+  min-height: 108px;
+  padding: 12px 8px;
+  border-radius: 16px;
+  border: 2.5px solid var(--border);
   background: var(--surface-2);
   color: var(--text);
   font-family: inherit;
@@ -4220,8 +4226,8 @@ body.theme-night .pain-panel {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 46px;
-  height: 46px;
+  width: 54px;
+  height: 54px;
   flex-shrink: 0;
 }
 
@@ -4232,22 +4238,23 @@ body.theme-night .pain-panel {
 }
 
 .pain-face-level {
-  font-size: 15px;
+  font-size: 20px;
   font-weight: 900;
   line-height: 1;
 }
 
 .pain-face-caption {
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 15px;
+  font-weight: 800;
   line-height: 1.18;
   overflow-wrap: break-word;
 }
 
 .pain-number-grid {
+  flex: 1 1 auto;
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
 }
 
 .pain-num-btn {
@@ -4368,7 +4375,7 @@ body.theme-night .pain-panel {
 /* iPad / Z Fold unfolded tablet widths */
 @media (max-width: 860px) and (min-width: 601px) {
   .pain-face-row {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .pain-number-grid {
@@ -4403,29 +4410,37 @@ body.theme-night .pain-panel {
   }
 
   .pain-face-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .pain-face-art {
+    width: 44px;
+    height: 44px;
+  }
+
+  .pain-face-level {
+    font-size: 18px;
+  }
+
+  .pain-face-caption {
+    font-size: 14px;
+  }
+
+  .pain-number-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 6px;
   }
 
-  .pain-face-art {
-    width: 34px;
-    height: 34px;
-  }
-
-  .pain-number-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 6px;
-  }
-
   .pain-num-btn {
-    min-height: 54px;
-    padding: 10px 4px 6px;
+    min-height: 62px;
+    padding: 12px 4px 6px;
   }
 
   .pain-face-btn {
-    min-height: 70px;
-    padding: 5px 4px;
-    gap: 2px;
+    min-height: 88px;
+    padding: 8px 6px;
+    gap: 4px;
   }
 
   .pain-ctrl-btn {
@@ -4479,17 +4494,18 @@ body.theme-night .pain-panel {
 
 @media (max-width: 380px) {
   .pain-number-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 5px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
   }
 
   .pain-face-row {
-    gap: 5px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
   }
 
   .pain-num-btn {
     min-width: 48px;
-    min-height: 52px;
+    min-height: 58px;
   }
 
   .top-actions #btn-pain,

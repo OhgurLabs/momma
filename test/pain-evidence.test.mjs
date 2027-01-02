@@ -134,11 +134,12 @@ describe('pain-scale evidence manifest and screenshots', () => {
         assert.equal(rec.modalUnselected.resultBand, 'empty');
         assert.deepEqual(rec.modalUnselected.selectedNums, []);
         assert.deepEqual(rec.modalUnselected.selectedFaces, []);
+        // Unselected default style is 'faces': ONLY 6 faces rendered, 0 numbers
         assert.equal(rec.modalUnselected.faceCount, 6);
-        assert.equal(rec.modalUnselected.numCount, 11);
+        assert.equal(rec.modalUnselected.numCount, 0);
         assert.equal(rec.modalUnselected.repeatDisabled, true);
         assert.equal(rec.modalUnselected.changeDisabled, true);
-        assert.equal(rec.modalUnselected.targets.length, 21, `Expected 21 modal tap targets on ${vp.name}/${theme}`);
+        assert.equal(rec.modalUnselected.targets.length, 10, `Expected 10 faces-mode tap targets on ${vp.name}/${theme}`);
 
         const targetIds = new Set(rec.modalUnselected.targets.map((t) => t.id));
         for (const id of ['btn-pain-close', 'btn-pain-repeat', 'btn-pain-change', 'btn-pain-back']) {
@@ -147,8 +148,9 @@ describe('pain-scale evidence manifest and screenshots', () => {
         for (let i = 0; i < 6; i++) {
           assert.ok(targetIds.has(`face:face${i}`), `Missing face target face${i} on ${vp.name}/${theme}`);
         }
+        const numTargetIds = new Set((rec.bands['band-moderate']?.targets || []).map((t) => t.id));
         for (let lvl = 0; lvl <= 10; lvl++) {
-          assert.ok(targetIds.has(`num:${lvl}`), `Missing number target ${lvl} on ${vp.name}/${theme}`);
+          assert.ok(numTargetIds.has(`num:${lvl}`), `Missing number target ${lvl} on ${vp.name}/${theme}`);
         }
 
         const contrastIds = new Set(rec.modalUnselected.contrast.map((c) => c.id));
@@ -165,7 +167,15 @@ describe('pain-scale evidence manifest and screenshots', () => {
           assert.ok(bandRec.resultSeverityText.length > 0, `Missing severity text for ${state.id}`);
           assert.equal(bandRec.repeatDisabled, false);
           assert.equal(bandRec.changeDisabled, false);
-          assert.ok(bandRec.selectedNums.includes(state.selectLevel));
+          if (state.painStyle === 'numbers') {
+            assert.equal(bandRec.faceCount, 0);
+            assert.equal(bandRec.numCount, 11);
+            assert.ok(bandRec.selectedNums.includes(state.selectLevel));
+          } else {
+            assert.equal(bandRec.faceCount, 6);
+            assert.equal(bandRec.numCount, 0);
+            assert.equal(bandRec.selectedFaces.length, 1);
+          }
           const bandContrastIds = new Set(bandRec.contrast.map((c) => c.id));
           assert.ok(bandContrastIds.has(`pain-result:${state.expectedBand}:main`));
           assert.ok(bandContrastIds.has(`pain-result:${state.expectedBand}:severity`));
