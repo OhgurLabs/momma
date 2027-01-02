@@ -1461,12 +1461,8 @@ describe('type-a-letter side-strip taps speak Display Language', () => {
   });
 });
 
-// Cache chain (git show <rev>:sw.js): d1df1ac=v38 (beta); d6b92c3=v39
-// (letter-screen head without IRIS colors); b55dd6a bumped v39→v40;
-// ef0cad7 bumped v40→v41 for the offline pain-screen precache;
-// 573d2d3 bumped v41→v42; st_2 bumped v42→v43 for fuzzy letter-search precache.
 describe('sw.js cache version', () => {
-  it('bumps CACHE_NAME past beta v38, v40, v41, and v42 to momma-voice-v43', () => {
-    assert.match(swJs, /const CACHE_NAME = 'momma-voice-v43';/);
+  it('bumps CACHE_NAME to momma-voice-v44', () => {
+    assert.match(swJs, /const CACHE_NAME = 'momma-voice-v44';/);
   });
 });

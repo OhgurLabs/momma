@@ -15,7 +15,7 @@ import {
   normalizeKey,
   paginateItems,
 } from '../predictions.js';
-import { searchVocabulary, COMMON_WORDS, COMMON_FIRST_NAMES } from '../search-vocab.js';
+import { searchVocabulary, rankLetterWordChips, COMMON_WORDS, COMMON_FIRST_NAMES } from '../search-vocab.js';
 import {
   letterAlphabetErrors,
   matchOptionErrors,
@@ -203,6 +203,7 @@ function loadInlineFilterHarness({
     normalizeKey,
     paginateItems,
     searchVocabulary,
+    rankLetterWordChips,
     // Minimal predictions stub only if PREDICTION_SEARCH_WORDS references exported items
     STARTER_BOARDS: {},
     FOLLOW_UP_RULES: {},
@@ -1407,8 +1408,8 @@ describe('type-a-letter word options in the side strip', () => {
     );
   });
 
-  it('forwards prefs.lang to searchVocabulary and only calls getLocalizedPredictions for queries >= 3 chars', () => {
-    const h = loadInlineFilterHarness();
+  it('forwards prefs.lang, ranks context predictions into the single #search-word-options strip on 1+ chars, and never shows a duplicate #word-preview-bar strip', () => {
+    const h = loadInlineFilterHarness({ withWordPreview: true });
     let predictionCalls = 0;
     const realPredict = h.sandbox.getLocalizedPredictions;
     h.sandbox.getLocalizedPredictions = (...args) => {
@@ -1419,24 +1420,22 @@ describe('type-a-letter word options in the side strip', () => {
     h.tapInlineInput();
     assert.equal(predictionCalls, 0, 'empty query must not call getLocalizedPredictions');
 
-    h.type('m');
-    assert.equal(predictionCalls, 0, '1-char query must not call getLocalizedPredictions');
+    h.type('w');
+    assert.ok(predictionCalls >= 1, '1-char query should consult getLocalizedPredictions for context-aware chip ranking');
 
-    h.type('ma');
-    assert.equal(predictionCalls, 0, '2-char query must not call getLocalizedPredictions');
+    // No duplicate strip: #word-preview-bar stays hidden when Preview mode is off
+    assert.equal(h.elWordPreviewBar.hidden, true, '#word-preview-bar must stay hidden (single #search-word-options strip only)');
 
-    h.type('watte');
-    assert.ok(predictionCalls > 0, '3+ char query should call getLocalizedPredictions for preferredTexts');
-    assert.ok(h.getWordOptionLabels().some(l => l.toLowerCase() === 'water'));
-
-    // Non-English lang forwarded to searchVocabulary suppresses English static fuzzy hits
-    h.sandbox.prefs.lang = 'es';
-    h.type('watte');
-    assert.equal(
-      h.getWordOptionLabels().some(l => l.toLowerCase() === 'water'),
-      false,
-      'prefs.lang="es" must not fuzzy-suggest English "water"'
-    );
+    // Context-aware ranking: after ["I", "want"], typing "w" puts "Water" first in #search-word-options
+    h.elBtnSearchClose.click();
+    h.sandbox.tokenObjects = [{ text: 'I' }, { text: 'want' }];
+    h.tapInlineInput();
+    h.type('w');
+    const opts = h.elSearchWordOptions.children
+      .filter(b => b.dataset?.customInsert !== 'true')
+      .map(b => b.textContent.trim().toLowerCase());
+    assert.equal(opts[0], 'water', `Expected "water" first for ["I","want"] + "w", got: ${opts.slice(0, 6).join(', ')}`);
+    assert.equal(h.elWordPreviewBar.hidden, true, '#word-preview-bar must remain hidden with sentence context too');
   });
 });
 

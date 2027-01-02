@@ -27,7 +27,7 @@ import {
   getNeuralVoicesForLang,
   getDefaultNeuralVoice,
 } from './tts-neural.js';
-import { searchVocabulary } from './search-vocab.js';
+import { searchVocabulary, rankLetterWordChips } from './search-vocab.js';
 import {
   PAIN_LEVELS,
   PAIN_FACE_MAP,
@@ -1855,7 +1855,7 @@ function getCurrentTiles() {
       extraWords: typeof PREDICTION_SEARCH_WORDS !== 'undefined' ? PREDICTION_SEARCH_WORDS : [],
       limit: 72,
     };
-    if (trimmedQuery.length >= 3 && typeof getLocalizedPredictions === 'function') {
+    if (trimmedQuery.length >= 1 && typeof getLocalizedPredictions === 'function') {
       const predicted = getLocalizedPredictions(getTokenTexts(), {
         lang: prefs.lang,
         limit: 24,
@@ -1867,6 +1867,9 @@ function getCurrentTiles() {
       if (Array.isArray(predicted)) {
         searchOpts.preferredTexts = predicted.map(item => item?.text).filter(Boolean);
       }
+    }
+    if (trimmedQuery.length >= 1 && typeof rankLetterWordChips === 'function') {
+      return rankLetterWordChips(searchQuery, searchOpts);
     }
     return searchVocabulary(searchQuery, searchOpts);
   }

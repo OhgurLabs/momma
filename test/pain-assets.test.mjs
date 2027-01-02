@@ -104,7 +104,7 @@ describe('pain-faces.js original SVG artwork', () => {
 describe('offline precache and packaging', () => {
   it('lists pain-scale.js and pain-faces.js in sw.js ASSETS', () => {
     const sw = read('sw.js');
-    assert.match(sw, /const CACHE_NAME = 'momma-voice-v43';/);
+    assert.match(sw, /const CACHE_NAME = 'momma-voice-v44';/);
     const block = sw.match(/const ASSETS\s*=\s*\[([\s\S]*?)\]/);
     assert.ok(block, 'ASSETS list missing from sw.js');
     for (const asset of [
@@ -191,7 +191,7 @@ describe('offline precache and packaging', () => {
     assert.equal(store.has('momma-voice-v42-beta'), false, 'momma-voice-v42-beta must be evicted');
     assert.equal(store.has('momma-voice-v42'), true, 'main cache momma-voice-v42 must be preserved');
     assert.equal(store.has('transformers-cache'), true, 'transformers-cache must be preserved');
-    assert.equal(store.has('momma-voice-v43-beta'), true, 'momma-voice-v43-beta must be created');
+    assert.equal(store.has('momma-voice-v44-beta'), true, 'momma-voice-v44-beta must be created');
 
     net.online = false;
     const swRequest = async (url, mode = 'no-cors') => {

@@ -936,3 +936,81 @@ export function searchVocabulary(query, options = {}) {
 
   return combined.slice(0, limit);
 }
+
+function getLetterChipMatchTier(key, q) {
+  if (key === q) return 0; // exact
+  if (key.startsWith(q)) return 1; // prefix
+  if (key.indexOf(' ') !== -1 && key.split(' ').some(w => w.startsWith(q))) return 2; // word-prefix
+  if (q.length >= 2 && key.includes(q)) return 3; // substring
+  return 4; // fuzzy / other
+}
+
+/**
+ * Pure ranking helper for iMessage-style letter-mode predictive word chips.
+ * Preserves searchVocabulary match tiers (exact > prefix > word-prefix > substring > fuzzy)
+ * and within each tier promotes matches found in preferredTexts in prediction order.
+ * Deduplicates by normalizeKey-equivalent norm() and returns [] when query is empty.
+ */
+export function rankLetterWordChips(query, { preferredTexts = [], limit = 24, ...searchOpts } = {}) {
+  const q = norm(query);
+  if (!q) return [];
+
+  const safeLimit = Number.isInteger(limit) && limit > 0 ? limit : 24;
+  // Pull a wide candidate pool so high-ranking predicted words later in the alphabet
+  // (e.g., "water" for query "w") are still available to be promoted inside each tier.
+  const poolLimit = Math.max(safeLimit, 10000);
+  const candidates = searchVocabulary(query, {
+    ...searchOpts,
+    preferredTexts,
+    limit: poolLimit,
+  });
+
+  const prefRank = new Map();
+  if (Array.isArray(preferredTexts)) {
+    for (let i = 0; i < preferredTexts.length; i++) {
+      const k = norm(preferredTexts[i]);
+      if (k && !prefRank.has(k)) {
+        prefRank.set(k, i);
+      }
+    }
+  }
+
+  const seen = new Set();
+  const ranked = [];
+  let customTile = null;
+
+  for (let i = 0; i < candidates.length; i++) {
+    const item = candidates[i];
+    if (!item) continue;
+    if (item.isCustomSearchInsert) {
+      if (!customTile) customTile = item;
+      continue;
+    }
+    const key = norm(item.text);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    ranked.push({
+      item,
+      tier: getLetterChipMatchTier(key, q),
+      pRank: prefRank.has(key) ? prefRank.get(key) : Infinity,
+      origIdx: i,
+    });
+  }
+
+  ranked.sort((a, b) => {
+    if (a.tier !== b.tier) return a.tier - b.tier;
+    if (a.pRank !== b.pRank) return a.pRank - b.pRank;
+    return a.origIdx - b.origIdx;
+  });
+
+  const out = ranked.map(entry => entry.item);
+  if (customTile) {
+    if (safeLimit === 1 && out.length === 0) {
+      return [customTile];
+    }
+    const sliced = out.slice(0, Math.max(0, safeLimit - 1));
+    sliced.push(customTile);
+    return sliced;
+  }
+  return out.slice(0, safeLimit);
+}

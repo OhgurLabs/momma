@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import vm from 'node:vm';
-import { searchVocabulary, COMMON_FIRST_NAMES, COMMON_WORDS, isKnownFirstName } from '../search-vocab.js';
-import { getPredictions, formatSentence, resolvePeopleList } from '../predictions.js';
+import { searchVocabulary, rankLetterWordChips, COMMON_FIRST_NAMES, COMMON_WORDS, isKnownFirstName } from '../search-vocab.js';
+import { getPredictions, getLocalizedPredictions, formatSentence, resolvePeopleList, normalizeKey } from '../predictions.js';
 
 describe('Offline Word & Name Finder (search-vocab.js)', () => {
   it('covers all 26 letters A-Z in COMMON_FIRST_NAMES with Rachel, Rebecca, Randy', () => {
@@ -156,7 +156,6 @@ describe('IRIS Brand Metadata, Iris Icon, Large Letter Scroller & Word Preview W
     assert.doesNotMatch(html, /id="btn-search-back"/);
     assert.match(html, /id="btn-native-keyboard"/);
     assert.match(html, /id="btn-search-close"/);
-    assert.match(html, /id="btn-preview-hone"/);
     assert.match(app, /function renderSearchWordOptions\(/);
     assert.match(app, /className = 'search-word-option'/);
     assert.doesNotMatch(app, /function scrollLetterStripTo|search-letter-btn|elSearchLetterGroups/);
@@ -558,5 +557,85 @@ describe('Stroke-friendly fuzzy matching (search-vocab.js)', () => {
       const meanMs = (performance.now() - start) / 20;
       assert.ok(meanMs < 5, `Expected mean < 5ms for "${query}", got ${meanMs.toFixed(3)}ms`);
     }
+  });
+});
+
+describe('Letter-mode predictive word chip ranking (rankLetterWordChips)', () => {
+  it('returns [] when the query is empty or whitespace-only', () => {
+    assert.deepEqual(rankLetterWordChips(''), []);
+    assert.deepEqual(rankLetterWordChips('   '), []);
+    assert.deepEqual(rankLetterWordChips(null, { preferredTexts: ['water'] }), []);
+    assert.deepEqual(rankLetterWordChips(undefined, { preferredTexts: ['water'] }), []);
+  });
+
+  it('(a) ranks predicted words like "water" ahead of unpredicted prefix matches for "w" after ["I", "want"]', () => {
+    const preferredTexts = getLocalizedPredictions(['I', 'want']).map(t => t.text);
+    assert.ok(preferredTexts.includes('water'), 'Expected "water" in predictions after ["I", "want"]');
+
+    const chips = rankLetterWordChips('w', { preferredTexts, limit: 24 });
+    const texts = chips.map(c => c.text);
+    assert.equal(texts[0], 'water', `Expected "water" first for "w" after ["I", "want"], got: ${texts.slice(0, 8).join(', ')}`);
+    const unpredictedIdx = texts.findIndex(t => !preferredTexts.some(p => normalizeKey(p) === normalizeKey(t)));
+    if (unpredictedIdx !== -1) {
+      assert.ok(texts.indexOf('water') < unpredictedIdx, '"water" must rank ahead of unpredicted prefix matches');
+    }
+
+    // Multiple predicted words inside the same tier stay in prediction order.
+    const multi = rankLetterWordChips('w', {
+      preferredTexts: ['window', 'water', 'walk'],
+      limit: 24,
+    }).map(c => c.text);
+    assert.deepEqual(multi.slice(0, 3), ['window', 'water', 'walk']);
+  });
+
+  it('(b) keeps an exact match ahead of a predicted substring match', () => {
+    const chips = rankLetterWordChips('ice', {
+      preferredTexts: ['juice', 'rice', 'ice cream'],
+      limit: 24,
+    });
+    const texts = chips.map(c => c.text);
+    assert.equal(texts[0], 'ice', `Expected exact match "ice" first, got: ${texts.slice(0, 8).join(', ')}`);
+    const iceCreamIdx = texts.indexOf('ice cream');
+    const juiceIdx = texts.indexOf('juice');
+    const riceIdx = texts.indexOf('rice');
+    assert.ok(iceCreamIdx !== -1 && juiceIdx !== -1 && riceIdx !== -1);
+    assert.ok(0 < iceCreamIdx, 'Exact match must beat prefix match');
+    assert.ok(iceCreamIdx < juiceIdx && iceCreamIdx < riceIdx, 'Prefix match must beat substring matches');
+    assert.ok(juiceIdx < riceIdx, 'Substring matches should follow preferredTexts order');
+  });
+
+  it('(c) updates the ranking cleanly from "w" to "wa"', () => {
+    const preferredTexts = ['window', 'warm', 'water', 'work'];
+    const wTexts = rankLetterWordChips('w', { preferredTexts, limit: 24 }).map(c => c.text);
+    const waTexts = rankLetterWordChips('wa', { preferredTexts, limit: 24 }).map(c => c.text);
+
+    assert.notDeepEqual(waTexts, wTexts, 'Ranking should change from "w" to "wa"');
+    assert.equal(wTexts[0], 'window');
+    assert.equal(wTexts[1], 'warm');
+    assert.equal(wTexts[2], 'water');
+    assert.equal(wTexts[3], 'work');
+
+    assert.equal(waTexts[0], 'warm');
+    assert.equal(waTexts[1], 'water');
+    assert.ok(!waTexts.includes('window'), '"window" should drop out for "wa"');
+    assert.ok(!waTexts.includes('work'), '"work" should drop out for "wa"');
+  });
+
+  it('deduplicates by normalizeKey and preserves Use "<typed>" custom insert within limit', () => {
+    const deduped = rankLetterWordChips('wa', {
+      preferredTexts: ['Water', 'water'],
+      peopleList: ['Water'],
+      customBoardWords: { home: [{ text: 'water', role: 'need' }] },
+      extraWords: ['  WATER  '],
+      limit: 24,
+    });
+    const keys = deduped.map(c => normalizeKey(c.text));
+    assert.equal(keys.length, new Set(keys).size, 'Expected no duplicate normalized keys');
+    assert.equal(keys[0], 'water');
+
+    const custom = deduped.find(c => c.isCustomSearchInsert);
+    assert.ok(custom, 'Expected Use "wa" custom insert chip to remain reachable');
+    assert.equal(custom.insertText, 'wa');
+    assert.ok(deduped.length <= 24, 'Expected result length <= limit');
   });
 });

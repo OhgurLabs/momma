@@ -261,7 +261,7 @@ describe('beta offline launch', () => {
     assert.equal(store.has('momma-voice-v42-beta'), false, 'old beta cache momma-voice-v42-beta must be evicted');
     assert.equal(store.has('momma-voice-v42'), true, 'main cache momma-voice-v42 must be preserved');
     assert.equal(store.has('transformers-cache'), true, 'transformers-cache must be preserved');
-    assert.equal(store.has('momma-voice-v43-beta'), true, 'new beta cache momma-voice-v43-beta must exist');
+    assert.equal(store.has('momma-voice-v44-beta'), true, 'new beta cache momma-voice-v44-beta must exist');
 
     // Disable network and serve app shell + all pain-screen assets from cache.
     beta.net.online = false;
